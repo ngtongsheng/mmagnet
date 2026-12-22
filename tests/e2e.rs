@@ -43,6 +43,7 @@ fn worker_process() {
         scanner: || Defender,
         scan_patience: LIMIT,
         network: Network::Peers(vec![peer.parse().expect("peer address")]),
+        trash: |_| Err(std::io::Error::other("tests never use the Recycle Bin")),
         idle_timeout: Duration::from_secs(60),
     };
     let config = Config::load().expect("config");

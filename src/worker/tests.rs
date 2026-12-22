@@ -13,6 +13,7 @@ use crate::gate::scanner::ScanOutcome;
 use crate::safety::allowlist::Allowlist;
 use queue::tests::{ALL_STATES, plant};
 
+mod delete;
 mod sweep;
 
 const LIMIT: Duration = Duration::from_secs(60);
@@ -36,6 +37,14 @@ fn subtitles(line: &str) -> String {
         "1\n00:00:01,000 --> 00:00:04,000\nHello there, {line}.\n\n\
          2\n00:00:05,000 --> 00:00:08,000\nGeneral greeting.\n"
     )
+}
+
+/// Tests must never fill the real Recycle Bin. A file called `stuck` cannot be moved.
+fn fake_trash(path: &Path) -> io::Result<()> {
+    if path.file_stem().is_some_and(|name| name == "stuck") {
+        return Err(io::Error::other("the Recycle Bin is not available"));
+    }
+    fs::remove_file(path)
 }
 
 struct Home {
@@ -67,6 +76,7 @@ impl Home {
             scanner,
             scan_patience: Duration::ZERO,
             network: Network::Peers(peers),
+            trash: fake_trash,
             idle_timeout: NEVER_IDLE,
         };
         let (worker, listener, lock) = open(self.config.clone(), options)
@@ -685,6 +695,7 @@ async fn the_worker_exits_when_idle_but_not_under_a_client() {
             scanner: NO_THREAT,
             scan_patience: Duration::ZERO,
             network: Network::Peers(vec![]),
+            trash: fake_trash,
             idle_timeout,
         };
         let worker = tokio::spawn(run(home.config.clone(), options));
@@ -714,6 +725,7 @@ async fn a_second_worker_steps_back() {
             scanner: NO_THREAT,
             scan_patience: Duration::ZERO,
             network: Network::Peers(vec![]),
+            trash: fake_trash,
             idle_timeout: NEVER_IDLE,
         };
         run(home.config.clone(), options)

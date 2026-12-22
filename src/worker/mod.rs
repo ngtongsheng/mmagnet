@@ -1,6 +1,7 @@
 //! The background worker: one process per user that owns the queue and all downloads. The CLI and the
 //! TUI are clients of it.
 
+mod delete;
 pub mod ipc;
 pub mod queue;
 pub mod spawn;
@@ -49,6 +50,8 @@ pub struct Options<S> {
     /// How long a job goes on repeating failed scans.
     pub scan_patience: Duration,
     pub network: Network,
+    /// Moves one file to the Recycle Bin, or fails and leaves it in place.
+    pub trash: fn(&Path) -> io::Result<()>,
     /// The worker exits after this long without unfinished jobs and without clients.
     pub idle_timeout: Duration,
 }
@@ -74,6 +77,7 @@ pub fn main() -> anyhow::Result<()> {
         scanner: || gate::defender::Defender,
         scan_patience: SCAN_PATIENCE,
         network: Network::Public,
+        trash: delete::move_to_recycle_bin,
         idle_timeout: IDLE_TIMEOUT,
     };
     let result = tokio::runtime::Runtime::new()
@@ -126,6 +130,7 @@ async fn open<S: Scanner + 'static>(
         torrents: Torrents::new(&config, options.network),
         scanner: options.scanner,
         scan_patience: options.scan_patience,
+        trash: options.trash,
         queue: Mutex::new(queue),
         transfers: Mutex::new(HashMap::new()),
         transfer_ended: Notify::new(),
@@ -215,12 +220,14 @@ struct Worker<S> {
     config: Config,
     scanner: fn() -> S,
     scan_patience: Duration,
+    trash: fn(&Path) -> io::Result<()>,
     torrents: Torrents,
     /// Lock order: `transfers` before `queue`.
     queue: Mutex<Queue>,
     transfers: Mutex<HashMap<String, Transfer>>,
     transfer_ended: Notify,
-    /// Held while the user releases, cleans or sweeps, so no two of them touch the same job at once.
+    /// Held while the user releases, deletes, cleans or sweeps, so no two of them touch the same job
+    /// at once.
     user_changes: tokio::sync::Mutex<()>,
 }
 
@@ -285,6 +292,7 @@ impl<S: Scanner + 'static> Worker<S> {
                 .release(id, file)
                 .await
                 .map(|path| Response::Released { path }),
+            Request::Delete { id, downloads } => self.delete(id, downloads).await,
             Request::Clean => self.clean().await.map(Response::Cleaned),
             Request::Sweep => self.sweep().await.map(Response::Swept),
         }
@@ -390,13 +398,19 @@ impl<S: Scanner + 'static> Worker<S> {
     /// Returns once the download has stopped. Its data stays until the user cleans.
     async fn cancel(&self, id: &str) -> Result<(), Failure> {
         lock(&self.queue).change(id, |job| job.state = JobState::Cancelled)?;
+        self.end_transfer(id).await;
+        Ok(())
+    }
+
+    /// Stops the transfer of a job that has ended already, and waits until it is gone.
+    async fn end_transfer(&self, id: &str) {
         if let Some(transfer) = lock(&self.transfers).get(id) {
             transfer.cancel.notify_one();
         }
         loop {
             let ended = self.transfer_ended.notified();
             if !lock(&self.transfers).contains_key(id) {
-                return Ok(());
+                return;
             }
             ended.await;
         }
@@ -479,16 +493,19 @@ impl<S: Scanner + 'static> Worker<S> {
             problems: Vec::new(),
         };
         for id in ended {
-            let removed = remove_folder(&self.job_dir(&id))
-                .map_err(QueueError::Save)
-                .and_then(|()| lock(&self.queue).remove(&id));
-            match removed {
+            match self.remove_job(&id) {
                 Ok(()) => cleaned.ids.push(id),
                 Err(QueueError::Save(e)) => cleaned.problems.push(format!("job {id}: {e}")),
                 Err(e) => cleaned.problems.push(e.to_string()),
             }
         }
         cleaned
+    }
+
+    /// Deletes an ended job and what is left of it in quarantine.
+    fn remove_job(&self, id: &str) -> Result<(), QueueError> {
+        remove_folder(&self.job_dir(id)).map_err(QueueError::Save)?;
+        lock(&self.queue).remove(id)
     }
 
     /// Continues after a restart. Jobs being checked are complete, so they go straight to the gate.
@@ -811,6 +828,11 @@ fn remove_all_but(job: &FinishedJob<'_>, held: &[usize]) -> io::Result<()> {
             }
         }
     }
+    remove_empty_folders(folders)
+}
+
+/// Folders that are gone or still hold something are fine.
+fn remove_empty_folders(mut folders: Vec<PathBuf>) -> io::Result<()> {
     // Longest first, so a folder comes after everything inside it.
     folders.sort_unstable_by_key(|folder| std::cmp::Reverse(folder.as_os_str().len()));
     folders.dedup();

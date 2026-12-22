@@ -127,7 +127,7 @@ fn destination_exists() -> io::Error {
     )
 }
 
-fn refuse_reparse_point(path: &Path) -> io::Result<Metadata> {
+pub(crate) fn refuse_reparse_point(path: &Path) -> io::Result<Metadata> {
     let metadata = fs::symlink_metadata(path)?;
     if is_reparse_point(&metadata) {
         return Err(io::Error::other("path contains a link or junction"));

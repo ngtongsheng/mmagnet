@@ -5,4 +5,5 @@
 | No webseed (BEP-19) support: a torrent with no live seeder downloads nothing, common for archive.org items | librqbit 9.1.0 does not implement it | When librqbit adds it, or if stalled downloads show up in real use |
 | `ort` is pinned to 2.0.0-rc.12, a release candidate, with `copy-dylibs` off | magika 1.1.0 requires exactly that version | When a stable magika moves to a newer `ort` |
 | The worker is started through PowerShell. If the exe carries the Mark of the Web, `Start-Process` may ask for confirmation in a hidden window | `CommandExt::inherit_handles` is unstable (rust-lang/rust#146407) | When it is stable, or before offering the binary as a download |
+| `trash` 5.4.2 is the last release: its authors no longer maintain it, security fixes included | It reaches the Recycle Bin without `unsafe` code here, and it never deletes permanently | When a maintained crate offers the same, or if it breaks on a new Windows |
 | A crash between moving a file out and saving that shows the file as held, `missing`, although it is in the output folder | The move and the queue file cannot change in one step | If it is ever seen in real use |

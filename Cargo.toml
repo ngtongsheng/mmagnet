@@ -33,6 +33,8 @@ tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "sy
 toml = "1"
 
 [target.'cfg(windows)'.dependencies]
+# Releases before 5.4.1 delete a file permanently when the Recycle Bin cannot take it.
+trash = "5.4.2"
 # interprocess takes the pipe's access rules as a wide string.
 widestring = "1"
 

@@ -19,8 +19,8 @@ use crate::config::Config;
 use crate::safety::allowlist::{Allowlist, FileClass, classify};
 use crate::safety::paths::{Rejection, TorrentEntry, check_paths};
 use file_type::{TypeCheckError, TypeChecker};
-pub(crate) use release::is_reparse_point;
 pub use release::{ReleaseError, release};
+pub(crate) use release::{is_reparse_point, refuse_reparse_point};
 use scanner::{ScanOutcome, Scanner};
 
 /// A stopped download in quarantine.

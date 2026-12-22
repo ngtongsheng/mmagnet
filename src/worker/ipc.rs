@@ -89,6 +89,12 @@ pub enum Request {
         id: String,
         file: usize,
     },
+    /// Stops a job if needed and deletes it with all it has in quarantine. `downloads` also moves
+    /// the files it delivered to the Recycle Bin. Fails while the job is being checked.
+    Delete {
+        id: String,
+        downloads: bool,
+    },
     /// Deletes all ended jobs and what is left of them in quarantine.
     Clean,
     /// Takes in what another install left ready in the quarantine, and rescans files whose scan
@@ -101,10 +107,20 @@ pub enum Request {
 pub enum Response {
     Pong,
     Preview(Preview),
-    Added { id: String },
+    Added {
+        id: String,
+    },
     Jobs(Vec<JobStatus>),
     Cancelled,
-    Released { path: PathBuf },
+    Released {
+        path: PathBuf,
+    },
+    Deleted {
+        /// Files that are in the Recycle Bin now.
+        trashed: Vec<PathBuf>,
+        /// One message for each delivered file or folder that was left alone.
+        problems: Vec<String>,
+    },
     Cleaned(Cleaned),
     Swept(Swept),
 }
