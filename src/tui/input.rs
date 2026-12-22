@@ -1,5 +1,5 @@
-//! What each key and click does. Both become an `Action` and take the same path from there. The footer
-//! in `view` lists the keys.
+//! What each key and click does. Both become an `Action` and take the same path from there. The
+//! buttons and the hints in `view` name the keys.
 
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use rsmagnet::worker::ipc::Request;
@@ -11,6 +11,8 @@ use super::clicks::Regions;
 pub enum Action {
     /// Moves the selection of the list.
     Move(isize),
+    /// A click on a row of the list, by its position in the list.
+    ClickRow(usize),
     Open,
     StartAdd,
     Type(char),
@@ -33,7 +35,10 @@ pub enum Action {
 /// Returns what to ask the worker, if the event asks for something.
 pub fn handle(app: &mut App, regions: &mut Regions, event: &Event) -> Option<Request> {
     let action = match event {
-        Event::Key(key) => key_action(app, *key),
+        Event::Key(key) => key_action(app, *key).filter(|action| {
+            // Behind the request for a larger window, only leaving is possible.
+            !regions.is_blind() || matches!(action, Action::Back | Action::Quit)
+        }),
         Event::Mouse(mouse) => regions.receive(*mouse),
         _ => None,
     }?;
@@ -44,6 +49,7 @@ pub fn handle(app: &mut App, regions: &mut Regions, event: &Event) -> Option<Req
 fn perform(app: &mut App, action: Action) -> Option<Request> {
     match action {
         Action::Move(step) => app.move_by(step),
+        Action::ClickRow(row) => app.click_row(row),
         Action::Open => app.open_job(),
         Action::StartAdd => app.start_add(),
         Action::Type(c) => app.type_char(c),
@@ -72,10 +78,22 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
     if key.modifiers.contains(KeyModifiers::CONTROL) && !key.modifiers.contains(KeyModifiers::ALT) {
         return (key.code == KeyCode::Char('c')).then_some(Action::Quit);
     }
+    let pressed = key.kind == KeyEventKind::Press;
     if let Some(dialog) = &app.dialog {
         // A held key must not answer a question it has just opened.
-        let pressed = key.kind == KeyEventKind::Press;
         return pressed.then(|| dialog.modal.action(key.code)).flatten();
+    }
+    match &app.screen {
+        Screen::Add(modal) => {
+            // A held Enter must not submit, leave and submit again.
+            let held = key.code == KeyCode::Enter && !pressed;
+            return modal.action(key.code).filter(|_| !held);
+        }
+        Screen::Loading { .. } => {
+            let leave = matches!(key.code, KeyCode::Enter | KeyCode::Esc);
+            return (leave && pressed).then_some(Action::Back);
+        }
+        _ => {}
     }
     Some(match (&app.screen, key.code) {
         (Screen::Queue | Screen::Picker(_) | Screen::Job { .. }, KeyCode::Up) => Action::Move(-1),
@@ -86,10 +104,6 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
         (Screen::Queue, KeyCode::Char('q')) => Action::Quit,
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('c')) => Action::AskCancel,
         (Screen::Job { .. }, KeyCode::Char('r')) => Action::AskRelease,
-
-        (Screen::Add { .. }, KeyCode::Enter) => Action::Submit,
-        (Screen::Add { .. }, KeyCode::Backspace) => Action::Erase,
-        (Screen::Add { .. }, KeyCode::Char(c)) => Action::Type(c),
 
         (Screen::Picker(_), KeyCode::Char(' ')) => Action::TogglePick,
         (Screen::Picker(_), KeyCode::Enter) => Action::Download,

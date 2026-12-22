@@ -1,23 +1,31 @@
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent};
 use rsmagnet::gate::HeldReason;
-use rsmagnet::worker::ipc::{Request, Response};
+use rsmagnet::worker::ipc::{JobStatus, Request, Response};
+use rsmagnet::worker::queue::{FileState, JobFile};
 
 use super::super::fixtures::{held, job, listing, picking};
+use super::super::input::handle;
 use super::*;
 
 const HOSTILE: &str = "Sh\u{1b}[31mow\r\n\u{202E}\u{200B}";
 
-/// The rows of an 80x24 terminal.
-fn screen(app: &App) -> String {
-    let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("terminal");
+fn drawn(app: &App, regions: &mut Regions, width: u16, height: u16) -> Buffer {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("terminal");
     terminal
-        .draw(|frame| draw(frame, app, &mut Regions::default()))
+        .draw(|frame| draw(frame, app, regions))
         .expect("draw");
-    let buffer = terminal.backend().buffer();
+    terminal.backend().buffer().clone()
+}
+
+/// The rows of a terminal of this size. The warning is on every one.
+fn sized(app: &App, width: u16, height: u16) -> String {
+    let buffer = drawn(app, &mut Regions::default(), width, height);
     let rows: Vec<String> = buffer
         .content
-        .chunks(usize::from(buffer.area.width))
+        .chunks(usize::from(width))
         .map(|row| row.iter().map(|cell| cell.symbol()).collect())
         .collect();
     let screen = rows.join("\n");
@@ -29,6 +37,10 @@ fn screen(app: &App) -> String {
     screen
 }
 
+fn screen(app: &App) -> String {
+    sized(app, 80, 24)
+}
+
 #[track_caller]
 fn shows(screen: &str, expected: &[&str]) {
     for text in expected {
@@ -36,26 +48,202 @@ fn shows(screen: &str, expected: &[&str]) {
     }
 }
 
+#[track_caller]
+fn hides(screen: &str, unexpected: &[&str]) {
+    for text in unexpected {
+        assert!(!screen.contains(text), "{text:?} in\n{screen}");
+    }
+}
+
+fn files(count: usize) -> Vec<JobFile> {
+    let file = |index| JobFile {
+        index,
+        path: vec![format!("episode-{index:02}.mkv")],
+        size: 3 << 20,
+        state: FileState::Pending,
+    };
+    (0..count).map(file).collect()
+}
+
+fn jobs(count: usize) -> Vec<JobStatus> {
+    let named = |i| {
+        job(
+            &format!("{i}"),
+            &format!("Job number {i:02}"),
+            JobState::Queued,
+            Vec::new(),
+        )
+    };
+    (0..count).map(named).collect()
+}
+
 #[test]
-fn queue_shows_name_state_progress_and_speed() {
-    shows(&screen(&App::default()), &["No jobs. Press a to add one."]);
-    let app = listing(vec![
-        job("1", HOSTILE, JobState::Downloading, Vec::new()),
-        job("2", &"long ".repeat(40), JobState::Done, Vec::new()),
-    ]);
-    let screen = screen(&app);
+fn queue_shows_every_state_in_words() {
+    let states = [
+        (JobState::Queued, "○ queued"),
+        (JobState::Fetching, "● fetching"),
+        (JobState::Downloading, "● downloading"),
+        (JobState::Checking, "● checking"),
+        (JobState::Done, "✓ done"),
+        (JobState::Held, "▲ held"),
+        (JobState::Rejected, "× rejected"),
+        (JobState::Failed, "× failed"),
+        (JobState::Cancelled, "× cancelled"),
+    ];
+    let all = states
+        .iter()
+        .enumerate()
+        .map(|(i, &(state, _))| job(&i.to_string(), "Show", state, files(2)))
+        .collect();
+    let screen = sized(&listing(all), 100, 40);
+    for (_, words) in states {
+        shows(&screen, &[words]);
+    }
+}
+
+#[test]
+fn queue_gives_each_job_two_lines_and_the_totals() {
+    let mut failed = job("2", "Broken", JobState::Failed, Vec::new());
+    failed.job.detail = Some("no peer sent the file list".to_owned());
+    let running = job("1", "Show", JobState::Downloading, files(2));
+    let screen = sized(&listing(vec![running, failed]), 100, 30);
     shows(
         &screen,
         &[
-            "> Sh[31mow",
-            "downloading 45%",
-            "1.2 MiB/s",
-            "50.0 KiB/s",
-            "done        100%",
-            "…",
-            "a add  c cancel  q quit",
+            " rsmagnet ",
+            "↓ 1.2 MiB/s  ↑ 50.0 KiB/s ╮",
+            "▌ Show",
+            "● downloading",
+            "45%  6.0 MiB     2 files",
+            "↓ 1.2 MiB/s  ↑ 50.0 KiB/s │",
+            "no peer sent the file list",
+            "Add a",
+            "Open ⏎",
+            "c cancel  q quit",
         ],
     );
+    hides(&screen, &["Delete", "Files f"]);
+}
+
+#[test]
+fn a_small_window_drops_the_upload_speed_first() {
+    let running = job("1", "Show", JobState::Downloading, files(2));
+    let screen = sized(&listing(vec![running]), 60, 20);
+    shows(
+        &screen,
+        &[
+            "━  45%  6.0 MiB     2 files ",
+            "● downloading",
+            "↓ 1.2 MiB/s │",
+            "c cancel  q quit",
+            "Add a     Open ⏎",
+        ],
+    );
+    assert_eq!(screen.matches("50.0 KiB/s").count(), 1, "{screen}");
+}
+
+#[test]
+fn an_empty_queue_says_how_to_add() {
+    let screen = screen(&App::default());
+    shows(
+        &screen,
+        &["Nothing here yet. Press a to add a torrent.", "Add a"],
+    );
+    hides(&screen, &["Open", "c cancel"]);
+}
+
+#[test]
+fn long_and_hostile_names_keep_their_extension() {
+    let disguised = format!("movie.mp4{}.exe", " ".repeat(200));
+    let long = format!("{}.mkv", "long ".repeat(40));
+    let wide = format!("{}.iso", "映画".repeat(80));
+    let app = listing(
+        [HOSTILE, &disguised, &long, &wide]
+            .iter()
+            .enumerate()
+            .map(|(i, name)| job(&i.to_string(), name, JobState::Done, Vec::new()))
+            .collect(),
+    );
+    for (width, height) in [(60, 20), (100, 30)] {
+        let screen = sized(&app, width, height);
+        shows(&screen, &["Sh[31mow", "movie.mp4 .exe", " .mkv ", ".iso "]);
+    }
+    let mut app = listing(vec![job(
+        "1",
+        &long,
+        JobState::Held,
+        vec![held(0, &disguised, HeldReason::NotAllowlisted, HOSTILE)],
+    )]);
+    app.open_job();
+    shows(
+        &sized(&app, 60, 20),
+        &["movie.mp4 .exe", "long .mkv ──", "▲ held", "Why: Sh[31mow"],
+    );
+}
+
+#[test]
+fn a_long_queue_scrolls_only_as_far_as_needed() {
+    let mut app = listing(jobs(20));
+    shows(&sized(&app, 60, 20), &["▌ Job number 00", "Job number 03"]);
+    app.move_by(9);
+    let screen = sized(&app, 60, 20);
+    shows(&screen, &["Job number 06", "▌ Job number 09"]);
+    hides(&screen, &["Job number 05", "Job number 10"]);
+    // Going back up leaves the rows where they are.
+    app.move_by(-1);
+    shows(&sized(&app, 60, 20), &["▌ Job number 08", "Job number 09"]);
+    app.move_by(-20);
+    shows(&sized(&app, 60, 20), &["▌ Job number 00"]);
+}
+
+#[test]
+fn a_long_file_list_scrolls_to_the_selection() {
+    let mut app = listing(vec![job("1", "Show", JobState::Queued, files(30))]);
+    app.open_job();
+    shows(&sized(&app, 60, 20), &["▌ episode-00.mkv"]);
+    app.move_by(29);
+    let screen = sized(&app, 60, 20);
+    shows(&screen, &["▌ episode-29.mkv", "File: episode-29.mkv"]);
+    hides(&screen, &["episode-00.mkv"]);
+}
+
+#[test]
+fn the_warning_stays_while_a_notice_shows() {
+    let mut app = App::default();
+    let problem = format!("no background worker: {}\nsee worker.log", "x".repeat(100));
+    app.receive(&Request::List, Err(problem));
+    for (width, height) in [(60, 20), (100, 30)] {
+        shows(
+            &sized(&app, width, height),
+            &["no background worker: xxx", "see worker.log"],
+        );
+    }
+    app.receive(&Request::List, Ok(Response::Jobs(Vec::new())));
+    hides(&screen(&app), &["no background worker"]);
+}
+
+#[test]
+fn a_window_that_is_too_small_takes_no_answer() {
+    let files = vec![held(0, "a.exe", HeldReason::NotAllowlisted, "x")];
+    let mut app = listing(vec![job("1", "Show", JobState::Held, files)]);
+    app.open_job();
+    app.ask_release();
+    let mut regions = Regions::default();
+    for (width, height) in [(59, 20), (60, 19)] {
+        let screen = sized(&app, width, height);
+        shows(&screen, &["Enlarge the window to 60x20."]);
+        hides(&screen, &["Release"]);
+    }
+    drawn(&app, &mut regions, 59, 20);
+    let press = |code| Event::Key(KeyEvent::from(code));
+    let yes = handle(&mut app, &mut regions, &press(KeyCode::Char('y')));
+    assert_eq!(yes, None);
+    assert!(app.asking());
+    handle(&mut app, &mut regions, &press(KeyCode::Esc));
+    assert!(!app.asking());
+    drawn(&app, &mut regions, 60, 20);
+    handle(&mut app, &mut regions, &press(KeyCode::Char('r')));
+    assert!(app.asking());
 }
 
 #[test]
@@ -67,10 +255,11 @@ fn picker_marks_what_is_picked_and_keeps_the_end_of_long_names() {
         &screen,
         &[
             "Some Show - 1 of 2 picked, 1.0 MiB",
-            "> [x] 1.0 MiB    Season 1/e1.mkv",
+            "▌ [x] 1.0 MiB    Season 1/e1.mkv",
             "[ ] 1.0 MiB    movie.mp4 .exe",
             "will be held",
-            "Space toggle  Enter download  Esc back",
+            "Back Esc     Download ⏎",
+            "Space toggle",
         ],
     );
 }
@@ -87,22 +276,27 @@ fn job_view_gives_each_file_its_verdict_and_reason() {
     shows(
         &threat,
         &[
-            "Show  held",
-            "> × threat",
+            " Show ",
+            " ▲ held ",
+            "100%",
+            "▌ virus.mkv",
+            "3.0 MiB × threat",
             "▲ type mismatch",
-            "× threat, can never be released",
+            "It can never be released.",
             "Why: Trojan:Test",
+            "Back Esc",
         ],
     );
-    assert!(!threat.contains("r release"), "{threat}");
+    hides(&threat, &["Release r", "Delete"]);
 
     app.move_by(1);
     shows(
         &screen(&app),
         &[
+            "You can release it.",
             "File: Sh[31mow",
             "Why: looks like pebin",
-            "r release  Esc back",
+            "Back Esc     Release r",
         ],
     );
 }
@@ -119,19 +313,21 @@ fn release_question_names_the_file_and_the_reason() {
     let mut app = listing(vec![job("1", "Show", JobState::Held, files)]);
     app.open_job();
     app.ask_release();
-    shows(
-        &screen(&app),
-        &[
-            "Release this file?",
-            "Held: not on the allowlist",
-            "File: very-long-",
-            ".exe",
-            "Why: extension is not on the allowlist",
-            "Defender is off",
-            "Keep held Esc",
-            "Release y",
-        ],
-    );
+    for (width, height) in [(60, 20), (80, 24)] {
+        shows(
+            &sized(&app, width, height),
+            &[
+                "Release this file?",
+                "Held: not on the allowlist",
+                "File: very-long-",
+                ".exe",
+                "Why: extension is not on the allowlist",
+                "off",
+                "Keep held Esc",
+                "Release y",
+            ],
+        );
+    }
 }
 
 #[test]
@@ -141,12 +337,7 @@ fn wide_characters_behind_a_modal_do_not_hide_its_border() {
         let mut app = listing(vec![job("1", "Show", JobState::Held, files)]);
         app.open_job();
         app.ask_release();
-        let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("terminal");
-        let mut regions = Regions::default();
-        terminal
-            .draw(|frame| draw(frame, &app, &mut regions))
-            .expect("draw");
-        let buffer = terminal.backend().buffer();
+        let buffer = drawn(&app, &mut Regions::default(), 80, 24);
         let border = (0..24).filter(|&y| "╭│╰".contains(buffer[(8, y)].symbol()));
         for y in border {
             assert!(Line::from(buffer[(7, y)].symbol()).width() < 2, "row {y}");
@@ -155,19 +346,63 @@ fn wide_characters_behind_a_modal_do_not_hide_its_border() {
 }
 
 #[test]
-fn adding_loading_and_cancelling_say_what_happens_next() {
-    let mut app = App::default();
+fn add_dialog_and_loading_are_modals_over_the_queue() {
+    let mut app = listing(jobs(1));
     app.start_add();
     for c in "magnet:?xt=urn:btih:abc".chars() {
         app.type_char(c);
     }
-    shows(
-        &screen(&app),
-        &["magnet:?xt=urn:btih:abc_", "Enter list files  Esc back"],
-    );
+    for (width, height) in [(60, 20), (100, 30)] {
+        shows(
+            &sized(&app, width, height),
+            &[
+                "Job number 00",
+                "Add torrent",
+                "Paste a magnet link",
+                "magnet:?xt=urn:btih:abc▏",
+                "Cancel Esc",
+                "List files ⏎",
+            ],
+        );
+    }
+    app.move_focus(true);
+    hides(&screen(&app), &["▏"]);
     assert!(app.submit().is_some());
-    shows(&screen(&app), &["up to 60 s", "Esc back"]);
+    shows(&screen(&app), &["Add torrent", "up to 60 s", "Back Esc"]);
+}
 
+#[test]
+fn the_add_dialog_keeps_both_ends_of_a_long_link_and_shows_its_problem() {
+    let mut app = App::default();
+    app.start_add();
+    let typed = format!("{}{HOSTILE}.torrent", "folder\\".repeat(40));
+    for c in typed.chars() {
+        app.type_char(c);
+    }
+    assert!(app.submit().is_none());
+    shows(
+        &sized(&app, 60, 20),
+        &[
+            "folder",
+            "Sh[31mow.torrent▏",
+            "List files ⏎",
+            "torrent file: ",
+        ],
+    );
+
+    app.start_add();
+    for c in "magnet:?x".chars() {
+        app.type_char(c);
+    }
+    let request = app.submit().expect("preview");
+    app.receive(&request, Err("no peer sent the file list".to_owned()));
+    let screen = sized(&app, 60, 20);
+    shows(&screen, &["magnet:?x▏", "no peer sent the file list"]);
+    assert_eq!(screen.matches("no peer").count(), 1, "{screen}");
+}
+
+#[test]
+fn job_view_of_a_running_job() {
     let mut running = job("7", "Show", JobState::Downloading, Vec::new());
     running.job.detail = Some("tracker unreachable".to_owned());
     let mut app = listing(vec![running]);
@@ -175,10 +410,13 @@ fn adding_loading_and_cancelling_say_what_happens_next() {
     shows(
         &screen(&app),
         &[
-            "Show  downloading  45%",
+            " Show ",
+            " ● downloading ",
+            "45%",
+            "↓ 1.2 MiB/s  ↑ 50.0 KiB/s",
             "tracker unreachable",
             "No file list yet.",
-            "c cancel  Esc back",
+            "c cancel",
         ],
     );
     app.ask_cancel();
@@ -191,17 +429,4 @@ fn adding_loading_and_cancelling_say_what_happens_next() {
             "Cancel job y",
         ],
     );
-}
-
-#[test]
-fn errors_show_above_the_warning() {
-    let mut app = App::default();
-    let problem = format!("no background worker: {}\nsee worker.log", "x".repeat(300));
-    app.receive(&Request::List, Err(problem));
-    shows(
-        &screen(&app),
-        &["no background worker: xxx", "see worker.log"],
-    );
-    app.receive(&Request::List, Ok(Response::Jobs(Vec::new())));
-    assert!(!screen(&app).contains("no background worker"));
 }

@@ -12,15 +12,14 @@ use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 use super::input::Action;
 use super::modal::{Button, Modal, Passage};
 use super::theme;
+use super::widgets::Scroll;
 
 #[derive(Debug, Default)]
 pub enum Screen {
     #[default]
     Queue,
-    /// Typing or pasting a magnet link or a path.
-    Add {
-        typed: String,
-    },
+    /// Typing or pasting a magnet link or a path, in a modal over the queue.
+    Add(Modal),
     /// Waiting for the torrent's file list.
     Loading {
         typed: String,
@@ -76,6 +75,9 @@ pub struct App {
     /// Why the queue cannot be read right now.
     pub link_error: Option<String>,
     pub quit: bool,
+    pub queue_scroll: Scroll,
+    /// Of the files in the job view.
+    pub file_scroll: Scroll,
     /// A new job to select once the queue lists it.
     wanted: Option<String>,
 }
@@ -85,6 +87,21 @@ fn can_cancel(state: JobState) -> bool {
         state,
         JobState::Queued | JobState::Fetching | JobState::Downloading
     )
+}
+
+fn add_modal(typed: String) -> Modal {
+    let passages = vec![Passage {
+        text: "Paste a magnet link or a .torrent path:".to_owned(),
+        style: Style::new().fg(theme::DIM),
+        rows: 2,
+    }];
+    let list = Button {
+        label: "List files",
+        key: KeyCode::Enter,
+        danger: false,
+        action: Action::Submit,
+    };
+    Modal::new("Add torrent", passages, None, "Cancel", vec![list]).with_field(typed)
 }
 
 fn release_modal(file: &JobFile) -> Modal {
@@ -192,6 +209,8 @@ impl App {
     pub fn move_focus(&mut self, forward: bool) {
         if let Some(dialog) = &mut self.dialog {
             dialog.modal.move_focus(forward);
+        } else if let Screen::Add(modal) = &mut self.screen {
+            modal.move_focus(forward);
         }
     }
 
@@ -214,6 +233,17 @@ impl App {
         *row = row.saturating_add_signed(step).min(rows.saturating_sub(1));
     }
 
+    /// The first click selects a row of the queue, a click on the selected row opens it.
+    pub fn click_row(&mut self, clicked: usize) {
+        match &mut self.screen {
+            Screen::Queue if clicked == self.selected => self.open_job(),
+            Screen::Queue => self.selected = clicked,
+            Screen::Job { row, .. } => *row = clicked,
+            _ => return,
+        }
+        self.move_by(0);
+    }
+
     pub fn open_job(&mut self) {
         if let Some(status) = self.jobs.get(self.selected) {
             self.screen = Screen::Job {
@@ -224,28 +254,32 @@ impl App {
     }
 
     pub fn start_add(&mut self) {
-        self.screen = Screen::Add {
-            typed: String::new(),
-        };
+        self.screen = Screen::Add(add_modal(String::new()));
     }
 
     pub fn type_char(&mut self, c: char) {
-        if let Screen::Add { typed } = &mut self.screen {
-            typed.push(c);
+        if let Screen::Add(modal) = &mut self.screen {
+            modal.type_char(c);
         }
     }
 
     pub fn erase(&mut self) {
-        if let Screen::Add { typed } = &mut self.screen {
-            typed.pop();
+        if let Screen::Add(modal) = &mut self.screen {
+            modal.erase();
+        }
+    }
+
+    /// What is in the field of the add dialog.
+    pub fn typed(&self) -> Option<&str> {
+        match &self.screen {
+            Screen::Add(modal) => modal.field.as_deref(),
+            _ => None,
         }
     }
 
     /// Asks for the file list of what was typed.
     pub fn submit(&mut self) -> Option<Request> {
-        let Screen::Add { typed } = &self.screen else {
-            return None;
-        };
+        let typed = self.typed()?.to_owned();
         // Explorer's "Copy as path" puts quotes around it.
         let text = typed.trim().trim_matches('"');
         if text.is_empty() {
@@ -254,7 +288,7 @@ impl App {
         match Source::read(Path::new(text)) {
             Ok(source) => {
                 self.screen = Screen::Loading {
-                    typed: typed.clone(),
+                    typed,
                     source: source.clone(),
                 };
                 Some(Request::Preview { source })
@@ -336,7 +370,7 @@ impl App {
             return;
         }
         self.screen = match mem::take(&mut self.screen) {
-            Screen::Loading { typed, .. } => Screen::Add { typed },
+            Screen::Loading { typed, .. } => Screen::Add(add_modal(typed)),
             _ => Screen::Queue,
         };
     }

@@ -26,12 +26,24 @@ pub struct Regions {
     regions: Vec<Region>,
     /// Where the mouse was last seen.
     pointer: Option<Position>,
+    /// The last frame showed only that the window is too small.
+    blind: bool,
 }
 
 impl Regions {
     /// Forgets all regions: for a new frame, and for a modal, behind which nothing reacts.
     pub fn clear(&mut self) {
         self.regions.clear();
+        self.blind = false;
+    }
+
+    /// Nothing of the screen is shown, so no key may act on what the user cannot see.
+    pub fn blind(&mut self) {
+        self.blind = true;
+    }
+
+    pub fn is_blind(&self) -> bool {
+        self.blind
     }
 
     pub fn on_click(&mut self, area: Rect, action: Action) {

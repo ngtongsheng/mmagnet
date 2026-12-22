@@ -1,11 +1,14 @@
 //! Drawing pieces that the screens share.
 
+use std::cell::Cell;
+
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
-use ratatui::layout::{Constraint, Layout, Margin, Rect};
+use ratatui::layout::{Alignment, Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Paragraph};
+use rsmagnet::text::printable;
 
 use super::clicks::Regions;
 use super::input::Action;
@@ -16,6 +19,7 @@ use super::theme;
 const MODAL_WIDTH: u16 = 64;
 /// Border and space on both sides of the text in a modal.
 const MODAL_EDGES: u16 = 6;
+const PROBLEM_ROWS: usize = 3;
 
 pub fn panel(title: &str) -> Block<'static> {
     let title = Line::from(format!(" {title} ")).fg(theme::TEXT).bold();
@@ -23,6 +27,40 @@ pub fn panel(title: &str) -> Block<'static> {
         .border_type(BorderType::Rounded)
         .border_style(theme::LINE)
         .title(title)
+}
+
+/// The first visible item of a list. It is kept from one frame to the next, so that rows do not move
+/// under the mouse.
+#[derive(Debug, Default)]
+pub struct Scroll(Cell<usize>);
+
+impl Scroll {
+    /// Moves no further than it takes to show the selected item.
+    pub fn follow(&self, selected: usize, len: usize, visible: usize) -> usize {
+        let lowest = (selected + 1).saturating_sub(visible);
+        let top = self.0.get().max(lowest).min(selected);
+        let top = top.min(len.saturating_sub(visible));
+        self.0.set(top);
+        top
+    }
+}
+
+/// Marks a row of a list that is selected or under the mouse. Call it before drawing the text.
+pub fn highlight(frame: &mut Frame, regions: &Regions, area: Rect, selected: bool) {
+    let back = if selected {
+        theme::SELECTED
+    } else if regions.hovers(area) {
+        theme::MODAL
+    } else {
+        return;
+    };
+    frame.buffer_mut().set_style(area, Style::new().bg(back));
+    if selected {
+        for row in area.rows() {
+            let mark = Rect { width: 1, ..row };
+            frame.render_widget(Span::styled("▌", theme::ACCENT), mark);
+        }
+    }
 }
 
 pub fn progress_bar(width: u16, percent: u64, color: Color) -> Line<'static> {
@@ -74,16 +112,20 @@ fn row_width(buttons: &[Button], hints: bool) -> u16 {
     u16::try_from(width).unwrap_or(u16::MAX)
 }
 
-/// A row of buttons at the right end of the area. The key hints go first if there is no room.
-fn button_row(
+/// A row of buttons at one end of the area. The key hints go first if there is no room.
+pub fn button_row(
     frame: &mut Frame,
     regions: &mut Regions,
     area: Rect,
     buttons: &[Button],
     focus: Option<usize>,
+    align: Alignment,
 ) {
     let hints = row_width(buttons, true) <= area.width;
-    let mut x = area.right() - row_width(buttons, hints).min(area.width);
+    let mut x = match align {
+        Alignment::Right => area.right() - row_width(buttons, hints).min(area.width),
+        _ => area.x,
+    };
     for (index, button) in buttons.iter().enumerate() {
         let width = row_width(std::slice::from_ref(button), hints);
         let place = Rect::new(x, area.y, width, 1).intersection(area);
@@ -95,8 +137,9 @@ fn button_row(
     }
 }
 
-/// Draws the modal over the finished screen, which stops reacting to the mouse.
-pub fn modal(frame: &mut Frame, regions: &mut Regions, modal: &Modal) {
+/// Draws the modal over the finished screen, which stops reacting to the mouse. `problem` is what
+/// went wrong with the last try.
+pub fn modal(frame: &mut Frame, regions: &mut Regions, modal: &Modal, problem: Option<&str>) {
     dim(frame);
     regions.clear();
 
@@ -112,10 +155,16 @@ pub fn modal(frame: &mut Frame, regions: &mut Regions, modal: &Modal) {
                 .map(|line| line.style(passage.style))
         })
         .collect();
-    let tick_height = if modal.tick_box.is_some() { 2 } else { 0 };
+    let problem = problem.map_or_else(Vec::new, |problem| {
+        folded(&shown(problem), text_width, PROBLEM_ROWS)
+    });
+    // A blank row and the tick box or the field itself.
+    let extra = modal.tick_box.is_some() || modal.field.is_some();
+    let extra_height = if extra { 2 } else { 0 };
+    let problem_height = u16::try_from(problem.len()).unwrap_or(u16::MAX);
     let text_height = u16::try_from(lines.len()).unwrap_or(u16::MAX);
     // Two borders, a blank row above and below the text, and the buttons.
-    let height = text_height.saturating_add(tick_height + 5);
+    let height = text_height.saturating_add(extra_height + problem_height + 5);
     let area = screen.centered(Constraint::Length(width), Constraint::Length(height));
 
     let danger = modal.buttons.iter().any(|button| button.danger);
@@ -135,18 +184,31 @@ pub fn modal(frame: &mut Frame, regions: &mut Regions, modal: &Modal) {
     frame.render_widget(block, area);
 
     // In a small terminal the text gives way, not the buttons.
-    let [_, text, tick, _, buttons] = Layout::vertical([
+    let [_, text, extra, below, _, buttons] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Fill(1),
-        Constraint::Length(tick_height),
+        Constraint::Length(extra_height),
+        Constraint::Length(problem_height),
         Constraint::Length(1),
         Constraint::Length(1),
     ])
     .areas(area.inner(Margin::new(MODAL_EDGES / 2, 1)));
     frame.render_widget(Paragraph::new(lines), text);
+    frame.render_widget(Paragraph::new(problem).fg(theme::BAD), below);
+    let row = Rect::new(extra.x, extra.bottom().saturating_sub(1), extra.width, 1);
+    let row = row.intersection(extra);
+    if let Some(typed) = &modal.field {
+        let cursor = if modal.focused_button().is_none() {
+            "▏"
+        } else {
+            ""
+        };
+        // The end of a long link stays visible, next to the cursor.
+        let typed = fit(&printable(typed), text_width.saturating_sub(3));
+        let style = Style::new().bg(theme::ON_FOCUS);
+        frame.render_widget(Line::from(format!(" {typed}{cursor}")).style(style), row);
+    }
     if let Some(tick_box) = &modal.tick_box {
-        let row = Rect::new(tick.x, tick.bottom().saturating_sub(1), tick.width, 1);
-        let row = row.intersection(tick);
         let mark = if tick_box.ticked { "[x]" } else { "[ ]" };
         let label = fit(&shown(&tick_box.label), text_width.saturating_sub(4));
         let mut style = Style::new();
@@ -158,12 +220,15 @@ pub fn modal(frame: &mut Frame, regions: &mut Regions, modal: &Modal) {
         frame.render_widget(Line::from(format!("{mark} {label}")).style(style), row);
         regions.on_click(row, Action::ToggleTick);
     }
+    // In the field, the button that Enter presses is lit.
+    let in_field = modal.field.is_some().then_some(1);
     button_row(
         frame,
         regions,
         buttons,
         &modal.buttons,
-        modal.focused_button(),
+        modal.focused_button().or(in_field),
+        Alignment::Right,
     );
 }
 

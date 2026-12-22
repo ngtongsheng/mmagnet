@@ -2,6 +2,7 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use rsmagnet::gate::HeldReason;
+use rsmagnet::worker::ipc::Source;
 use rsmagnet::worker::queue::JobState;
 
 use super::super::fixtures::{held, job, listing};
@@ -14,6 +15,10 @@ fn send(app: &mut App, key: KeyEvent) -> Option<Request> {
 
 fn press(app: &mut App, code: KeyCode) -> Option<Request> {
     send(app, KeyEvent::from(code))
+}
+
+fn typed(app: &App) -> &str {
+    app.typed().expect("add dialog")
 }
 
 /// Draws the screen and then uses the mouse on the first place that shows `text`.
@@ -103,12 +108,12 @@ fn nothing_behind_a_question_reacts_to_the_mouse() {
         Screen::Job { row, .. } => row,
         _ => panic!("no job view"),
     };
-    // The title is part of the list, outside the modal.
-    mouse_on(&mut app, MouseEventKind::ScrollDown, "Show");
+    // The file rows are outside the modal.
+    mouse_on(&mut app, MouseEventKind::ScrollDown, "a.exe");
     assert_eq!(row(&app), 1);
     app.ask_release();
-    mouse_on(&mut app, MouseEventKind::ScrollUp, "Show");
-    assert_eq!(click(&mut app, "Show"), None);
+    mouse_on(&mut app, MouseEventKind::ScrollUp, "a.exe");
+    assert_eq!(click(&mut app, "a.exe"), None);
     assert_eq!(row(&app), 1);
     assert!(app.asking());
 }
@@ -131,10 +136,85 @@ fn altgr_types_and_ctrl_c_quits() {
     send(&mut app, KeyEvent::new(KeyCode::Char('@'), altgr));
     // Letters that are commands elsewhere are plain text here.
     press(&mut app, KeyCode::Char('q'));
-    assert!(matches!(&app.screen, Screen::Add { typed } if typed == "@q"));
+    assert_eq!(typed(&app), "@q");
     send(
         &mut app,
         KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
     );
     assert!(app.quit);
+}
+
+#[test]
+fn typing_and_pasting_go_into_the_add_dialog_from_any_focus() {
+    let mut app = App::default();
+    press(&mut app, KeyCode::Char('a'));
+    for c in "magnet:?x y".chars() {
+        press(&mut app, KeyCode::Char(c));
+    }
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Char('z'));
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(typed(&app), "magnet:?x y");
+    let source = Source::Magnet("magnet:?x y".to_owned());
+    assert_eq!(
+        press(&mut app, KeyCode::Enter),
+        Some(Request::Preview { source })
+    );
+}
+
+#[test]
+fn the_buttons_of_the_add_dialog_work_with_keys_and_clicks() {
+    let mut app = App::default();
+    click(&mut app, "Add a");
+    press(&mut app, KeyCode::Char('m'));
+    // Cancel has the focus after one Tab.
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(press(&mut app, KeyCode::Enter), None);
+    assert!(matches!(app.screen, Screen::Queue));
+
+    click(&mut app, "Add a");
+    for c in "magnet:?x".chars() {
+        press(&mut app, KeyCode::Char(c));
+    }
+    assert!(click(&mut app, "List files").is_some());
+    assert!(matches!(app.screen, Screen::Loading { .. }));
+    click(&mut app, "Back Esc");
+    assert_eq!(typed(&app), "magnet:?x");
+    click(&mut app, "Cancel");
+    assert!(matches!(app.screen, Screen::Queue));
+}
+
+#[test]
+fn a_held_enter_neither_submits_nor_leaves_the_loading_dialog() {
+    let held_enter =
+        KeyEvent::new_with_kind(KeyCode::Enter, KeyModifiers::NONE, KeyEventKind::Repeat);
+    let mut app = App::default();
+    press(&mut app, KeyCode::Char('a'));
+    for c in "magnet:?x".chars() {
+        press(&mut app, KeyCode::Char(c));
+    }
+    assert_eq!(send(&mut app, held_enter), None);
+    assert!(press(&mut app, KeyCode::Enter).is_some());
+    send(&mut app, held_enter);
+    assert!(matches!(app.screen, Screen::Loading { .. }));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(typed(&app), "magnet:?x");
+}
+
+#[test]
+fn a_click_selects_a_job_and_a_second_click_opens_it() {
+    let done = |id: &str, name: &str| job(id, name, JobState::Done, Vec::new());
+    let mut app = listing(vec![done("1", "First"), done("2", "Second")]);
+    click(&mut app, "Second");
+    assert_eq!(app.selected, 1);
+    assert!(matches!(app.screen, Screen::Queue));
+    mouse_on(&mut app, MouseEventKind::ScrollUp, "Second");
+    assert_eq!(app.selected, 0);
+    click(&mut app, "Second");
+    click(&mut app, "Second");
+    assert!(matches!(&app.screen, Screen::Job { id, .. } if id == "2"));
+    click(&mut app, "Back Esc");
+    assert!(matches!(app.screen, Screen::Queue));
+    click(&mut app, "Open");
+    assert!(matches!(app.screen, Screen::Job { .. }));
 }

@@ -67,7 +67,7 @@ fn a_failed_file_list_returns_to_what_was_typed() {
     let source = Source::Magnet("magnet:?x".to_owned());
     assert_eq!(request, Request::Preview { source });
     app.receive(&request, Err("no peer".to_owned()));
-    assert!(matches!(&app.screen, Screen::Add { typed } if typed.contains("magnet:?x")));
+    assert!(app.typed().is_some_and(|typed| typed.contains("magnet:?x")));
     assert_eq!(app.notice.as_deref(), Some("no peer"));
 }
 
@@ -79,7 +79,7 @@ fn something_that_is_no_torrent_stays_on_the_input() {
         app.type_char(c);
     }
     assert!(app.submit().is_none());
-    assert!(matches!(app.screen, Screen::Add { .. }));
+    assert!(matches!(app.screen, Screen::Add(_)));
     assert!(
         app.notice
             .as_deref()
@@ -199,4 +199,15 @@ fn the_selection_follows_its_job_and_jumps_to_a_new_one() {
         Ok(Response::Jobs(vec![done("2"), done("4")])),
     );
     assert_eq!(app.selected, 1);
+}
+
+#[test]
+fn the_first_click_selects_a_job_and_the_second_opens_it() {
+    let done = |id: &str| job(id, id, JobState::Done, Vec::new());
+    let mut app = listing(vec![done("1"), done("2")]);
+    app.click_row(1);
+    assert!(matches!(app.screen, Screen::Queue));
+    assert_eq!(app.selected, 1);
+    app.click_row(1);
+    assert!(matches!(&app.screen, Screen::Job { id, .. } if id == "2"));
 }

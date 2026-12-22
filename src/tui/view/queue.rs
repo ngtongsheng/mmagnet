@@ -1,0 +1,150 @@
+//! The list of jobs, two lines each.
+
+use ratatui::Frame;
+use ratatui::crossterm::event::KeyCode;
+use ratatui::layout::Rect;
+use ratatui::style::{Style, Stylize};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::Paragraph;
+use rsmagnet::text::size;
+use rsmagnet::worker::ipc::JobStatus;
+
+use super::super::app::App;
+use super::super::clicks::Regions;
+use super::super::input::Action;
+use super::super::modal::Button;
+use super::super::text::{fit, folded, shown};
+use super::super::theme;
+use super::super::widgets::{highlight, panel, progress_bar};
+use super::{View, cell, job_name, percent, speeds};
+
+/// Two lines and a blank one.
+const PITCH: u16 = 3;
+/// The columns of a job state, symbol included.
+const STATE: u16 = 13;
+/// The columns of one speed and of both.
+const DOWN: u16 = 14;
+const DOWN_AND_UP: u16 = 30;
+const LONGEST_BAR: u16 = 40;
+/// Percent, size, file count and the spaces around them.
+const FIGURES: u16 = 31;
+const SHORTEST_BAR: u16 = 10;
+
+pub(super) fn draw(frame: &mut Frame, regions: &mut Regions, area: Rect, app: &App) -> View {
+    let totals = app.jobs.iter().filter_map(|status| status.progress);
+    let (down, up) = totals.fold((0_u64, 0_u64), |(down, up), progress| {
+        (
+            down.saturating_add(progress.bytes_per_second),
+            up.saturating_add(progress.upload_bytes_per_second),
+        )
+    });
+    let [down, up] = speeds(down, up);
+    let totals = Line::from(format!(" {down}  {up} ")).fg(theme::ACCENT);
+    let block = panel("rsmagnet").title_top(totals.right_aligned());
+
+    let add = Button {
+        label: "Add",
+        key: KeyCode::Char('a'),
+        danger: false,
+        action: Action::StartAdd,
+    };
+    let mut buttons = vec![add];
+    // A blank row under the border and one above the message.
+    let list = Rect {
+        y: area.y.saturating_add(1),
+        height: area.height.saturating_sub(1),
+        ..area
+    };
+    if app.jobs.is_empty() {
+        let empty = Paragraph::new("Nothing here yet. Press a to add a torrent.").fg(theme::DIM);
+        frame.render_widget(empty, cell(list, 3, 1, list.width));
+        return View { block, buttons };
+    }
+    buttons.push(Button {
+        label: "Open",
+        key: KeyCode::Enter,
+        danger: false,
+        action: Action::Open,
+    });
+
+    let visible = usize::from((list.height + 1) / PITCH);
+    let top = app
+        .queue_scroll
+        .follow(app.selected, app.jobs.len(), visible);
+    regions.on_wheel(list);
+    let rows = app.jobs.iter().enumerate().skip(top).take(visible);
+    for ((index, status), y) in rows.zip((list.y..).step_by(usize::from(PITCH))) {
+        let row = Rect::new(list.x, y, list.width, 2);
+        let selected = index == app.selected;
+        highlight(frame, regions, row, selected);
+        job(frame, row, status, selected);
+        regions.on_click(row, Action::ClickRow(index));
+    }
+    View { block, buttons }
+}
+
+/// Name and state above, progress and speed below. The upload speed goes first if there is no room.
+fn job(frame: &mut Frame, row: Rect, status: &JobStatus, selected: bool) {
+    // The selection mark, a space, and a space at the right end.
+    let inner = Rect {
+        x: row.x + 2,
+        width: row.width.saturating_sub(3),
+        ..row
+    };
+    let width = inner.width;
+    let look = theme::job_look(status.job.state);
+    let name_width = width.saturating_sub(STATE + 1);
+    let mut name = Span::raw(fit(&job_name(status), usize::from(name_width)));
+    if selected {
+        name = name.bold();
+    }
+    frame.render_widget(name, cell(inner, 0, 0, name_width));
+    frame.render_widget(
+        look.line(),
+        cell(inner, width.saturating_sub(STATE), 0, STATE),
+    );
+
+    let done = percent(status);
+    if let Some(problem) = &status.job.detail
+        && status.progress.is_none()
+    {
+        let problem = folded(&shown(problem), usize::from(width), 1);
+        let problem = Paragraph::new(problem).fg(theme::DIM);
+        frame.render_widget(problem, cell(inner, 0, 1, width));
+        return;
+    }
+    let speed_width = if width >= SHORTEST_BAR + FIGURES + DOWN_AND_UP {
+        DOWN_AND_UP
+    } else {
+        DOWN
+    };
+    let bar_width = width.saturating_sub(FIGURES + speed_width).min(LONGEST_BAR);
+    let bar = progress_bar(bar_width, done.unwrap_or(0), look.color);
+    frame.render_widget(bar, cell(inner, 0, 1, bar_width));
+
+    let done = done.map_or_else(|| "-".to_owned(), |done| format!("{done}%"));
+    let mut figures = format!("{done:>4}");
+    let files = &status.job.files;
+    if !files.is_empty() {
+        let bytes = files.iter().map(|file| file.size);
+        let bytes = bytes.fold(0, u64::saturating_add);
+        let noun = if files.len() == 1 { "file" } else { "files" };
+        figures = format!("{figures}  {:<10}  {} {noun}", size(bytes), files.len());
+    } else if let Some(progress) = status.progress {
+        figures = format!("{figures}  {}", size(progress.total_bytes));
+    }
+    let figures_width = width.saturating_sub(bar_width + 1);
+    let figures = Line::from(figures).style(Style::new().fg(theme::DIM));
+    frame.render_widget(figures, cell(inner, bar_width + 1, 1, figures_width));
+
+    if let Some(progress) = status.progress {
+        let [down, up] = speeds(progress.bytes_per_second, progress.upload_bytes_per_second);
+        let speed = if speed_width == DOWN {
+            down
+        } else {
+            format!("{down}  {up}")
+        };
+        let place = cell(inner, width.saturating_sub(speed_width), 1, speed_width);
+        frame.render_widget(Line::from(speed).right_aligned(), place);
+    }
+}

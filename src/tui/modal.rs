@@ -33,9 +33,11 @@ pub struct Modal {
     pub title: &'static str,
     pub passages: Vec<Passage>,
     pub tick_box: Option<TickBox>,
+    /// The text of the text field. A modal has a tick box or a field, not both.
+    pub field: Option<String>,
     /// The first is the safe one: it changes nothing.
     pub buttons: Vec<Button>,
-    /// A position in `buttons`, or one past them for the tick box.
+    /// A position in `buttons`, or one past them for the tick box or the field.
     focus: usize,
 }
 
@@ -62,18 +64,27 @@ impl Modal {
                 label,
                 ticked: false,
             }),
+            field: None,
             buttons,
             focus: 0,
         }
+    }
+
+    /// Adds a text field and moves the focus into it: typing changes nothing by itself.
+    pub fn with_field(mut self, text: String) -> Self {
+        self.field = Some(text);
+        self.focus = self.buttons.len();
+        self
     }
 
     pub fn focused_button(&self) -> Option<usize> {
         (self.focus < self.buttons.len()).then_some(self.focus)
     }
 
-    /// Goes round: the buttons, then the tick box.
+    /// Goes round: the buttons, then the tick box or the field.
     pub fn move_focus(&mut self, forward: bool) {
-        let stops = self.buttons.len() + usize::from(self.tick_box.is_some());
+        let extra = self.tick_box.is_some() || self.field.is_some();
+        let stops = self.buttons.len() + usize::from(extra);
         let step = if forward { 1 } else { stops - 1 };
         self.focus = (self.focus + step) % stops;
     }
@@ -84,15 +95,39 @@ impl Modal {
         }
     }
 
+    /// Typing goes into the field, wherever the focus was.
+    pub fn type_char(&mut self, c: char) {
+        if let Some(field) = &mut self.field {
+            field.push(c);
+            self.focus = self.buttons.len();
+        }
+    }
+
+    pub fn erase(&mut self) {
+        if let Some(field) = &mut self.field {
+            field.pop();
+            self.focus = self.buttons.len();
+        }
+    }
+
     /// What a key means while the modal is open.
     pub fn action(&self, key: KeyCode) -> Option<Action> {
+        if self.field.is_some() {
+            match key {
+                KeyCode::Char(c) => return Some(Action::Type(c)),
+                KeyCode::Backspace => return Some(Action::Erase),
+                _ => {}
+            }
+        }
         match key {
             KeyCode::Tab | KeyCode::Right => Some(Action::FocusNext),
             KeyCode::BackTab | KeyCode::Left => Some(Action::FocusPrevious),
-            KeyCode::Enter => Some(
-                self.focused_button()
-                    .map_or(Action::ToggleTick, |index| self.buttons[index].action),
-            ),
+            KeyCode::Enter => match self.focused_button() {
+                Some(index) => Some(self.buttons[index].action),
+                // In the field, Enter does what the button after the safe one does.
+                None if self.field.is_some() => self.buttons.get(1).map(|button| button.action),
+                None => Some(Action::ToggleTick),
+            },
             KeyCode::Char(' ') => self.tick_box.is_some().then_some(Action::ToggleTick),
             _ => {
                 let button = self.buttons.iter().find(|button| button.key == key);
