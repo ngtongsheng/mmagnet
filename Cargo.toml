@@ -1,0 +1,23 @@
+[package]
+name = "rsmagnet"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+librqbit = "9.1.0"
+magika = "1.1.0"
+# magika leaves ONNX Runtime linking to the binary. These are ort's default features (it downloads
+# a prebuilt runtime) minus copy-dylibs, whose build script breaks on cargo's current build-dir layout.
+ort = { version = "=2.0.0-rc.12", default-features = false, features = [
+    "api-24",
+    "download-binaries",
+    "ndarray",
+    "std",
+    "tls-native",
+    "tracing",
+] }
+
+[lints.rust]
+unsafe_code = "forbid"

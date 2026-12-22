@@ -1,0 +1,13 @@
+//! rsmagnet: torrent downloads land in quarantine and leave only after checks.
+
+#[cfg(test)]
+mod tests {
+    // Fails if the prebuilt ONNX Runtime does not link and load on a CI platform.
+    #[test]
+    fn magika_identifies_content() {
+        let mut session = magika::Session::new().expect("magika session");
+        let script: &[u8] = b"#!/bin/sh\necho hello\n";
+        let file_type = session.identify_content_sync(script).expect("identify");
+        assert_eq!(file_type.info().label, "shell");
+    }
+}
