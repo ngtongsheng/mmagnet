@@ -1,5 +1,7 @@
 //! rsmagnet: torrent downloads land in quarantine and leave only after checks.
 
+pub mod safety;
+
 #[cfg(test)]
 mod tests {
     // Fails if the prebuilt ONNX Runtime does not link and load on a CI platform.
