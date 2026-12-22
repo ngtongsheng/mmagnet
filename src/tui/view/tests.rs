@@ -1,7 +1,11 @@
+use std::time::{Duration, Instant};
+
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{Event, KeyCode, KeyEvent};
+use ratatui::crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use rsmagnet::gate::HeldReason;
 use rsmagnet::worker::ipc::{JobStatus, Request, Response};
 use rsmagnet::worker::queue::{FileState, JobFile};
@@ -119,11 +123,12 @@ fn queue_gives_each_job_two_lines_and_the_totals() {
             "no peer sent the file list",
             "Add a",
             "Open ⏎",
+            "Files f",
             "Delete d",
             "q quit",
         ],
     );
-    hides(&screen, &["c cancel", "Files f"]);
+    hides(&screen, &["c cancel"]);
 }
 
 #[test]
@@ -137,7 +142,7 @@ fn a_small_window_drops_the_upload_speed_first() {
             "● downloading",
             "↓ 1.2 MiB/s │",
             "q quit",
-            "Add a     Open ⏎     Delete d",
+            "Add a     Open ⏎     Files f     Delete d",
         ],
     );
     assert_eq!(screen.matches("50.0 KiB/s").count(), 1, "{screen}");
@@ -248,20 +253,89 @@ fn a_window_that_is_too_small_takes_no_answer() {
 }
 
 #[test]
-fn picker_marks_what_is_picked_and_keeps_the_end_of_long_names() {
+fn picker_shows_a_tree_and_keeps_the_end_of_long_names() {
     let disguised = format!("movie.mp4{}.exe", " ".repeat(200));
-    let app = picking(&[("Season 1/e1.mkv", true), (&disguised, false)]);
-    let screen = screen(&app);
+    let mut app = picking(&[("Season 1/e1.mkv", true), (&disguised, false)]);
+    let shown = screen(&app);
     shows(
-        &screen,
+        &shown,
         &[
-            "Some Show - 1 of 2 picked, 1.0 MiB",
-            "▌ [x] 1.0 MiB    Season 1/e1.mkv",
-            "[ ] 1.0 MiB    movie.mp4 .exe",
+            "Choose files: Some Show",
+            "▌ [x] ▾ Season 1",
+            "    [x] e1.mkv",
+            "[ ] movie.mp4 .exe",
             "will be held",
-            "Back Esc     Download ⏎",
-            "Space toggle",
+            "1 of 2 files, 1.0 MiB",
+            "Back Esc     All a     None n     Download ⏎",
+            "←→ fold  Space tick",
         ],
+    );
+    hides(&shown, &["1 will be held"]);
+    shows(&sized(&app, 60, 20), &["Space tick", "Download ⏎"]);
+
+    app.pick_all(true);
+    shows(&screen(&app), &["2 of 2 files, 2.0 MiB, 1 will be held"]);
+    app.set_folded(true);
+    let shown = screen(&app);
+    shows(&shown, &["▸ Season 1"]);
+    hides(&shown, &["e1.mkv"]);
+
+    app.pick_all(false);
+    let shown = screen(&app);
+    shows(&shown, &["[ ] ▸ Season 1", "0 of 2 files", "Pick a file"]);
+    hides(&shown, &["Download"]);
+}
+
+#[test]
+fn clicks_tick_rows_and_fold_folders() {
+    let mut app = picking(&[("S1/e1.mkv", true), ("b.mkv", true)]);
+    let mut regions = Regions::default();
+    let mut click = |app: &mut App, text: &str| {
+        let buffer = drawn(app, &mut regions, 80, 24);
+        let width = text.chars().count();
+        let start = (0..buffer.content.len()).find(|&start| {
+            let cells = buffer.content[start..].iter().map(|cell| cell.symbol());
+            cells.take(width).collect::<String>() == text
+        });
+        let (column, row) = buffer.pos_of(start.unwrap_or_else(|| panic!("no {text:?}")));
+        let mouse = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        handle(app, &mut regions, &Event::Mouse(mouse))
+    };
+    click(&mut app, "▾ S1");
+    hides(&screen(&app), &["e1.mkv"]);
+    click(&mut app, "b.mkv");
+    shows(&screen(&app), &["1 of 2 files", "[ ] b.mkv"]);
+    click(&mut app, "S1");
+    shows(&screen(&app), &["0 of 2 files"]);
+    // The disabled button does nothing.
+    assert_eq!(click(&mut app, "Pick a file"), None);
+    assert_eq!(app.notice, None);
+    click(&mut app, "All a");
+    assert!(click(&mut app, "Download").is_some());
+}
+
+#[test]
+fn five_thousand_files_draw_at_once() {
+    let names: Vec<String> = (0..5000)
+        .map(|i| format!("Season {}/episode-{i:04}.mkv", i / 100))
+        .collect();
+    let files: Vec<(&str, bool)> = names.iter().map(|name| (name.as_str(), true)).collect();
+    let start = Instant::now();
+    let mut app = picking(&files);
+    app.move_by(10_000);
+    for _ in 0..10 {
+        shows(&screen(&app), &["episode-4999.mkv", "5000 of 5000 files"]);
+    }
+    // Generous for a debug build on a busy machine.
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
     );
 }
 

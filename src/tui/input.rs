@@ -24,7 +24,15 @@ pub enum Action {
     Erase,
     Submit,
     TogglePick,
-    Download,
+    /// Ticks or clears every file.
+    PickAll(bool),
+    /// Folds or unfolds the selected folder.
+    Fold(bool),
+    /// A click on the fold mark of a row.
+    FlipFold(usize),
+    /// Downloads the picked files, or applies the changed choice to the job.
+    Apply,
+    ChangeFiles,
     AskRelease,
     AskDelete,
     FocusNext,
@@ -35,6 +43,8 @@ pub enum Action {
     /// Closes the modal or leaves the screen.
     Back,
     Quit,
+    /// Of a button that cannot be pressed now.
+    Nothing,
 }
 
 /// Handles all input that is waiting, so a pasted link is drawn once and not once per character.
@@ -92,7 +102,11 @@ fn perform(app: &mut App, action: Action) -> Option<Request> {
         Action::Erase => app.erase(),
         Action::Submit => return app.submit(),
         Action::TogglePick => app.toggle(),
-        Action::Download => return app.download(),
+        Action::PickAll(on) => app.pick_all(on),
+        Action::Fold(folded) => app.set_folded(folded),
+        Action::FlipFold(row) => app.flip_fold(row),
+        Action::Apply => return app.apply(),
+        Action::ChangeFiles => return app.change_files(),
         Action::AskRelease => app.ask_release(),
         Action::AskDelete => app.ask_delete(),
         Action::FocusNext => app.move_focus(true),
@@ -101,6 +115,7 @@ fn perform(app: &mut App, action: Action) -> Option<Request> {
         Action::Confirm => return app.confirm(),
         Action::Back => app.back(),
         Action::Quit => app.quit = true,
+        Action::Nothing => {}
     }
     None
 }
@@ -139,10 +154,16 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
         (Screen::Queue, KeyCode::Char('a')) => Action::StartAdd,
         (Screen::Queue, KeyCode::Char('q')) => Action::Quit,
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('d')) => Action::AskDelete,
+        (Screen::Queue | Screen::Job { .. }, KeyCode::Char('f')) => Action::ChangeFiles,
         (Screen::Job { .. }, KeyCode::Char('r')) => Action::AskRelease,
 
         (Screen::Picker(_), KeyCode::Char(' ')) => Action::TogglePick,
-        (Screen::Picker(_), KeyCode::Enter) => Action::Download,
+        (Screen::Picker(_), KeyCode::Left) => Action::Fold(true),
+        (Screen::Picker(_), KeyCode::Right) => Action::Fold(false),
+        (Screen::Picker(_), KeyCode::Char('a')) => Action::PickAll(true),
+        (Screen::Picker(_), KeyCode::Char('n')) => Action::PickAll(false),
+        // A held Enter from the add dialog must not start the download.
+        (Screen::Picker(_), KeyCode::Enter) if pressed => Action::Apply,
 
         (_, KeyCode::Esc) => Action::Back,
         _ => return None,

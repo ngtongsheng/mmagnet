@@ -6,14 +6,19 @@ use std::path::{Path, PathBuf};
 
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
-use rsmagnet::worker::ipc::{JobStatus, Preview, Request, Response, Source};
+use rsmagnet::worker::ipc::{JobStatus, Request, Response, Source};
 use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
+use super::file_tree::FileTree;
 use super::input::Action;
 use super::modal::{Button, Modal, Passage};
 use super::theme;
 use super::view::questions;
 use super::widgets::Scroll;
+
+mod picking;
+
+pub use picking::{Picker, Target};
 
 #[derive(Debug, Default)]
 pub enum Screen {
@@ -55,15 +60,6 @@ pub struct Delete {
     pub files: Vec<JobFile>,
 }
 
-#[derive(Debug)]
-pub struct Picker {
-    pub source: Source,
-    pub preview: Preview,
-    /// One for each file of the preview.
-    pub picked: Vec<bool>,
-    pub row: usize,
-}
-
 /// The held file the user is asked about.
 #[derive(Debug, Clone)]
 pub struct Release {
@@ -89,6 +85,8 @@ pub struct App {
     pub file_scroll: Scroll,
     /// A new job to select once the queue lists it.
     wanted: Option<String>,
+    /// The job whose file list is awaited, to change its choice.
+    opening: Option<String>,
 }
 
 fn add_modal(typed: String) -> Modal {
@@ -159,7 +157,7 @@ impl App {
     pub fn move_by(&mut self, step: isize) {
         let (row, rows) = match &mut self.screen {
             Screen::Queue => (&mut self.selected, self.jobs.len()),
-            Screen::Picker(picker) => (&mut picker.row, picker.preview.files.len()),
+            Screen::Picker(picker) => (&mut picker.row, picker.tree.len()),
             Screen::Job { id, row } => {
                 let files = self.jobs.iter().find(|status| status.job.id == *id);
                 (row, files.map_or(0, |status| status.job.files.len()))
@@ -169,12 +167,17 @@ impl App {
         *row = row.saturating_add_signed(step).min(rows.saturating_sub(1));
     }
 
-    /// The first click selects a row of the queue, a click on the selected row opens it.
+    /// The first click selects a row of the queue, a click on the selected row opens it. A click on
+    /// a row of the picker ticks it.
     pub fn click_row(&mut self, clicked: usize) {
         match &mut self.screen {
             Screen::Queue if clicked == self.selected => self.open_job(),
             Screen::Queue => self.selected = clicked,
             Screen::Job { row, .. } => *row = clicked,
+            Screen::Picker(picker) => {
+                picker.row = clicked;
+                picker.tree.toggle(clicked);
+            }
             _ => return,
         }
         self.move_by(0);
@@ -236,39 +239,6 @@ impl App {
         }
     }
 
-    pub fn toggle(&mut self) {
-        if let Screen::Picker(picker) = &mut self.screen
-            && let Some(picked) = picker.picked.get_mut(picker.row)
-        {
-            *picked = !*picked;
-        }
-    }
-
-    /// Adds the torrent with the picked files. Files outside the allowlist are allowed here: they
-    /// stay in quarantine until released.
-    pub fn download(&mut self) -> Option<Request> {
-        let Screen::Picker(picker) = &self.screen else {
-            return None;
-        };
-        let files: Vec<usize> = picker
-            .preview
-            .files
-            .iter()
-            .zip(&picker.picked)
-            .filter_map(|(file, &picked)| picked.then_some(file.index))
-            .collect();
-        if files.is_empty() {
-            self.notice = Some("pick at least one file".to_owned());
-            return None;
-        }
-        let request = Request::Add {
-            source: picker.source.clone(),
-            files: Some(files),
-        };
-        self.screen = Screen::Queue;
-        Some(request)
-    }
-
     pub fn ask_release(&mut self) {
         if let Some(release) = self.releasable() {
             self.dialog = Some(Dialog {
@@ -308,6 +278,7 @@ impl App {
 
     /// Closes the modal, or else leaves the screen.
     pub fn back(&mut self) {
+        self.opening = None;
         if self.dialog.take().is_some() {
             return;
         }
@@ -326,6 +297,10 @@ impl App {
             }
             (Request::List, Err(problem)) => self.link_error = Some(problem),
             (Request::Preview { source }, reply) => self.previewed(source, reply),
+            (Request::Files { id }, reply) => self.opened(id, reply),
+            (Request::Select { id, .. }, Ok(Response::Selected)) => {
+                self.notice = Some(format!("changed the files of job {id}"));
+            }
             (_, Ok(Response::Added { id })) => {
                 self.notice = Some(format!("added job {id}"));
                 self.wanted = Some(id);
@@ -353,13 +328,9 @@ impl App {
         }
         let problem = match reply {
             Ok(Response::Preview(preview)) => {
-                let picked = preview.files.iter().map(|file| file.allowlisted).collect();
-                self.screen = Screen::Picker(Picker {
-                    source: asked.clone(),
-                    preview,
-                    picked,
-                    row: 0,
-                });
+                let tree = FileTree::new(&preview.files, |file| file.allowlisted);
+                let target = Target::New(asked.clone());
+                self.screen = Screen::Picker(Picker::new(target, preview.name, tree));
                 return;
             }
             Ok(_) => "the background worker gave an unexpected answer".to_owned(),

@@ -1,14 +1,14 @@
 use std::path::PathBuf;
 
 use rsmagnet::gate::HeldReason;
-use rsmagnet::worker::ipc::JobStatus;
+use rsmagnet::worker::ipc::{JobStatus, Preview, PreviewFile};
 
 use super::super::fixtures::{held, job, listing, picking};
 use super::*;
 
-fn picked(app: &App) -> Vec<bool> {
+fn picked(app: &App) -> Vec<usize> {
     match &app.screen {
-        Screen::Picker(picker) => picker.picked.clone(),
+        Screen::Picker(picker) => picker.tree.picked(),
         other => panic!("no picker: {other:?}"),
     }
 }
@@ -25,8 +25,8 @@ fn added_files(request: Option<Request>) -> Vec<usize> {
 #[test]
 fn allowlisted_files_are_preselected() {
     let mut app = picking(&[("a.mkv", true), ("setup.exe", false), ("a.srt", true)]);
-    assert_eq!(picked(&app), [true, false, true]);
-    assert_eq!(added_files(app.download()), [0, 2]);
+    assert_eq!(picked(&app), [0, 2]);
+    assert_eq!(added_files(app.apply()), [0, 2]);
     assert!(matches!(app.screen, Screen::Queue));
 }
 
@@ -34,11 +34,122 @@ fn allowlisted_files_are_preselected() {
 fn any_file_can_be_picked_but_not_none() {
     let mut app = picking(&[("a.mkv", true), ("setup.exe", false)]);
     app.toggle();
-    assert!(app.download().is_none());
+    assert!(app.apply().is_none());
     assert!(app.notice.is_some());
     app.move_by(5);
     app.toggle();
-    assert_eq!(added_files(app.download()), [1]);
+    assert_eq!(added_files(app.apply()), [1]);
+}
+
+/// A torrent with padding files at the positions 1 and 2.
+fn padded() -> Preview {
+    let file = |index, name: &str, allowlisted| PreviewFile {
+        index,
+        path: vec!["S1".to_owned(), name.to_owned()],
+        size: 1,
+        allowlisted,
+    };
+    Preview {
+        name: "Show".to_owned(),
+        info_hash: "1".to_owned(),
+        files: vec![
+            file(0, "a.mkv", true),
+            file(3, "b.exe", false),
+            file(4, "c.mkv", true),
+        ],
+    }
+}
+
+/// The interface after `f` on a downloading job.
+fn changing() -> (App, Request) {
+    let mut app = listing(vec![job("1", "Show", JobState::Downloading, Vec::new())]);
+    let request = app.change_files().expect("request");
+    assert_eq!(request, Request::Files { id: "1".to_owned() });
+    (app, request)
+}
+
+#[test]
+fn changing_files_starts_from_the_choice_of_the_job_and_sends_torrent_positions() {
+    let (mut app, request) = changing();
+    let files = Response::Files {
+        preview: padded(),
+        picked: vec![3],
+    };
+    app.receive(&request, Ok(files));
+    assert_eq!(picked(&app), [3]);
+    // The last row is the last file, under its folder.
+    app.move_by(9);
+    app.toggle();
+    let select = app.apply().expect("select");
+    let expected = Request::Select {
+        id: "1".to_owned(),
+        files: vec![3, 4],
+    };
+    assert_eq!(select, expected);
+    assert!(matches!(app.screen, Screen::Queue));
+    app.receive(&select, Ok(Response::Selected));
+    assert_eq!(app.notice.as_deref(), Some("changed the files of job 1"));
+}
+
+#[test]
+fn a_refused_change_says_why_on_the_queue() {
+    let (mut app, request) = changing();
+    app.open_job();
+    app.receive(
+        &request,
+        Err("the file list of job 1 is not known yet".to_owned()),
+    );
+    assert!(matches!(app.screen, Screen::Queue));
+    let why = Some("the file list of job 1 is not known yet");
+    assert_eq!(app.notice.as_deref(), why);
+
+    let request = app.change_files().expect("request");
+    let files = Response::Files {
+        preview: padded(),
+        picked: vec![0],
+    };
+    app.receive(&request, Ok(files));
+    let select = app.apply().expect("select");
+    app.receive(&select, Err("try again in a moment".to_owned()));
+    assert!(matches!(app.screen, Screen::Queue));
+    assert_eq!(app.notice.as_deref(), Some("try again in a moment"));
+}
+
+#[test]
+fn a_job_file_list_that_comes_too_late_is_dropped() {
+    let late = || {
+        Ok(Response::Files {
+            preview: padded(),
+            picked: vec![0],
+        })
+    };
+    let (mut app, request) = changing();
+    app.start_add();
+    app.receive(&request, late());
+    assert!(matches!(app.screen, Screen::Add(_)));
+
+    let (mut app, request) = changing();
+    app.back();
+    app.receive(&request, late());
+    assert!(matches!(app.screen, Screen::Queue));
+}
+
+#[test]
+fn only_queued_and_downloading_jobs_can_change_files() {
+    for state in [
+        JobState::Fetching,
+        JobState::Checking,
+        JobState::Done,
+        JobState::Held,
+        JobState::Rejected,
+        JobState::Failed,
+        JobState::Cancelled,
+    ] {
+        let mut app = listing(vec![job("1", "Show", state, Vec::new())]);
+        assert_eq!(app.change_files(), None, "{state:?}");
+    }
+    let mut app = listing(vec![job("1", "Show", JobState::Queued, Vec::new())]);
+    assert!(app.change_files().is_some());
 }
 
 #[test]

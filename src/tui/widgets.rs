@@ -95,8 +95,10 @@ fn button_line(button: &Button, hints: bool, focused: bool, hovered: bool) -> Li
             },
         ),
     };
+    let disabled = button.action == Action::Nothing;
+    let text = if disabled { theme::DIM } else { text };
     let mut line = Line::from(format!("  {}", button.label));
-    if hints {
+    if hints && !disabled {
         let color = if focused { text } else { theme::ACCENT };
         line.push_span(Span::styled(format!(" {}", hint(button.key)), color));
     }
@@ -129,10 +131,13 @@ pub fn button_row(
     for (index, button) in buttons.iter().enumerate() {
         let width = row_width(std::slice::from_ref(button), hints);
         let place = Rect::new(x, area.y, width, 1).intersection(area);
-        let hovered = regions.hovers(place);
+        let enabled = button.action != Action::Nothing;
+        let hovered = enabled && regions.hovers(place);
         let line = button_line(button, hints, focus == Some(index), hovered);
         frame.render_widget(line, place);
-        regions.on_click(place, button.action);
+        if enabled {
+            regions.on_click(place, button.action);
+        }
         x = x.saturating_add(width + 1);
     }
 }

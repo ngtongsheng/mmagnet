@@ -55,7 +55,7 @@ pub fn picking(files: &[(&str, bool)]) -> App {
         .enumerate()
         .map(|(index, &(name, allowlisted))| PreviewFile {
             index,
-            path: vec![name.to_owned()],
+            path: name.split('/').map(str::to_owned).collect(),
             size: 1 << 20,
             allowlisted,
         })

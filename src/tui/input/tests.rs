@@ -7,7 +7,7 @@ use rsmagnet::gate::HeldReason;
 use rsmagnet::worker::ipc::Source;
 use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
-use super::super::fixtures::{held, job, listing};
+use super::super::fixtures::{held, job, listing, picking};
 use super::super::view;
 use super::*;
 
@@ -307,4 +307,36 @@ fn a_click_selects_a_job_and_a_second_click_opens_it() {
     assert!(matches!(app.screen, Screen::Queue));
     click(&mut app, "Open");
     assert!(matches!(app.screen, Screen::Job { .. }));
+}
+
+#[test]
+fn picker_keys_tick_fold_and_apply() {
+    let mut app = picking(&[("S1/a.mkv", true), ("b.exe", false)]);
+    press(&mut app, KeyCode::Left);
+    press(&mut app, KeyCode::Char('n'));
+    assert_eq!(press(&mut app, KeyCode::Enter), None);
+    press(&mut app, KeyCode::Char('a'));
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Up);
+    press(&mut app, KeyCode::Right);
+    let held_enter =
+        KeyEvent::new_with_kind(KeyCode::Enter, KeyModifiers::NONE, KeyEventKind::Repeat);
+    assert_eq!(send(&mut app, held_enter), None);
+    let request = press(&mut app, KeyCode::Enter);
+    let Some(Request::Add { files, .. }) = request else {
+        panic!("nothing added: {request:?}");
+    };
+    assert_eq!(files, Some(vec![0]));
+}
+
+#[test]
+fn f_and_the_files_button_ask_for_the_file_list() {
+    let files = Some(Request::Files { id: "1".to_owned() });
+    let mut app = listing(vec![job("1", "Show", JobState::Queued, Vec::new())]);
+    assert_eq!(press(&mut app, KeyCode::Char('f')), files);
+    assert_eq!(click(&mut app, "Files f"), files);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(press(&mut app, KeyCode::Char('f')), files);
+    assert_eq!(click(&mut app, "Files f"), files);
 }

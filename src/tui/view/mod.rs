@@ -63,10 +63,16 @@ pub fn draw(frame: &mut Frame, app: &App, regions: &mut Regions) {
         },
         _ => queue::draw(frame, regions, content, app),
     };
-    let hints = Line::from(border_hints(app)).fg(theme::DIM);
+    let warning = Line::from(format!(" ! {VPN_WARNING} ")).bold();
+    let warning_width = u16::try_from(warning.width()).unwrap_or(u16::MAX);
+    let hint_room = screen.width.saturating_sub(warning_width.saturating_add(2));
+    let hints = Line::from(border_hints(app, hint_room)).fg(theme::DIM);
     frame.render_widget(view.block.title_bottom(hints.right_aligned()), screen);
     let row = buttons.inner(Margin::new(1, 0));
-    button_row(frame, regions, row, &view.buttons, None, Alignment::Left);
+    // The button that Enter presses in the picker is lit.
+    let lit = matches!(&app.screen, Screen::Picker(picker) if picker.tree.summary().picked > 0);
+    let lit = lit.then(|| view.buttons.len().saturating_sub(1));
+    button_row(frame, regions, row, &view.buttons, lit, Alignment::Left);
 
     // The add dialog shows its own problem.
     let notice = app.notice.as_ref();
@@ -79,9 +85,7 @@ pub fn draw(frame: &mut Frame, app: &App, regions: &mut Regions) {
         modal(frame, regions, &dialog.modal, None);
     }
     // Last, so that neither a notice nor a modal ever hides or dims it.
-    let warning = Line::from(format!(" ! {VPN_WARNING} ")).bold();
     let bottom = Rect::new(1, screen.bottom() - 1, screen.width - 2, 1);
-    let warning_width = u16::try_from(warning.width()).unwrap_or(u16::MAX);
     let place = Rect {
         width: warning_width.min(bottom.width),
         ..bottom
@@ -99,19 +103,30 @@ fn too_small(frame: &mut Frame, regions: &mut Regions) {
     frame.render_widget(request, frame.area());
 }
 
-/// The keys that no button names.
-fn border_hints(app: &App) -> String {
-    let mut hints: Vec<&str> = Vec::new();
-    if matches!(app.screen, Screen::Picker(_)) {
-        hints.extend(["↑↓ move", "Space toggle"]);
+/// The keys that no button names. The first ones go if there is no room beside the warning.
+fn border_hints(app: &App, room: u16) -> String {
+    let mut hints: Vec<&str> = match app.screen {
+        Screen::Picker(_) => vec!["↑↓ move", "←→ fold", "Space tick"],
+        Screen::Queue => vec!["q quit"],
+        _ => Vec::new(),
+    };
+    while !hints.is_empty() {
+        let line = format!(" {} ", hints.join("  "));
+        if Line::from(line.as_str()).width() <= usize::from(room) {
+            return line;
+        }
+        hints.remove(0);
     }
-    if matches!(app.screen, Screen::Queue) {
-        hints.push("q quit");
+    String::new()
+}
+
+fn files_button() -> Button {
+    Button {
+        label: "Files",
+        key: KeyCode::Char('f'),
+        danger: false,
+        action: Action::ChangeFiles,
     }
-    if hints.is_empty() {
-        return String::new();
-    }
-    format!(" {} ", hints.join("  "))
 }
 
 fn delete_button() -> Button {
