@@ -2,6 +2,7 @@
 
 use std::fmt::Write as _;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use rsmagnet::text::{printable, size};
@@ -22,6 +23,11 @@ pub enum Output {
     },
     Cancelled {
         id: String,
+    },
+    Deleted {
+        id: String,
+        trashed: Vec<PathBuf>,
+        problems: Vec<String>,
     },
     Cleaned {
         ids: Vec<String>,
@@ -106,6 +112,11 @@ fn document(output: &Output) -> serde_json::Result<Value> {
         Output::Added { id } => json!({ "id": id }),
         Output::Jobs { jobs, .. } => json!({ "jobs": serde_json::to_value(jobs)? }),
         Output::Cancelled { id } => json!({ "cancelled": id }),
+        Output::Deleted {
+            id,
+            trashed,
+            problems,
+        } => json!({ "deleted": id, "trashed": trashed, "problems": problems }),
         Output::Cleaned { ids } => json!({ "cleaned": ids }),
         Output::Swept { jobs, problems } => {
             json!({ "jobs": serde_json::to_value(jobs)?, "problems": problems })
@@ -124,6 +135,11 @@ fn human(output: &Output) -> String {
             jobs.iter().map(|status| job(status, *with_files)).collect()
         }
         Output::Cancelled { id } => format!("cancelled job {}\n", printable(id)),
+        Output::Deleted {
+            id,
+            trashed,
+            problems,
+        } => deletion(id, trashed, problems),
         Output::Cleaned { ids } if ids.is_empty() => "nothing to clean\n".to_owned(),
         Output::Cleaned { ids } => format!("cleaned: {}\n", ids.join(", ")),
         Output::Swept { jobs, problems } => summary(jobs, problems),
@@ -151,6 +167,18 @@ fn listing(preview: &Preview) -> String {
             size(file.size),
             printable(&file.path.join("/")),
         );
+    }
+    text
+}
+
+fn deletion(id: &str, trashed: &[PathBuf], problems: &[String]) -> String {
+    let mut text = format!("deleted job {}\n", printable(id));
+    for path in trashed {
+        let path = printable(&path.display().to_string());
+        let _ = writeln!(text, "moved to the Recycle Bin: {path}");
+    }
+    for problem in problems {
+        let _ = writeln!(text, "skipped: {}", printable(problem));
     }
     text
 }
@@ -228,6 +256,24 @@ mod tests {
 
     const HOSTILE: &str = "a\u{1b}[31mb\r\n\u{9b}\u{202E}c\u{2028}\u{200B}\u{E0041}d é";
     const HARMLESS: &str = "a[31mbcd é";
+
+    /// The binary's tests cannot reach this: it would use the real Recycle Bin.
+    #[test]
+    fn a_deletion_says_what_was_recycled_and_what_was_skipped() {
+        let deleted = Output::Deleted {
+            id: "1".to_owned(),
+            trashed: vec![PathBuf::from(HOSTILE)],
+            problems: vec![HOSTILE.to_owned()],
+        };
+        assert_eq!(
+            human(&deleted),
+            format!("deleted job 1\nmoved to the Recycle Bin: {HARMLESS}\nskipped: {HARMLESS}\n")
+        );
+        assert_eq!(
+            document(&deleted).expect("json"),
+            json!({ "deleted": "1", "trashed": [HOSTILE], "problems": [HOSTILE] })
+        );
+    }
 
     #[test]
     fn names_from_strangers_cannot_drive_the_terminal() {

@@ -52,6 +52,16 @@ enum Command {
     Status { id: Option<String> },
     /// Stop a job; its data stays in quarantine until `clean`
     Cancel { id: String },
+    /// Delete one job; its quarantined data, held files included, is deleted for good
+    ///
+    /// An active job is stopped first. A job that is being checked cannot be deleted. Files
+    /// already in the output folder stay there, unless `--downloads` is given.
+    Delete {
+        id: String,
+        /// Also move the files the job delivered to the Recycle Bin
+        #[arg(long)]
+        downloads: bool,
+    },
     /// Delete ended jobs and what is left of them in quarantine
     Clean,
     /// Check downloads that another system on this PC left in quarantine, and wait for the result
@@ -205,6 +215,7 @@ fn execute(command: Command) -> Result<Output, CliError> {
                 other => Err(unexpected(&other)),
             }
         }
+        Command::Delete { id, downloads } => delete(id, downloads),
         Command::Clean => clean(),
         Command::Sweep => sweep(),
         #[cfg(windows)]
@@ -314,6 +325,22 @@ fn status(id: Option<String>) -> Result<Output, CliError> {
         jobs: vec![job],
         with_files: true,
     })
+}
+
+/// Files that were left alone do not make it a failure: the job is gone.
+fn delete(id: String, downloads: bool) -> Result<Output, CliError> {
+    let request = Request::Delete {
+        id: id.clone(),
+        downloads,
+    };
+    match ask(&mut connect()?, &request)? {
+        Response::Deleted { trashed, problems } => Ok(Output::Deleted {
+            id,
+            trashed,
+            problems,
+        }),
+        other => Err(unexpected(&other)),
+    }
 }
 
 fn clean() -> Result<Output, CliError> {

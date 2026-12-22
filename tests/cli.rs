@@ -191,6 +191,21 @@ mod with_a_worker {
         }
     }
 
+    /// What another install leaves in the quarantine for a sweep to check.
+    fn hand_over(home: &Home, id: &str, file: &str, content: &str, size: usize) {
+        let folder = home.0.path().join("quarantine").join(id);
+        fs::create_dir_all(folder.join("files")).expect("create dir");
+        fs::write(folder.join("files").join(file), content).expect("write");
+        let manifest = json!({
+            "version": 1,
+            "job_id": id,
+            "torrent_name": "Show",
+            "info_hash": "0123456789abcdef0123456789abcdef01234567",
+            "files": [{ "path": [file], "size": size }],
+        });
+        fs::write(folder.join("handoff.json"), manifest.to_string()).expect("write");
+    }
+
     /// A .torrent file of one-byte files.
     fn torrent(name: &str, files: &[&str]) -> Vec<u8> {
         let mut text = "d4:infod5:filesl".to_owned();
@@ -253,17 +268,7 @@ mod with_a_worker {
         let subtitles = "1\n00:00:01,000 --> 00:00:04,000\nHello there.\n\n\
                          2\n00:00:05,000 --> 00:00:08,000\nGeneral greeting.\n";
         for (id, size) in [("0a1b2c3d", subtitles.len()), ("ffffffff", 1)] {
-            let folder = home.0.path().join("quarantine").join(id);
-            fs::create_dir_all(folder.join("files")).expect("create dir");
-            fs::write(folder.join("files").join("a.srt"), subtitles).expect("write");
-            let manifest = json!({
-                "version": 1,
-                "job_id": id,
-                "torrent_name": "Show",
-                "info_hash": "0123456789abcdef0123456789abcdef01234567",
-                "files": [{ "path": ["a.srt"], "size": size }],
-            });
-            fs::write(folder.join("handoff.json"), manifest.to_string()).expect("write");
+            hand_over(&home, id, "a.srt", subtitles, size);
         }
         // The real Defender scans the first one.
         let (code, swept) = home.json(&["sweep"]);
@@ -285,6 +290,46 @@ mod with_a_worker {
         assert_eq!(states, expected.map(|(id, state)| (Some(id), Some(state))));
         let moved = home.0.path().join("output").join("Show").join("a.srt");
         assert_eq!(fs::read_to_string(moved).expect("read"), subtitles);
+    }
+
+    #[test]
+    fn delete_removes_a_held_job_and_its_quarantine() {
+        let home = Home::new();
+        assert_eq!(
+            home.error(&["delete", "nope"]),
+            (3, "no-such-job".to_owned())
+        );
+        // Not on the allowlist, so both are held without a scan.
+        let ids = ["0a1b2c3d", "ffffffff"];
+        for id in ids {
+            hand_over(&home, id, "setup.exe", "MZ", 2);
+        }
+        let (code, swept) = home.json(&["sweep"]);
+        assert_eq!(code, 0, "{swept}");
+        for job in swept["jobs"].as_array().expect("jobs") {
+            assert_eq!(job["job"]["state"], "held", "{swept}");
+        }
+        let folder = |id| home.0.path().join("quarantine").join(id);
+        assert!(folder(ids[0]).join("files").join("setup.exe").exists());
+
+        // Nothing was delivered, so `--downloads` has nothing to hand to the Recycle Bin.
+        assert_eq!(
+            home.json(&["delete", ids[0], "--downloads"]),
+            (
+                0,
+                json!({ "deleted": ids[0], "trashed": [], "problems": [] })
+            )
+        );
+        let human = home.run(&["delete", ids[1]]);
+        assert_eq!(
+            (human.code, human.stdout),
+            (0, format!("deleted job {}\n", ids[1]))
+        );
+
+        for id in ids {
+            assert!(!folder(id).exists());
+        }
+        assert_eq!(home.json(&["status"]), (0, json!({ "jobs": [] })));
     }
 
     #[test]

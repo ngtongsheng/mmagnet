@@ -27,6 +27,8 @@ rsmagnet add <source> --files 0,2    # queue files by number; without --files, e
 rsmagnet status                      # all jobs
 rsmagnet status <job id>             # one job and its files
 rsmagnet cancel <job id>             # stop a job; its data stays in quarantine until clean
+rsmagnet delete <job id>             # remove one job and its quarantine data, for good
+rsmagnet delete <job id> --downloads # also move its delivered files to the Recycle Bin
 rsmagnet clean                       # delete ended jobs, held files included
 rsmagnet sweep                       # check downloads another install left in quarantine
 rsmagnet autostart status            # enable, disable or show the logon sweep
@@ -36,6 +38,11 @@ rsmagnet tui                         # terminal interface: queue, held files, re
 Add `--json` after any command for one JSON document on stdout, errors included. The background worker starts
 on demand and keeps the queue; it does not seed. Only the terminal interface can release a held file or add a
 file that is not on the allowlist.
+
+`cancel` only stops a job: it stays listed, and its data stays in quarantine until `clean`. `delete` stops the job
+if it is active and removes it at once, held files included, with no way back. Files already in the output folder
+stay. With `--downloads` they go to the Recycle Bin; a file that changed size or is no longer safe to touch is left
+alone and reported. A job that is being checked cannot be cancelled or deleted; try again shortly.
 
 Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker.
 
