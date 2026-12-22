@@ -1,0 +1,237 @@
+//! User settings from `config.toml`. Every key is optional; an unknown key or bad value is an error.
+
+use std::fmt;
+use std::fs;
+use std::io;
+use std::num::{NonZeroU32, NonZeroUsize};
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::safety::allowlist::Allowlist;
+
+const APP_DIR: &str = "rsmagnet";
+const HOME_OVERRIDE: &str = "RSMAGNET_HOME";
+const DEFAULT_UPLOAD_LIMIT_KBPS: NonZeroU32 = NonZeroU32::new(100).unwrap();
+const DEFAULT_MAX_ACTIVE: NonZeroUsize = NonZeroUsize::new(2).unwrap();
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Config {
+    /// Each job downloads into its own folder below this one.
+    pub quarantine_dir: PathBuf,
+    /// Passed files land in `<output_dir>/<torrent name>/`.
+    pub output_dir: PathBuf,
+    pub allowlist: Allowlist,
+    pub upload_limit_kbps: NonZeroU32,
+    pub max_active: NonZeroUsize,
+}
+
+#[derive(Debug)]
+pub enum ConfigError {
+    Read(PathBuf, io::Error),
+    /// The message names the offending key and line.
+    Parse(PathBuf, toml::de::Error),
+    BadValue {
+        key: &'static str,
+        problem: String,
+    },
+    /// The OS reports no such folder, so the key has no default.
+    NoDefaultFolder(&'static str),
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read(path, e) => write!(f, "cannot read {}: {e}", path.display()),
+            Self::Parse(path, e) => write!(f, "{}: {e}", path.display()),
+            Self::BadValue { key, problem } => write!(f, "config key `{key}`: {problem}"),
+            Self::NoDefaultFolder(what) => write!(f, "the system reports no {what} folder"),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConfigFile {
+    quarantine_dir: Option<PathBuf>,
+    output_dir: Option<PathBuf>,
+    allowlist: Option<Vec<String>>,
+    upload_limit_kbps: Option<NonZeroU32>,
+    max_active: Option<NonZeroUsize>,
+}
+
+impl Config {
+    /// Reads `config.toml` from the user's config folder. `RSMAGNET_HOME` moves the config file and
+    /// both roots into one folder, for tests.
+    pub fn load() -> Result<Self, ConfigError> {
+        let home = std::env::var_os(HOME_OVERRIDE).map(PathBuf::from);
+        let config_dir = match &home {
+            Some(home) => home.clone(),
+            None => dirs::config_dir()
+                .ok_or(ConfigError::NoDefaultFolder("config"))?
+                .join(APP_DIR),
+        };
+        Self::load_from(&config_dir.join("config.toml"), home.as_deref())
+    }
+
+    fn load_from(path: &Path, home: Option<&Path>) -> Result<Self, ConfigError> {
+        let file = match fs::read_to_string(path) {
+            Ok(text) => {
+                toml::from_str(&text).map_err(|e| ConfigError::Parse(path.to_owned(), e))?
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => ConfigFile::default(),
+            Err(e) => return Err(ConfigError::Read(path.to_owned(), e)),
+        };
+        Self::resolve(file, home)
+    }
+
+    fn resolve(file: ConfigFile, home: Option<&Path>) -> Result<Self, ConfigError> {
+        let (quarantine_dir, output_dir) = match home {
+            Some(home) => (home.join("quarantine"), home.join("output")),
+            None => (
+                or_default(file.quarantine_dir, "local data", || {
+                    Some(dirs::data_local_dir()?.join(APP_DIR).join("quarantine"))
+                })?,
+                or_default(file.output_dir, "Downloads", || {
+                    Some(dirs::download_dir()?.join(APP_DIR))
+                })?,
+            ),
+        };
+        require_absolute("quarantine_dir", &quarantine_dir)?;
+        require_absolute("output_dir", &output_dir)?;
+        if quarantine_dir.starts_with(&output_dir) || output_dir.starts_with(&quarantine_dir) {
+            return Err(ConfigError::BadValue {
+                key: "quarantine_dir",
+                problem: "must not contain, or be inside, `output_dir`".to_owned(),
+            });
+        }
+        Ok(Self {
+            quarantine_dir,
+            output_dir,
+            allowlist: file
+                .allowlist
+                .map(checked_allowlist)
+                .transpose()?
+                .unwrap_or_default(),
+            upload_limit_kbps: file.upload_limit_kbps.unwrap_or(DEFAULT_UPLOAD_LIMIT_KBPS),
+            max_active: file.max_active.unwrap_or(DEFAULT_MAX_ACTIVE),
+        })
+    }
+}
+
+fn or_default(
+    configured: Option<PathBuf>,
+    folder: &'static str,
+    default: impl FnOnce() -> Option<PathBuf>,
+) -> Result<PathBuf, ConfigError> {
+    configured
+        .or_else(default)
+        .ok_or(ConfigError::NoDefaultFolder(folder))
+}
+
+fn require_absolute(key: &'static str, path: &Path) -> Result<(), ConfigError> {
+    if path.is_absolute() {
+        return Ok(());
+    }
+    Err(ConfigError::BadValue {
+        key,
+        problem: format!("{} is not an absolute path", path.display()),
+    })
+}
+
+/// An entry with a dot could never match a file's final extension, so it is a typo worth reporting.
+fn checked_allowlist(extensions: Vec<String>) -> Result<Allowlist, ConfigError> {
+    if let Some(bad) = extensions
+        .iter()
+        .find(|e| e.is_empty() || !e.chars().all(|c| c.is_ascii_alphanumeric()))
+    {
+        return Err(ConfigError::BadValue {
+            key: "allowlist",
+            problem: format!("{bad:?} is not an extension; write \"mkv\", without a dot"),
+        });
+    }
+    Ok(Allowlist::new(extensions))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load(text: &str, home: Option<&Path>) -> Result<Config, ConfigError> {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("config.toml");
+        fs::write(&path, text).expect("write config");
+        Config::load_from(&path, home)
+    }
+
+    #[test]
+    fn a_missing_file_means_defaults() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let home = dir.path();
+        let config = Config::load_from(&home.join("config.toml"), Some(home)).expect("defaults");
+        assert_eq!(
+            config,
+            Config {
+                quarantine_dir: home.join("quarantine"),
+                output_dir: home.join("output"),
+                allowlist: Allowlist::default(),
+                upload_limit_kbps: NonZeroU32::new(100).expect("nonzero"),
+                max_active: NonZeroUsize::new(2).expect("nonzero"),
+            }
+        );
+    }
+
+    #[test]
+    fn every_key_can_be_overridden() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (quarantine, output) = (dir.path().join("q"), dir.path().join("o"));
+        let text = format!(
+            "quarantine_dir = '{}'\noutput_dir = '{}'\nallowlist = ['flac']\n\
+             upload_limit_kbps = 50\nmax_active = 4\n",
+            quarantine.display(),
+            output.display()
+        );
+        let config = load(&text, None).expect("valid config");
+        assert_eq!(
+            config,
+            Config {
+                quarantine_dir: quarantine,
+                output_dir: output,
+                allowlist: Allowlist::new(["flac"]),
+                upload_limit_kbps: NonZeroU32::new(50).expect("nonzero"),
+                max_active: NonZeroUsize::new(4).expect("nonzero"),
+            }
+        );
+    }
+
+    #[test]
+    fn unknown_keys_and_bad_values_name_the_key() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path().display();
+        let cases = [
+            ("alowlist = ['mkv']".to_owned(), "alowlist"),
+            ("max_active = 0".to_owned(), "max_active"),
+            ("upload_limit_kbps = 'fast'".to_owned(), "upload_limit_kbps"),
+            ("upload_limit_kbps = -1".to_owned(), "upload_limit_kbps"),
+            ("allowlist = ['.mkv']".to_owned(), "allowlist"),
+            (
+                format!("quarantine_dir = 'q'\noutput_dir = '{root}'"),
+                "quarantine_dir",
+            ),
+            (
+                format!("output_dir = 'o'\nquarantine_dir = '{root}'"),
+                "output_dir",
+            ),
+            (
+                format!("output_dir = '{root}'\nquarantine_dir = '{root}'"),
+                "quarantine_dir",
+            ),
+        ];
+        for (text, key) in cases {
+            let message = load(&text, None).expect_err(&text).to_string();
+            assert!(message.contains(key), "{text}: {message}");
+        }
+    }
+}

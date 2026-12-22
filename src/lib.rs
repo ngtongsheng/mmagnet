@@ -1,5 +1,7 @@
 //! rsmagnet: torrent downloads land in quarantine and leave only after checks.
 
+pub mod config;
+pub mod gate;
 pub mod safety;
 
 #[cfg(test)]

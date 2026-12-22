@@ -6,6 +6,7 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
+dirs = "7"
 librqbit = "9.1.0"
 magika = "1.1.0"
 # magika leaves ONNX Runtime linking to the binary. These are ort's default features (it downloads
@@ -18,6 +19,11 @@ ort = { version = "=2.0.0-rc.12", default-features = false, features = [
     "tls-native",
     "tracing",
 ] }
+serde = { version = "1", features = ["derive"] }
+toml = "1"
 
 [lints.rust]
 unsafe_code = "forbid"
+
+[dev-dependencies]
+tempfile = "3"
