@@ -32,7 +32,38 @@ fn write_file(path: &Path, content: &str) {
 impl Home {
     async fn delete(&self, id: &str, downloads: bool) -> Reply {
         let id = id.to_owned();
-        self.ask(Request::Delete { id, downloads }).await
+        self.ask(Request::Delete {
+            id,
+            downloads,
+            torrent: false,
+        })
+        .await
+    }
+
+    async fn delete_with_torrent(&self, id: &str, downloads: bool) -> Reply {
+        let id = id.to_owned();
+        self.ask(Request::Delete {
+            id,
+            downloads,
+            torrent: true,
+        })
+        .await
+    }
+
+    /// An ended job that was added from `origin`, and the contents of its .torrent file.
+    async fn plant_from(
+        &self,
+        name: &str,
+        origin: &Path,
+        files: Vec<JobFile>,
+    ) -> (String, Vec<u8>) {
+        let torrent = self.torrent(name, &[("a.srt", &subtitles(name))]).await;
+        let new = NewJob {
+            origin: Some(origin.to_owned()),
+            ..torrent.new_job()
+        };
+        let id = plant(&self.config.state_dir, new, JobState::Done, files);
+        (id, torrent.bytes)
     }
 
     /// A job without a transfer, as an earlier worker would have left it.
@@ -254,6 +285,175 @@ async fn a_handed_over_job_is_deleted_with_its_downloads() {
         // Its manifest is gone too, so a sweep does not bring it back.
         home.ask(Request::Sweep).await.expect("swept");
         assert!(home.jobs().await.is_empty());
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_torrent_file_a_job_was_added_from_is_moved_only_on_request() {
+    bounded(async {
+        let home = Home::new();
+        let _worker = home.start(NO_THREAT, vec![]).await;
+        let folder = home.root.path().join("mine");
+        fs::create_dir(&folder).expect("create dir");
+        // The user's folder may be a link, the file may not.
+        let link = home.root.path().join("link");
+        link_folder(&link, &folder);
+        let origin = link.join("show.torrent");
+        let torrent = home.torrent("show", &[("a.srt", "1234")]).await;
+        fs::write(&origin, &torrent.bytes).expect("write");
+        for with_torrent in [false, true] {
+            let added = home
+                .ask(Request::Add {
+                    source: torrent.source(),
+                    files: None,
+                    origin: Some(origin.clone()),
+                })
+                .await;
+            let Ok(Response::Added { id }) = added else {
+                panic!("not added: {added:?}");
+            };
+            assert_eq!(home.job(&id).await.origin.as_ref(), Some(&origin));
+            if with_torrent {
+                let reply = home.delete_with_torrent(&id, false).await;
+                assert_eq!(reply, deleted(&[&origin]));
+            } else {
+                assert_eq!(home.delete(&id, true).await, deleted(&[]));
+            }
+            assert!(home.is_gone(&id));
+            assert_eq!(origin.exists(), !with_torrent);
+        }
+        assert!(folder.exists());
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_origin_must_be_the_absolute_path_of_a_torrent_file() {
+    bounded(async {
+        let home = Home::new();
+        let _worker = home.start(NO_THREAT, vec![]).await;
+        let torrent = home.torrent("show", &[("a.srt", "1234")]).await;
+        let magnet = Source::Magnet(format!("magnet:?xt=urn:btih:{}", torrent.info_hash));
+        let absolute = home.root.path().join("show.torrent");
+        let relative = PathBuf::from("show.torrent");
+        for (source, origin) in [(torrent.source(), relative), (magnet, absolute)] {
+            let refused = home
+                .ask(Request::Add {
+                    source,
+                    files: None,
+                    origin: Some(origin),
+                })
+                .await;
+            assert!(matches!(refused, Err(f) if f.kind == FailureKind::Invalid));
+        }
+        assert!(home.jobs().await.is_empty());
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_torrent_file_that_may_not_be_the_jobs_own_is_left_alone() {
+    bounded(async {
+        let home = Home::new();
+        let folder = home.root.path().join("mine");
+        fs::create_dir(&folder).expect("create dir");
+        let changed = folder.join("changed.torrent");
+        let longer = folder.join("longer.torrent");
+        let linked = folder.join("linked.torrent");
+        let directory = folder.join("directory.torrent");
+        let missing = folder.join("no folder").join("missing.torrent");
+
+        let (changed_id, mut bytes) = home.plant_from("changed", &changed, vec![]).await;
+        // Same size, so only the content tells.
+        *bytes.last_mut().expect("not empty") ^= 1;
+        fs::write(&changed, bytes).expect("write");
+        let (longer_id, mut bytes) = home.plant_from("longer", &longer, vec![]).await;
+        bytes.push(b'e');
+        fs::write(&longer, bytes).expect("write");
+        let (linked_id, _) = home.plant_from("linked", &linked, vec![]).await;
+        link_folder(&linked, &folder);
+        let (directory_id, _) = home.plant_from("directory", &directory, vec![]).await;
+        fs::create_dir(&directory).expect("create dir");
+        let (missing_id, _) = home.plant_from("missing", &missing, vec![]).await;
+        let _worker = home.start(NO_THREAT, vec![]).await;
+
+        for (id, path, reason) in [
+            (changed_id, &changed, "content has changed"),
+            (longer_id, &longer, "content has changed"),
+            (linked_id, &linked, "link"),
+            (directory_id, &directory, "not a regular file"),
+        ] {
+            let reply = home.delete_with_torrent(&id, true).await;
+            let Ok(Response::Deleted { trashed, problems }) = reply else {
+                panic!("not deleted: {reply:?}");
+            };
+            assert!(trashed.is_empty());
+            assert_eq!(problems.len(), 1, "{problems:?}");
+            assert!(problems[0].contains(reason), "{reason}: {problems:?}");
+            assert!(path.exists(), "{path:?}");
+            assert!(home.is_gone(&id));
+        }
+        let reply = home.delete_with_torrent(&missing_id, true).await;
+        assert_eq!(reply, deleted(&[]));
+        assert!(home.is_gone(&missing_id));
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_torrent_file_that_two_jobs_came_from_goes_with_the_last_one() {
+    bounded(async {
+        let home = Home::new();
+        let folder = home.root.path().join("mine");
+        fs::create_dir(&folder).expect("create dir");
+        let link = home.root.path().join("link");
+        link_folder(&link, &folder);
+        let origin = folder.join("shared.torrent");
+        let (first, _) = home.plant_from("shared", &origin, vec![]).await;
+        let same = link.join("shared.torrent");
+        let (second, bytes) = home.plant_from("shared", &same, vec![]).await;
+        fs::write(&origin, bytes).expect("write");
+        let _worker = home.start(NO_THREAT, vec![]).await;
+
+        let reply = home.delete_with_torrent(&first, false).await;
+        let Ok(Response::Deleted { trashed, problems }) = reply else {
+            panic!("not deleted: {reply:?}");
+        };
+        assert!(trashed.is_empty());
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains(&second), "{problems:?}");
+        assert!(origin.exists());
+
+        let reply = home.delete_with_torrent(&second, false).await;
+        assert_eq!(reply, deleted(&[&same]));
+        assert!(!origin.exists());
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_torrent_file_that_cannot_be_moved_keeps_the_job_and_its_downloads() {
+    bounded(async {
+        let home = Home::new();
+        let origin = home.root.path().join("stuck.torrent");
+        let download = home.config.output_dir.join("a.srt");
+        write_file(&download, "1234");
+        let files = vec![delivered(0, &download, 4)];
+        let (id, bytes) = home.plant_from("kept", &origin, files).await;
+        fs::write(&origin, bytes).expect("write");
+        let _worker = home.start(NO_THREAT, vec![]).await;
+
+        let before = home.jobs().await;
+        let refused = home.delete_with_torrent(&id, true).await;
+        assert!(matches!(refused, Err(f) if f.message.contains("stuck.torrent")));
+        assert_eq!(home.jobs().await, before);
+        assert!(origin.exists());
+        assert!(download.exists());
+
+        assert_eq!(home.delete(&id, true).await, deleted(&[&download]));
+        assert!(home.is_gone(&id));
+        assert!(origin.exists());
     })
     .await;
 }

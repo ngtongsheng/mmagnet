@@ -1,11 +1,13 @@
-//! Deletes one job, on request together with the files it delivered to the output folder.
+//! Deletes one job, on request together with the files it delivered to the output folder and the
+//! .torrent file it was added from.
 
-use std::fs;
-use std::io;
+use std::fmt::Display;
+use std::fs::{self, File};
+use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use super::ipc::{Failure, FailureKind, Response};
+use super::ipc::{Failure, FailureKind, MAX_TORRENT_BYTES, Response};
 use super::queue::{FileState, Job, JobFile, JobState, QueueError};
 use super::{Worker, lock, remove_empty_folders};
 use crate::gate::refuse_reparse_point;
@@ -24,11 +26,18 @@ pub(super) fn move_to_recycle_bin(path: &Path) -> io::Result<()> {
     })
 }
 
-/// What became of the files a job had delivered.
+/// What became of the user's files that a job knows.
 #[derive(Default)]
 struct Trashed {
     files: Vec<PathBuf>,
     problems: Vec<String>,
+}
+
+impl Trashed {
+    fn left_alone(&mut self, path: &Path, reason: impl Display) {
+        let problem = format!("{} was left alone: {reason}", path.display());
+        self.problems.push(problem);
+    }
 }
 
 impl<S: Scanner + 'static> Worker<S> {
@@ -36,11 +45,12 @@ impl<S: Scanner + 'static> Worker<S> {
         self: &Arc<Self>,
         id: String,
         downloads: bool,
+        torrent: bool,
     ) -> Result<Response, Failure> {
         let _exclusive = self.user_changes.lock().await;
         self.stop(&id).await?;
         let worker = self.clone();
-        tokio::task::spawn_blocking(move || worker.delete_blocking(&id, downloads))
+        tokio::task::spawn_blocking(move || worker.delete_blocking(&id, downloads, torrent))
             .await
             .map_err(failed)?
     }
@@ -64,13 +74,21 @@ impl<S: Scanner + 'static> Worker<S> {
         Ok(())
     }
 
-    fn delete_blocking(&self, id: &str, downloads: bool) -> Result<Response, Failure> {
-        let trashed = if downloads {
-            let job = lock(&self.queue).get(id)?.clone();
-            self.trash_downloads(&job)?
-        } else {
-            Trashed::default()
-        };
+    fn delete_blocking(
+        &self,
+        id: &str,
+        downloads: bool,
+        torrent: bool,
+    ) -> Result<Response, Failure> {
+        let job = lock(&self.queue).get(id)?.clone();
+        let mut trashed = Trashed::default();
+        // First, so that the downloads are still there if the Recycle Bin refuses it.
+        if torrent && let Some(origin) = &job.origin {
+            self.trash_origin(&job, origin, &mut trashed)?;
+        }
+        if downloads {
+            self.trash_downloads(&job, &mut trashed)?;
+        }
         self.remove_job(id).map_err(|e| match e {
             QueueError::Save(e) => failed(format!("job {id} was not fully deleted: {e}")),
             e => e.into(),
@@ -81,39 +99,90 @@ impl<S: Scanner + 'static> Worker<S> {
         })
     }
 
+    fn trash_origin(&self, job: &Job, origin: &Path, trashed: &mut Trashed) -> Result<(), Failure> {
+        match self.is_own_origin(job, origin) {
+            Ok(true) => self.recycle(job, origin, trashed)?,
+            Ok(false) => {}
+            Err(e) => trashed.left_alone(origin, e),
+        }
+        Ok(())
+    }
+
+    /// Whether the .torrent file is still there. The error says why it must not be touched: the
+    /// user may have put something else in its place. Its folders may be links.
+    fn is_own_origin(&self, job: &Job, origin: &Path) -> io::Result<bool> {
+        let metadata = match refuse_reparse_point(origin) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+            checked => checked?,
+        };
+        if !metadata.is_file() {
+            return Err(io::Error::other("it is not a regular file"));
+        }
+        if let Some(other) = self.other_with_origin(&job.id, origin) {
+            let problem = format!("job {other} was added from it too");
+            return Err(io::Error::other(problem));
+        }
+        let saved = lock(&self.queue).torrent(&job.id)?;
+        let saved = saved.ok_or_else(|| io::Error::other("the job's own copy of it is gone"))?;
+        let mut current = Vec::new();
+        File::open(origin)?
+            .take(MAX_TORRENT_BYTES as u64 + 1)
+            .read_to_end(&mut current)?;
+        if current != saved {
+            return Err(io::Error::other("its content has changed"));
+        }
+        Ok(true)
+    }
+
+    /// The same file can be recorded in another spelling, or through a linked folder.
+    fn other_with_origin(&self, id: &str, origin: &Path) -> Option<String> {
+        let others: Vec<(String, PathBuf)> = lock(&self.queue)
+            .jobs()
+            .iter()
+            .filter(|job| job.id != id)
+            .filter_map(|job| Some((job.id.clone(), job.origin.clone()?)))
+            .collect();
+        let resolved = fs::canonicalize(origin).ok();
+        let is_same = |other: &Path| {
+            other == origin || (resolved.is_some() && fs::canonicalize(other).ok() == resolved)
+        };
+        others
+            .into_iter()
+            .find(|(_, other)| is_same(other))
+            .map(|(id, _)| id)
+    }
+
+    fn recycle(&self, job: &Job, path: &Path, trashed: &mut Trashed) -> Result<(), Failure> {
+        (self.trash)(path).map_err(|e| {
+            failed(format!(
+                "job {} was kept: {} did not go to the Recycle Bin: {e}",
+                job.id,
+                path.display()
+            ))
+        })?;
+        trashed.files.push(path.to_owned());
+        Ok(())
+    }
+
     /// Fails at the first file that should go to the Recycle Bin but does not. Files that went
     /// before it count as missing when the user tries again.
-    fn trash_downloads(&self, job: &Job) -> Result<Trashed, Failure> {
+    fn trash_downloads(&self, job: &Job, trashed: &mut Trashed) -> Result<(), Failure> {
         let output_dir = &self.config.output_dir;
-        let mut trashed = Trashed::default();
         let mut folders = Vec::new();
         for file in &job.files {
             let Some(path) = delivered_path(file) else {
                 continue;
             };
-            let mut skip = |reason: String| {
-                let problem = format!("{} was left alone: {reason}", path.display());
-                trashed.problems.push(problem);
-            };
             // The same torrent may have been downloaded again after its file was gone.
             if let Some(other) = self.other_owner(&job.id, path) {
-                skip(format!("job {other} delivered it too"));
+                trashed.left_alone(path, format!("job {other} delivered it too"));
                 continue;
             }
             match is_unchanged(path, file.size, output_dir) {
-                Ok(true) => {
-                    (self.trash)(path).map_err(|e| {
-                        failed(format!(
-                            "job {} was kept: {} did not go to the Recycle Bin: {e}",
-                            job.id,
-                            path.display()
-                        ))
-                    })?;
-                    trashed.files.push(path.to_owned());
-                }
+                Ok(true) => self.recycle(job, path, trashed)?,
                 Ok(false) => {}
                 Err(e) => {
-                    skip(e.to_string());
+                    trashed.left_alone(path, e);
                     continue;
                 }
             }
@@ -129,7 +198,7 @@ impl<S: Scanner + 'static> Worker<S> {
             let problem = format!("an empty folder is still in the output folder: {e}");
             trashed.problems.push(problem);
         }
-        Ok(trashed)
+        Ok(())
     }
 
     fn other_owner(&self, id: &str, path: &Path) -> Option<String> {

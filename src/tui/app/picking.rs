@@ -100,6 +100,7 @@ impl App {
             Target::New(source) => Request::Add {
                 source: source.clone(),
                 files: Some(files),
+                origin: None,
             },
             Target::Job(id) => Request::Select {
                 id: id.clone(),

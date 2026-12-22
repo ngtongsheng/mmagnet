@@ -129,7 +129,12 @@ impl Home {
     }
 
     async fn add(&self, source: Source, files: Option<Vec<usize>>) -> String {
-        match self.ask(Request::Add { source, files }).await {
+        let request = Request::Add {
+            source,
+            files,
+            origin: None,
+        };
+        match self.ask(request).await {
             Ok(Response::Added { id }) => id,
             other => panic!("not added: {other:?}"),
         }
@@ -181,6 +186,7 @@ impl Torrent {
             info_hash: self.info_hash.clone(),
             magnet: None,
             torrent: Some(self.bytes.clone()),
+            origin: None,
             requested: None,
         }
     }
@@ -453,6 +459,7 @@ async fn concurrent_clients_see_one_queue() {
             .ask(Request::Add {
                 source: again,
                 files: None,
+                origin: None,
             })
             .await;
         assert!(matches!(refused, Err(f) if f.message.contains("already in the queue")));
@@ -481,7 +488,11 @@ async fn a_refused_request_adds_nothing_and_keeps_the_connection() {
         let talk = move || {
             let mut client = Client::connect(&config).expect("connect");
             for (source, files) in requests {
-                let reply = client.request(&Request::Add { source, files });
+                let reply = client.request(&Request::Add {
+                    source,
+                    files,
+                    origin: None,
+                });
                 let refused = reply.expect("reply").expect_err("refused");
                 assert_eq!(refused.kind, FailureKind::Invalid);
             }

@@ -288,9 +288,13 @@ impl<S: Scanner + 'static> Worker<S> {
         match request {
             Request::Ping => Ok(Response::Pong),
             Request::Preview { source } => self.preview(source).await.map(Response::Preview),
-            Request::Add { source, files } => {
-                self.add(source, files).map(|id| Response::Added { id })
-            }
+            Request::Add {
+                source,
+                files,
+                origin,
+            } => self
+                .add(source, files, origin)
+                .map(|id| Response::Added { id }),
             Request::List => Ok(Response::Jobs(self.list())),
             Request::Cancel { id } => self.cancel(&id).await.map(|()| Response::Cancelled),
             Request::Files { id } => self.files(&id),
@@ -301,7 +305,11 @@ impl<S: Scanner + 'static> Worker<S> {
                 .release(id, file)
                 .await
                 .map(|path| Response::Released { path }),
-            Request::Delete { id, downloads } => self.delete(id, downloads).await,
+            Request::Delete {
+                id,
+                downloads,
+                torrent,
+            } => self.delete(id, downloads, torrent).await,
             Request::Clean => self.clean().await.map(Response::Cleaned),
             Request::Sweep => self.sweep().await.map(Response::Swept),
         }
@@ -358,11 +366,19 @@ impl<S: Scanner + 'static> Worker<S> {
         self: &Arc<Self>,
         source: Source,
         requested: Option<Vec<usize>>,
+        origin: Option<PathBuf>,
     ) -> Result<String, Failure> {
         if requested.as_ref().is_some_and(Vec::is_empty) {
             return Err(invalid("no files picked"));
         }
+        // The worker has another working directory than the client.
+        if origin.as_ref().is_some_and(|path| !path.is_absolute()) {
+            return Err(invalid("the path of the .torrent file is not absolute"));
+        }
         let new = match source {
+            Source::Magnet(_) if origin.is_some() => {
+                return Err(invalid("a magnet link comes from no .torrent file"));
+            }
             Source::Magnet(link) => {
                 let (info_hash, name) = parse_magnet(&link).map_err(invalid)?;
                 NewJob {
@@ -370,6 +386,7 @@ impl<S: Scanner + 'static> Worker<S> {
                     info_hash,
                     magnet: Some(link),
                     torrent: None,
+                    origin: None,
                     requested,
                 }
             }
@@ -384,6 +401,7 @@ impl<S: Scanner + 'static> Worker<S> {
                     info_hash,
                     magnet: None,
                     torrent: Some(torrent),
+                    origin,
                     requested,
                 }
             }

@@ -298,6 +298,7 @@ fn delete(id: &str, downloads: bool) -> Request {
     Request::Delete {
         id: id.to_owned(),
         downloads,
+        torrent: false,
     }
 }
 
@@ -418,6 +419,7 @@ fn the_selection_follows_its_job_and_jumps_to_a_new_one() {
     let added = Request::Add {
         source: Source::Magnet("magnet:?x".to_owned()),
         files: None,
+        origin: None,
     };
     app.receive(&added, Ok(Response::Added { id: "4".to_owned() }));
     app.receive(

@@ -26,7 +26,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 const RETRY_INTERVAL: Duration = Duration::from_millis(50);
 
-/// The client reads .torrent files itself, so the worker never needs access to the user's folders.
+/// The client reads .torrent files itself. The worker goes back to one only to delete it, when the
+/// user asks for that.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Source {
@@ -75,10 +76,13 @@ pub enum Request {
     Preview {
         source: Source,
     },
-    /// `files` are positions from the preview. `None` picks every allowlisted file.
+    /// `files` are positions from the preview. `None` picks every allowlisted file. `origin` is the
+    /// absolute path of the .torrent file that `source` was read from.
     Add {
         source: Source,
         files: Option<Vec<usize>>,
+        #[serde(default)]
+        origin: Option<PathBuf>,
     },
     List,
     Cancel {
@@ -100,10 +104,13 @@ pub enum Request {
         file: usize,
     },
     /// Stops a job if needed and deletes it with all it has in quarantine. `downloads` also moves
-    /// the files it delivered to the Recycle Bin. Fails while the job is being checked.
+    /// the files it delivered to the Recycle Bin, `torrent` the .torrent file it was added from.
+    /// Fails while the job is being checked.
     Delete {
         id: String,
         downloads: bool,
+        #[serde(default)]
+        torrent: bool,
     },
     /// Deletes all ended jobs and what is left of them in quarantine.
     Clean,
@@ -134,7 +141,7 @@ pub enum Response {
     Deleted {
         /// Files that are in the Recycle Bin now.
         trashed: Vec<PathBuf>,
-        /// One message for each delivered file or folder that was left alone.
+        /// One message for each file or folder that was left alone.
         problems: Vec<String>,
     },
     Cleaned(Cleaned),
@@ -392,8 +399,17 @@ mod tests {
                 Request::Add {
                     source: Source::Magnet("magnet:?x".to_owned()),
                     files: Some(vec![1]),
+                    origin: None,
                 },
-                r#"{"op":"add","source":{"magnet":"magnet:?x"},"files":[1]}"#,
+                r#"{"op":"add","source":{"magnet":"magnet:?x"},"files":[1],"origin":null}"#,
+            ),
+            (
+                Request::Delete {
+                    id: "1".to_owned(),
+                    downloads: false,
+                    torrent: true,
+                },
+                r#"{"op":"delete","id":"1","downloads":false,"torrent":true}"#,
             ),
             (
                 Request::Preview {
@@ -410,12 +426,28 @@ mod tests {
     }
 
     #[test]
+    fn requests_of_an_older_client_touch_no_torrent_file() {
+        let add = br#"{"op":"add","source":{"magnet":"magnet:?x"},"files":null}
+"#;
+        let add = decode(add).expect("decode");
+        assert!(matches!(add, Some(Request::Add { origin: None, .. })));
+        let delete = br#"{"op":"delete","id":"1","downloads":true}
+"#;
+        let delete = decode(delete).expect("decode");
+        assert!(matches!(
+            delete,
+            Some(Request::Delete { torrent: false, .. })
+        ));
+    }
+
+    #[test]
     fn a_torrent_of_the_largest_size_fits_in_a_message() {
         let source = Source::Torrent(vec![255; MAX_TORRENT_BYTES]);
         assert!(
             encode(&Request::Add {
                 source,
-                files: None
+                files: None,
+                origin: None,
             })
             .is_ok()
         );

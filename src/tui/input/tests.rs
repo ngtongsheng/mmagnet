@@ -84,6 +84,7 @@ fn delete(downloads: bool) -> Request {
     Request::Delete {
         id: "1".to_owned(),
         downloads,
+        torrent: false,
     }
 }
 

@@ -211,6 +211,7 @@ impl App {
             Question::Delete(delete) => Request::Delete {
                 id: delete.id,
                 downloads: modal.tick_box.is_some_and(|tick_box| tick_box.ticked),
+                torrent: false,
             },
         })
     }

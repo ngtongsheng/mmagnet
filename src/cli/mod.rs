@@ -272,7 +272,12 @@ fn add(source: Source, files: Option<Vec<usize>>) -> Result<Output, CliError> {
     if let Some(files) = &files {
         check_selection(&preview(&mut client, source.clone())?, files)?;
     }
-    match ask(&mut client, &Request::Add { source, files })? {
+    let request = Request::Add {
+        source,
+        files,
+        origin: None,
+    };
+    match ask(&mut client, &request)? {
         Response::Added { id } => Ok(Output::Added { id }),
         other => Err(unexpected(&other)),
     }
@@ -332,6 +337,7 @@ fn delete(id: String, downloads: bool) -> Result<Output, CliError> {
     let request = Request::Delete {
         id: id.clone(),
         downloads,
+        torrent: false,
     };
     match ask(&mut connect()?, &request)? {
         Response::Deleted { trashed, problems } => Ok(Output::Deleted {

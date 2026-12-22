@@ -292,6 +292,7 @@ mod tests {
                 name: Some(HOSTILE.to_owned()),
                 info_hash: String::new(),
                 magnet: None,
+                origin: None,
                 requested: None,
                 imported: false,
                 state: JobState::Held,

@@ -106,6 +106,9 @@ pub struct Job {
     pub info_hash: String,
     /// The link, if the job was not added from a .torrent file.
     pub magnet: Option<String>,
+    /// Absolute path of the .torrent file the job was added from, if the client sent it.
+    #[serde(default)]
+    pub origin: Option<PathBuf>,
     /// File positions the user picked. `None` picks every allowlisted file.
     pub requested: Option<Vec<usize>>,
     /// Downloaded by another install and handed over. There is no .torrent file, so `name` and
@@ -125,6 +128,8 @@ pub struct NewJob {
     pub magnet: Option<String>,
     /// Contents of the .torrent file, if there is one.
     pub torrent: Option<Vec<u8>>,
+    /// Where the user keeps that file.
+    pub origin: Option<PathBuf>,
     pub requested: Option<Vec<usize>>,
 }
 
@@ -212,6 +217,7 @@ impl Queue {
             name: new.name,
             info_hash: new.info_hash,
             magnet: new.magnet,
+            origin: new.origin,
             requested: new.requested,
             imported: false,
             state: JobState::Queued,
@@ -350,6 +356,7 @@ pub(super) mod tests {
             info_hash: info_hash.to_owned(),
             magnet: None,
             torrent: Some(b"torrent".to_vec()),
+            origin: Some(PathBuf::from("a.torrent")),
             requested: Some(vec![0, 2]),
         }
     }
@@ -432,6 +439,19 @@ pub(super) mod tests {
         let reopened = Queue::open(dir.path()).expect("reopen");
         assert!(reopened.jobs().is_empty());
         assert_eq!(reopened.torrent(&id).expect("read"), None);
+    }
+
+    #[test]
+    fn jobs_saved_without_an_origin_still_load() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        plant(dir.path(), new_job("a"), JobState::Done, Vec::new());
+        let saved = fs::read(jobs_file(dir.path())).expect("read");
+        let mut jobs: serde_json::Value = serde_json::from_slice(&saved).expect("parse");
+        let job = jobs[0].as_object_mut().expect("job");
+        assert!(job.remove("origin").is_some());
+        fs::write(jobs_file(dir.path()), jobs.to_string()).expect("write");
+        let queue = Queue::open(dir.path()).expect("open");
+        assert_eq!(queue.jobs()[0].origin, None);
     }
 
     #[test]

@@ -188,6 +188,7 @@ fn add(client: &mut Client, torrent: Vec<u8>) -> String {
     let request = Request::Add {
         source: Source::Torrent(torrent),
         files: None,
+        origin: None,
     };
     match send(client, &request) {
         Response::Added { id } => id,
@@ -322,6 +323,7 @@ async fn a_choice_changed_half_way_is_what_comes_out_and_the_job_can_be_deleted(
     let request = Request::Delete {
         id: id.clone(),
         downloads: false,
+        torrent: false,
     };
     let gone = Response::Deleted {
         trashed: Vec::new(),

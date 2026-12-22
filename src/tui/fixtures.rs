@@ -51,6 +51,7 @@ pub fn job(id: &str, name: &str, state: JobState, files: Vec<JobFile>) -> JobSta
             name: Some(name.to_owned()),
             info_hash: id.to_owned(),
             magnet: None,
+            origin: None,
             requested: None,
             imported: false,
             state,
