@@ -410,7 +410,11 @@ async fn a_download_that_was_complete_before_the_restart_never_goes_online() {
 async fn concurrent_clients_see_one_queue() {
     bounded(async {
         let home = Arc::new(Home::new());
-        let _worker = home.start(NO_THREAT, vec![]).await;
+        // Takes connections but never answers. Without any peer, the jobs would fail at once and
+        // the last check would find none to repeat.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let peer = silent.local_addr().expect("address");
+        let _worker = home.start(NO_THREAT, vec![peer]).await;
         let mut clients = Vec::new();
         for number in 0..8 {
             let home = home.clone();
