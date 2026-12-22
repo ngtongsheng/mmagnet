@@ -1,9 +1,11 @@
+use std::collections::VecDeque;
+
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use rsmagnet::gate::HeldReason;
 use rsmagnet::worker::ipc::Source;
-use rsmagnet::worker::queue::JobState;
+use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
 use super::super::fixtures::{held, job, listing};
 use super::super::view;
@@ -63,6 +65,94 @@ fn release() -> Request {
     }
 }
 
+/// A queue with one done job that delivered a file.
+fn delivered() -> App {
+    let file = JobFile {
+        index: 0,
+        path: vec!["a.mkv".to_owned()],
+        size: 1,
+        state: FileState::Clean {
+            path: "a.mkv".into(),
+        },
+    };
+    listing(vec![job("1", "Show", JobState::Done, vec![file])])
+}
+
+fn delete(downloads: bool) -> Request {
+    Request::Delete {
+        id: "1".to_owned(),
+        downloads,
+    }
+}
+
+#[test]
+fn delete_asks_and_enter_on_the_fresh_question_changes_nothing() {
+    let mut app = delivered();
+    press(&mut app, KeyCode::Char('d'));
+    assert!(app.asking());
+    assert_eq!(press(&mut app, KeyCode::Enter), None);
+    assert!(!app.asking());
+
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(press(&mut app, KeyCode::Char('y')), Some(delete(false)));
+    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(press(&mut app, KeyCode::Enter), Some(delete(false)));
+}
+
+#[test]
+fn the_tick_box_of_delete_reaches_the_request_and_resets() {
+    let mut app = delivered();
+    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Char(' '));
+    assert_eq!(press(&mut app, KeyCode::Char('y')), Some(delete(true)));
+
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(press(&mut app, KeyCode::Char('y')), Some(delete(false)));
+
+    // By Tab and Enter alone: to the tick box, on, then round to Delete.
+    press(&mut app, KeyCode::Char('d'));
+    for code in [KeyCode::BackTab, KeyCode::Enter, KeyCode::BackTab] {
+        assert_eq!(press(&mut app, code), None);
+    }
+    assert_eq!(press(&mut app, KeyCode::Enter), Some(delete(true)));
+}
+
+#[test]
+fn the_delete_button_can_be_clicked_in_the_queue_and_the_job_view() {
+    let mut app = delivered();
+    click(&mut app, "Delete d");
+    assert_eq!(click(&mut app, "Delete y"), Some(delete(false)));
+
+    press(&mut app, KeyCode::Enter);
+    click(&mut app, "Delete d");
+    click(&mut app, "[ ] Also move");
+    assert_eq!(click(&mut app, "Delete y"), Some(delete(true)));
+}
+
+#[test]
+fn input_that_was_waiting_cannot_answer_a_new_question() {
+    let mut app = delivered();
+    let keys = [
+        KeyCode::Char('d'),
+        KeyCode::Char('y'),
+        KeyCode::Tab,
+        KeyCode::Enter,
+    ];
+    let mut waiting = VecDeque::from(keys.map(|code| Event::Key(KeyEvent::from(code))));
+    let mut sent = Vec::new();
+    read(
+        &mut app,
+        &mut Regions::default(),
+        Duration::ZERO,
+        |_| Ok(waiting.pop_front()),
+        |request| sent.push(request),
+    )
+    .expect("input");
+    assert_eq!(sent, []);
+    assert!(app.asking() && waiting.is_empty());
+}
+
 #[test]
 fn y_or_tab_then_enter_releases() {
     assert_eq!(press(&mut asking(), KeyCode::Char('y')), Some(release()));
@@ -84,7 +174,7 @@ fn enter_on_a_fresh_question_and_esc_keep_the_file_held() {
 
 #[test]
 fn other_keys_leave_the_question_open() {
-    for code in ['r', 'Y', ' ', 'c', 'q'].map(KeyCode::Char) {
+    for code in ['r', 'Y', ' ', 'd', 'q'].map(KeyCode::Char) {
         let mut app = asking();
         assert_eq!(press(&mut app, code), None, "{code:?}");
         assert!(app.asking() && !app.quit, "{code:?}");

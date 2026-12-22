@@ -16,7 +16,7 @@ use super::super::modal::Button;
 use super::super::text::{fit, folded, shown};
 use super::super::theme;
 use super::super::widgets::{highlight, panel, progress_bar};
-use super::{View, cell, job_name, percent, speeds};
+use super::{View, cell, delete_button, job_name, percent, speeds};
 
 /// Two lines and a blank one.
 const PITCH: u16 = 3;
@@ -66,6 +66,9 @@ pub(super) fn draw(frame: &mut Frame, regions: &mut Regions, area: Rect, app: &A
         danger: false,
         action: Action::Open,
     });
+    if app.deletable().is_some() {
+        buttons.push(delete_button());
+    }
 
     let visible = usize::from((list.height + 1) / PITCH);
     let top = app

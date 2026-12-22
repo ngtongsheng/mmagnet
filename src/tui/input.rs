@@ -1,7 +1,12 @@
 //! What each key and click does. Both become an `Action` and take the same path from there. The
 //! buttons and the hints in `view` name the keys.
 
-use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use std::io;
+use std::time::Duration;
+
+use ratatui::crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEventKind,
+};
 use rsmagnet::worker::ipc::Request;
 
 use super::app::{App, Screen};
@@ -21,7 +26,7 @@ pub enum Action {
     TogglePick,
     Download,
     AskRelease,
-    AskCancel,
+    AskDelete,
     FocusNext,
     FocusPrevious,
     ToggleTick,
@@ -30,6 +35,37 @@ pub enum Action {
     /// Closes the modal or leaves the screen.
     Back,
     Quit,
+}
+
+/// Handles all input that is waiting, so a pasted link is drawn once and not once per character.
+/// `next` returns the next event if one arrives within the given time.
+pub fn read(
+    app: &mut App,
+    regions: &mut Regions,
+    mut wait: Duration,
+    mut next: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    mut send: impl FnMut(Request),
+) -> io::Result<()> {
+    while !app.quit {
+        let Some(event) = next(wait)? else {
+            break;
+        };
+        wait = Duration::ZERO;
+        let asked = app.asking();
+        if let Some(request) = handle(app, regions, &event) {
+            send(request);
+        }
+        if app.asking() && !asked {
+            // Keys and clicks from before a question is on screen must not answer it.
+            while next(Duration::ZERO)?.is_some() {}
+            break;
+        }
+        if matches!(&event, Event::Mouse(mouse) if matches!(mouse.kind, MouseEventKind::Down(_))) {
+            // The next click belongs to what this one puts on screen.
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Returns what to ask the worker, if the event asks for something.
@@ -58,7 +94,7 @@ fn perform(app: &mut App, action: Action) -> Option<Request> {
         Action::TogglePick => app.toggle(),
         Action::Download => return app.download(),
         Action::AskRelease => app.ask_release(),
-        Action::AskCancel => app.ask_cancel(),
+        Action::AskDelete => app.ask_delete(),
         Action::FocusNext => app.move_focus(true),
         Action::FocusPrevious => app.move_focus(false),
         Action::ToggleTick => app.toggle_tick(),
@@ -102,7 +138,7 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
         (Screen::Queue, KeyCode::Enter) => Action::Open,
         (Screen::Queue, KeyCode::Char('a')) => Action::StartAdd,
         (Screen::Queue, KeyCode::Char('q')) => Action::Quit,
-        (Screen::Queue | Screen::Job { .. }, KeyCode::Char('c')) => Action::AskCancel,
+        (Screen::Queue | Screen::Job { .. }, KeyCode::Char('d')) => Action::AskDelete,
         (Screen::Job { .. }, KeyCode::Char('r')) => Action::AskRelease,
 
         (Screen::Picker(_), KeyCode::Char(' ')) => Action::TogglePick,

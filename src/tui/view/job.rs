@@ -17,7 +17,7 @@ use super::super::modal::Button;
 use super::super::text::{fit, folded, shown};
 use super::super::theme;
 use super::super::widgets::{highlight, panel, progress_bar};
-use super::{View, cell, job_name, percent, speeds};
+use super::{View, cell, delete_button, job_name, percent, speeds};
 
 /// The columns of a file state, symbol included, and of a size.
 const VERDICT: u16 = 22;
@@ -56,6 +56,9 @@ pub(super) fn draw(
             danger: false,
             action: Action::AskRelease,
         });
+    }
+    if app.deletable().is_some() {
+        buttons.push(delete_button());
     }
 
     let speed_rows = u16::from(status.progress.is_some());

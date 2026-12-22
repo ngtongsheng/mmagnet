@@ -4,9 +4,11 @@
 mod add;
 mod job;
 mod picker;
+pub mod questions;
 mod queue;
 
 use ratatui::Frame;
+use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Alignment, Constraint, Layout, Margin, Rect};
 use ratatui::style::{Style, Stylize};
 use ratatui::text::Line;
@@ -17,6 +19,7 @@ use rsmagnet::worker::queue::JobState;
 
 use super::app::{App, Screen};
 use super::clicks::Regions;
+use super::input::Action;
 use super::modal::Button;
 use super::text::{folded, shown};
 use super::theme;
@@ -102,9 +105,6 @@ fn border_hints(app: &App) -> String {
     if matches!(app.screen, Screen::Picker(_)) {
         hints.extend(["↑↓ move", "Space toggle"]);
     }
-    if app.cancellable().is_some() {
-        hints.push("c cancel");
-    }
     if matches!(app.screen, Screen::Queue) {
         hints.push("q quit");
     }
@@ -112,6 +112,15 @@ fn border_hints(app: &App) -> String {
         return String::new();
     }
     format!(" {} ", hints.join("  "))
+}
+
+fn delete_button() -> Button {
+    Button {
+        label: "Delete",
+        key: KeyCode::Char('d'),
+        danger: true,
+        action: Action::AskDelete,
+    }
 }
 
 /// A message in a fixed space.

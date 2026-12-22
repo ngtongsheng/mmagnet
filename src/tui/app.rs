@@ -2,7 +2,7 @@
 //! worker: the caller sends the returned requests and hands back the replies.
 
 use std::mem;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
@@ -12,6 +12,7 @@ use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 use super::input::Action;
 use super::modal::{Button, Modal, Passage};
 use super::theme;
+use super::view::questions;
 use super::widgets::Scroll;
 
 #[derive(Debug, Default)]
@@ -43,7 +44,15 @@ pub struct Dialog {
 #[derive(Debug)]
 pub enum Question {
     Release(Release),
-    Cancel { id: String },
+    Delete(Delete),
+}
+
+/// The job the user is asked about, as it was when the question opened.
+#[derive(Debug)]
+pub struct Delete {
+    pub id: String,
+    pub state: JobState,
+    pub files: Vec<JobFile>,
 }
 
 #[derive(Debug)]
@@ -82,13 +91,6 @@ pub struct App {
     wanted: Option<String>,
 }
 
-fn can_cancel(state: JobState) -> bool {
-    matches!(
-        state,
-        JobState::Queued | JobState::Fetching | JobState::Downloading
-    )
-}
-
 fn add_modal(typed: String) -> Modal {
     let passages = vec![Passage {
         text: "Paste a magnet link or a .torrent path:".to_owned(),
@@ -104,85 +106,19 @@ fn add_modal(typed: String) -> Modal {
     Modal::new("Add torrent", passages, None, "Cancel", vec![list]).with_field(typed)
 }
 
-fn release_modal(file: &JobFile) -> Modal {
-    let why = match &file.state {
-        FileState::Held { detail, .. } => detail.as_str(),
-        _ => "",
-    };
-    // The reason comes first, so no name can push it off the screen.
-    let passages = vec![
-        Passage {
-            text: format!("Held: {}", theme::file_look(&file.state).word),
-            style: Style::new().fg(theme::HELD).bold(),
-            rows: 1,
-        },
-        Passage {
-            text: format!("File: {}", file.path.join("/")),
-            style: Style::new(),
-            rows: 4,
-        },
-        Passage {
-            text: format!("Why: {why}"),
-            style: Style::new(),
-            rows: 3,
-        },
-        Passage {
-            text: "Moves it out of quarantine into your output folder.".to_owned(),
-            style: Style::new().fg(theme::DIM),
-            rows: 1,
-        },
-    ];
-    let release = Button {
-        label: "Release",
-        key: KeyCode::Char('y'),
-        danger: false,
-        action: Action::Confirm,
-    };
-    Modal::new(
-        "Release this file?",
-        passages,
-        None,
-        "Keep held",
-        vec![release],
-    )
-}
-
-fn cancel_modal(status: &JobStatus) -> Modal {
-    let name = status.job.name.as_deref().unwrap_or("(name not known yet)");
-    let passages = vec![
-        Passage {
-            text: format!("Job {}: {name}", status.job.id),
-            style: Style::new().bold(),
-            rows: 3,
-        },
-        Passage {
-            text: "What is downloaded stays in quarantine.".to_owned(),
-            style: Style::new().fg(theme::DIM),
-            rows: 1,
-        },
-    ];
-    let cancel = Button {
-        label: "Cancel job",
-        key: KeyCode::Char('y'),
-        danger: true,
-        action: Action::Confirm,
-    };
-    Modal::new("Cancel this job?", passages, None, "Keep", vec![cancel])
-}
-
 impl App {
     pub fn job(&self, id: &str) -> Option<&JobStatus> {
         self.jobs.iter().find(|status| status.job.id == id)
     }
 
-    /// The job that `cancel` would stop.
-    pub fn cancellable(&self) -> Option<&JobStatus> {
+    /// The job that Delete would remove. One that is being checked cannot be deleted now.
+    pub fn deletable(&self) -> Option<&JobStatus> {
         match &self.screen {
             Screen::Queue => self.jobs.get(self.selected),
             Screen::Job { id, .. } => self.job(id),
             _ => None,
         }
-        .filter(|status| can_cancel(status.job.state))
+        .filter(|status| status.job.state != JobState::Checking)
     }
 
     /// The file that `release` would ask about. A threat or a missing file is never offered.
@@ -336,31 +272,37 @@ impl App {
     pub fn ask_release(&mut self) {
         if let Some(release) = self.releasable() {
             self.dialog = Some(Dialog {
-                modal: release_modal(&release.file),
+                modal: questions::release(&release.file),
                 question: Question::Release(release),
             });
         }
     }
 
-    pub fn ask_cancel(&mut self) {
-        if let Some(status) = self.cancellable() {
+    pub fn ask_delete(&mut self) {
+        if let Some(status) = self.deletable() {
             self.dialog = Some(Dialog {
-                modal: cancel_modal(status),
-                question: Question::Cancel {
+                modal: questions::delete(status),
+                question: Question::Delete(Delete {
                     id: status.job.id.clone(),
-                },
+                    state: status.job.state,
+                    files: status.job.files.clone(),
+                }),
             });
         }
     }
 
     /// Says yes to the open question.
     pub fn confirm(&mut self) -> Option<Request> {
-        Some(match self.dialog.take()?.question {
+        let Dialog { modal, question } = self.dialog.take()?;
+        Some(match question {
             Question::Release(release) => Request::Release {
                 id: release.id,
                 file: release.file.index,
             },
-            Question::Cancel { id } => Request::Cancel { id },
+            Question::Delete(delete) => Request::Delete {
+                id: delete.id,
+                downloads: modal.tick_box.is_some_and(|tick_box| tick_box.ticked),
+            },
         })
     }
 
@@ -388,8 +330,8 @@ impl App {
                 self.notice = Some(format!("added job {id}"));
                 self.wanted = Some(id);
             }
-            (Request::Cancel { id }, Ok(Response::Cancelled)) => {
-                self.notice = Some(format!("cancelled job {id}"));
+            (Request::Delete { id, .. }, Ok(Response::Deleted { trashed, problems })) => {
+                self.notice = Some(deletion(id, &trashed, &problems));
             }
             (_, Ok(Response::Released { path })) => {
                 self.notice = Some(format!("released to {}", path.display()));
@@ -450,7 +392,9 @@ impl App {
                 status.job.state == JobState::Held
                     && status.job.files.get(release.row) == Some(&release.file)
             }),
-            Some(Question::Cancel { id }) => self.job(id).is_some_and(|s| can_cancel(s.job.state)),
+            Some(Question::Delete(delete)) => self.job(&delete.id).is_some_and(|status| {
+                status.job.state == delete.state && status.job.files == delete.files
+            }),
             None => true,
         };
         if !applies {
@@ -464,6 +408,26 @@ impl App {
         // The file list of a job arrives after the job itself.
         self.move_by(0);
     }
+}
+
+/// The count of the problems comes first, so it is read even if the line is too long for them all.
+fn deletion(id: &str, trashed: &[PathBuf], problems: &[String]) -> String {
+    let mut notice = format!("deleted job {id}");
+    match trashed.len() {
+        0 => {}
+        1 => notice.push_str(", 1 file is in the Recycle Bin"),
+        files => notice.push_str(&format!(", {files} files are in the Recycle Bin")),
+    }
+    if !problems.is_empty() {
+        let noun = if problems.len() == 1 {
+            "problem"
+        } else {
+            "problems"
+        };
+        let all = problems.join("; ");
+        notice.push_str(&format!("; {} {noun}: {all}", problems.len()));
+    }
+    notice
 }
 
 #[cfg(test)]

@@ -19,9 +19,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use ratatui::DefaultTerminal;
-use ratatui::crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, MouseEventKind,
-};
+use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event};
 use ratatui::crossterm::execute;
 use rsmagnet::config::Config;
 use rsmagnet::worker::ipc::{Request, Response};
@@ -81,7 +79,7 @@ fn event_loop(terminal: &mut DefaultTerminal, config: &Config) -> io::Result<()>
             listed_at = Some(Instant::now());
         }
         terminal.draw(|frame| view::draw(frame, &app, &mut regions))?;
-        read_input(&mut app, &mut regions, |request| {
+        input::read(&mut app, &mut regions, TICK, next_event, |request| {
             send(config, request, &answers)
         })?;
     }
@@ -103,31 +101,7 @@ fn send(config: &Config, request: Request, answers: &Sender<Answer>) {
     });
 }
 
-/// Handles all input that is waiting, so a pasted link is drawn once and not once per character.
-fn read_input(
-    app: &mut App,
-    regions: &mut Regions,
-    mut send: impl FnMut(Request),
-) -> io::Result<()> {
-    let mut wait = TICK;
-    while !app.quit && event::poll(wait)? {
-        wait = Duration::ZERO;
-        let event = event::read()?;
-        let asked = app.asking();
-        if let Some(request) = input::handle(app, regions, &event) {
-            send(request);
-        }
-        if app.asking() && !asked {
-            // Keys and clicks from before a question is on screen must not answer it.
-            while event::poll(Duration::ZERO)? {
-                event::read()?;
-            }
-            break;
-        }
-        if matches!(&event, Event::Mouse(mouse) if matches!(mouse.kind, MouseEventKind::Down(_))) {
-            // The next click belongs to what this one puts on screen.
-            break;
-        }
-    }
-    Ok(())
+/// The next event of the terminal, if one arrives within `wait`.
+fn next_event(wait: Duration) -> io::Result<Option<Event>> {
+    event::poll(wait)?.then(event::read).transpose()
 }

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use rsmagnet::gate::HeldReason;
+use rsmagnet::worker::ipc::JobStatus;
 
 use super::super::fixtures::{held, job, listing, picking};
 use super::*;
@@ -161,21 +162,135 @@ fn a_question_closes_when_it_no_longer_applies() {
     assert!(matches!(app.screen, Screen::Queue));
 }
 
+fn delivered(index: usize, name: &str) -> JobFile {
+    JobFile {
+        index,
+        path: vec![name.to_owned()],
+        size: 1,
+        state: FileState::Clean {
+            path: PathBuf::from(name),
+        },
+    }
+}
+
+fn relist(app: &mut App, jobs: Vec<JobStatus>) {
+    app.receive(&Request::List, Ok(Response::Jobs(jobs)));
+}
+
+fn tick_label(app: &App) -> Option<&str> {
+    let dialog = app.dialog.as_ref().expect("question");
+    let tick_box = dialog.modal.tick_box.as_ref();
+    tick_box.map(|tick_box| tick_box.label.as_str())
+}
+
+fn delete(id: &str, downloads: bool) -> Request {
+    Request::Delete {
+        id: id.to_owned(),
+        downloads,
+    }
+}
+
 #[test]
-fn cancel_asks_first_and_only_for_running_jobs() {
-    let jobs = vec![
-        job("1", "Old", JobState::Done, Vec::new()),
-        job("2", "New", JobState::Downloading, Vec::new()),
-    ];
-    let mut app = listing(jobs);
-    app.ask_cancel();
+fn delete_is_offered_for_every_job_but_one_being_checked() {
+    for state in [
+        JobState::Queued,
+        JobState::Fetching,
+        JobState::Downloading,
+        JobState::Done,
+        JobState::Held,
+        JobState::Rejected,
+        JobState::Failed,
+        JobState::Cancelled,
+    ] {
+        let mut app = listing(vec![job("1", "Show", state, Vec::new())]);
+        app.ask_delete();
+        assert!(app.asking(), "{state:?}");
+    }
+    let mut app = listing(vec![job("1", "Show", JobState::Checking, Vec::new())]);
+    app.ask_delete();
     assert!(!app.asking());
+    app.open_job();
+    app.ask_delete();
+    assert!(!app.asking());
+}
+
+#[test]
+fn the_tick_box_is_only_for_delivered_files_and_off_each_time() {
+    let mut app = listing(vec![job("1", "Show", JobState::Done, Vec::new())]);
+    app.ask_delete();
+    assert_eq!(tick_label(&app), None);
+    assert_eq!(app.confirm(), Some(delete("1", false)));
+
+    let files = vec![
+        delivered(0, "a.mkv"),
+        held(1, "b.exe", HeldReason::NotAllowlisted, "x"),
+    ];
+    let mut app = listing(vec![job("2", "Show", JobState::Held, files)]);
+    app.ask_delete();
+    let label = "Also move 1 file from Downloads to the Recycle Bin";
+    assert_eq!(tick_label(&app), Some(label));
+    app.toggle_tick();
+    assert_eq!(app.confirm(), Some(delete("2", true)));
+
+    app.ask_delete();
+    app.toggle_tick();
+    app.back();
+    app.ask_delete();
+    assert_eq!(app.confirm(), Some(delete("2", false)));
+}
+
+#[test]
+fn a_delete_question_closes_when_its_job_changes_or_vanishes() {
+    let downloading = || job("1", "Show", JobState::Downloading, Vec::new());
+    let changes = [
+        vec![job("1", "Show", JobState::Checking, Vec::new())],
+        vec![job("1", "Show", JobState::Done, Vec::new())],
+        vec![job(
+            "1",
+            "Show",
+            JobState::Downloading,
+            vec![delivered(0, "a")],
+        )],
+        Vec::new(),
+    ];
+    for change in changes {
+        let mut app = listing(vec![downloading()]);
+        app.ask_delete();
+        relist(&mut app, vec![downloading()]);
+        assert!(app.asking());
+        relist(&mut app, change);
+        assert!(!app.asking());
+        assert_eq!(app.confirm(), None);
+    }
+}
+
+#[test]
+fn the_reply_to_a_delete_is_told_with_its_problems() {
+    let mut app = App::default();
+    let deleted = Response::Deleted {
+        trashed: vec![PathBuf::from("a")],
+        problems: vec!["b was left alone".to_owned(), "c stayed".to_owned()],
+    };
+    app.receive(&delete("1", true), Ok(deleted));
+    assert_eq!(
+        app.notice.as_deref(),
+        Some("deleted job 1, 1 file is in the Recycle Bin; 2 problems: b was left alone; c stayed")
+    );
+    app.receive(&delete("1", true), Err("job 1 was kept".to_owned()));
+    assert_eq!(app.notice.as_deref(), Some("job 1 was kept"));
+}
+
+#[test]
+fn the_selection_moves_to_a_neighbour_of_a_deleted_job() {
+    let done = |id: &str| job(id, id, JobState::Done, Vec::new());
+    let mut app = listing(vec![done("1"), done("2"), done("3")]);
     app.move_by(1);
-    app.ask_cancel();
-    assert!(app.asking());
-    let expected = Request::Cancel { id: "2".to_owned() };
-    assert_eq!(app.confirm(), Some(expected));
+    app.open_job();
+    relist(&mut app, vec![done("1"), done("3")]);
     assert!(matches!(app.screen, Screen::Queue));
+    assert_eq!(app.selected, 1);
+    relist(&mut app, vec![done("1")]);
+    assert_eq!(app.selected, 0);
 }
 
 #[test]

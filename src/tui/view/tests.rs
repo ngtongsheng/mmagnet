@@ -119,10 +119,11 @@ fn queue_gives_each_job_two_lines_and_the_totals() {
             "no peer sent the file list",
             "Add a",
             "Open ⏎",
-            "c cancel  q quit",
+            "Delete d",
+            "q quit",
         ],
     );
-    hides(&screen, &["Delete", "Files f"]);
+    hides(&screen, &["c cancel", "Files f"]);
 }
 
 #[test]
@@ -135,8 +136,8 @@ fn a_small_window_drops_the_upload_speed_first() {
             "━  45%  6.0 MiB     2 files ",
             "● downloading",
             "↓ 1.2 MiB/s │",
-            "c cancel  q quit",
-            "Add a     Open ⏎",
+            "q quit",
+            "Add a     Open ⏎     Delete d",
         ],
     );
     assert_eq!(screen.matches("50.0 KiB/s").count(), 1, "{screen}");
@@ -149,7 +150,7 @@ fn an_empty_queue_says_how_to_add() {
         &screen,
         &["Nothing here yet. Press a to add a torrent.", "Add a"],
     );
-    hides(&screen, &["Open", "c cancel"]);
+    hides(&screen, &["Open", "Delete"]);
 }
 
 #[test]
@@ -287,7 +288,7 @@ fn job_view_gives_each_file_its_verdict_and_reason() {
             "Back Esc",
         ],
     );
-    hides(&threat, &["Release r", "Delete"]);
+    hides(&threat, &["Release r"]);
 
     app.move_by(1);
     shows(
@@ -296,7 +297,7 @@ fn job_view_gives_each_file_its_verdict_and_reason() {
             "You can release it.",
             "File: Sh[31mow",
             "Why: looks like pebin",
-            "Back Esc     Release r",
+            "Back Esc     Release r     Delete d",
         ],
     );
 }
@@ -416,17 +417,51 @@ fn job_view_of_a_running_job() {
             "↓ 1.2 MiB/s  ↑ 50.0 KiB/s",
             "tracker unreachable",
             "No file list yet.",
-            "c cancel",
+            "Delete d",
         ],
     );
-    app.ask_cancel();
+    hides(&screen(&app), &["cancel"]);
+    app.ask_delete();
     shows(
         &screen(&app),
         &[
-            "Job 7: Show",
-            "stays in quarantine",
+            "Delete this job?",
+            "The download stops",
             "Keep Esc",
-            "Cancel job y",
+            "Delete y",
         ],
+    );
+}
+
+#[test]
+fn delete_question_says_what_is_lost() {
+    let file = |index: usize| JobFile {
+        index,
+        path: vec![format!("{index}.mkv")],
+        size: 1,
+        state: FileState::Clean {
+            path: format!("{index}.mkv").into(),
+        },
+    };
+    let mut files: Vec<JobFile> = (0..12).map(file).collect();
+    files.push(held(12, "a.exe", HeldReason::NotAllowlisted, "x"));
+    files.push(held(13, "b.exe", HeldReason::Threat, "x"));
+    files.push(held(14, "c.exe", HeldReason::Missing, "x"));
+    let mut app = listing(vec![job("1", HOSTILE, JobState::Held, files)]);
+    app.ask_delete();
+    shows(
+        &screen(&app),
+        &[
+            "Sh[31mow",
+            "2 held files are deleted for good.",
+            "[ ] Also move 12 files from Downloads to the Recycle Bin",
+            "Keep Esc",
+            "Delete y",
+        ],
+    );
+    hides(&screen(&app), &["download stops"]);
+    shows(
+        &sized(&app, 60, 20),
+        &["[ ] Also move 12 files", "Recycle Bin"],
     );
 }
