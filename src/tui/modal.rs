@@ -1,0 +1,106 @@
+//! The state of a modal: what it says, its buttons and which one has the focus. `widgets` draws it.
+
+use ratatui::crossterm::event::KeyCode;
+use ratatui::style::Style;
+
+use super::input::Action;
+
+#[derive(Debug, Clone)]
+pub struct Button {
+    pub label: &'static str,
+    /// Presses the button from anywhere on its screen.
+    pub key: KeyCode,
+    pub danger: bool,
+    pub action: Action,
+}
+
+/// Text that is folded to the width of the modal, over at most `rows` rows.
+#[derive(Debug)]
+pub struct Passage {
+    pub text: String,
+    pub style: Style,
+    pub rows: usize,
+}
+
+#[derive(Debug)]
+pub struct TickBox {
+    pub label: String,
+    pub ticked: bool,
+}
+
+#[derive(Debug)]
+pub struct Modal {
+    pub title: &'static str,
+    pub passages: Vec<Passage>,
+    pub tick_box: Option<TickBox>,
+    /// The first is the safe one: it changes nothing.
+    pub buttons: Vec<Button>,
+    /// A position in `buttons`, or one past them for the tick box.
+    focus: usize,
+}
+
+impl Modal {
+    /// Opens with the focus on the safe button, so a stray Enter changes nothing.
+    pub fn new(
+        title: &'static str,
+        passages: Vec<Passage>,
+        tick_box: Option<String>,
+        safe_label: &'static str,
+        others: Vec<Button>,
+    ) -> Self {
+        let mut buttons = vec![Button {
+            label: safe_label,
+            key: KeyCode::Esc,
+            danger: false,
+            action: Action::Back,
+        }];
+        buttons.extend(others);
+        Self {
+            title,
+            passages,
+            tick_box: tick_box.map(|label| TickBox {
+                label,
+                ticked: false,
+            }),
+            buttons,
+            focus: 0,
+        }
+    }
+
+    pub fn focused_button(&self) -> Option<usize> {
+        (self.focus < self.buttons.len()).then_some(self.focus)
+    }
+
+    /// Goes round: the buttons, then the tick box.
+    pub fn move_focus(&mut self, forward: bool) {
+        let stops = self.buttons.len() + usize::from(self.tick_box.is_some());
+        let step = if forward { 1 } else { stops - 1 };
+        self.focus = (self.focus + step) % stops;
+    }
+
+    pub fn toggle_tick(&mut self) {
+        if let Some(tick_box) = &mut self.tick_box {
+            tick_box.ticked = !tick_box.ticked;
+        }
+    }
+
+    /// What a key means while the modal is open.
+    pub fn action(&self, key: KeyCode) -> Option<Action> {
+        match key {
+            KeyCode::Tab | KeyCode::Right => Some(Action::FocusNext),
+            KeyCode::BackTab | KeyCode::Left => Some(Action::FocusPrevious),
+            KeyCode::Enter => Some(
+                self.focused_button()
+                    .map_or(Action::ToggleTick, |index| self.buttons[index].action),
+            ),
+            KeyCode::Char(' ') => self.tick_box.is_some().then_some(Action::ToggleTick),
+            _ => {
+                let button = self.buttons.iter().find(|button| button.key == key);
+                button.map(|button| button.action)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

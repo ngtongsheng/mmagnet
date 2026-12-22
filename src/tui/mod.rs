@@ -2,39 +2,66 @@
 //! the only place that releases held files or picks files outside the allowlist.
 
 mod app;
+mod clicks;
 #[cfg(test)]
 mod fixtures;
 mod input;
+mod modal;
+mod text;
+mod theme;
 mod view;
+mod widgets;
 
-use std::io;
+use std::io::{self, stdout};
+use std::panic;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use ratatui::DefaultTerminal;
-use ratatui::crossterm::event::{self, Event};
+use ratatui::crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, MouseEventKind,
+};
+use ratatui::crossterm::execute;
 use rsmagnet::config::Config;
 use rsmagnet::worker::ipc::{Request, Response};
 
 use app::App;
+use clicks::Regions;
 
-/// How long to wait for a key before looking for replies again.
+/// How long to wait for input before looking for replies again.
 const TICK: Duration = Duration::from_millis(100);
 const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 
 type Answer = (Request, Result<Response, String>);
 
-/// Runs until the user quits. The terminal is restored on an error, and on a panic by the hook that
-/// `try_init` installs.
+/// Runs until the user quits. The terminal is restored on an error, and on a panic by the hooks that
+/// `open_terminal` installs.
 pub fn run(config: Config) -> io::Result<()> {
-    let result = ratatui::try_init().and_then(|mut terminal| event_loop(&mut terminal, &config));
+    let result = open_terminal().and_then(|mut terminal| event_loop(&mut terminal, &config));
+    // Before `restore`: on Windows this brings back the raw input mode that the capture replaced.
+    let released = execute!(stdout(), DisableMouseCapture);
     ratatui::restore();
-    result
+    result.and(released)
+}
+
+/// Ratatui does not know about the mouse capture, so it needs a panic hook of its own. A shell that
+/// still gets mouse events prints garbage.
+fn open_terminal() -> io::Result<DefaultTerminal> {
+    let terminal = ratatui::try_init()?;
+    let restore = panic::take_hook();
+    panic::set_hook(Box::new(move |panic| {
+        // Nothing more can be done here, and the message of the panic matters more.
+        let _ = execute!(stdout(), DisableMouseCapture);
+        restore(panic);
+    }));
+    execute!(stdout(), EnableMouseCapture)?;
+    Ok(terminal)
 }
 
 fn event_loop(terminal: &mut DefaultTerminal, config: &Config) -> io::Result<()> {
     let mut app = App::default();
+    let mut regions = Regions::default();
     let (answers, received) = mpsc::channel();
     let mut listing = false;
     let mut listed_at: Option<Instant> = None;
@@ -53,8 +80,10 @@ fn event_loop(terminal: &mut DefaultTerminal, config: &Config) -> io::Result<()>
             listing = true;
             listed_at = Some(Instant::now());
         }
-        terminal.draw(|frame| view::draw(frame, &app))?;
-        read_keys(&mut app, |request| send(config, request, &answers))?;
+        terminal.draw(|frame| view::draw(frame, &app, &mut regions))?;
+        read_input(&mut app, &mut regions, |request| {
+            send(config, request, &answers)
+        })?;
     }
     Ok(())
 }
@@ -74,23 +103,29 @@ fn send(config: &Config, request: Request, answers: &Sender<Answer>) {
     });
 }
 
-/// Handles all keys that are waiting, so a pasted link is drawn once and not once per character.
-fn read_keys(app: &mut App, mut send: impl FnMut(Request)) -> io::Result<()> {
+/// Handles all input that is waiting, so a pasted link is drawn once and not once per character.
+fn read_input(
+    app: &mut App,
+    regions: &mut Regions,
+    mut send: impl FnMut(Request),
+) -> io::Result<()> {
     let mut wait = TICK;
     while !app.quit && event::poll(wait)? {
         wait = Duration::ZERO;
-        let Event::Key(key) = event::read()? else {
-            continue;
-        };
+        let event = event::read()?;
         let asked = app.asking();
-        if let Some(request) = input::handle(app, key) {
+        if let Some(request) = input::handle(app, regions, &event) {
             send(request);
         }
         if app.asking() && !asked {
-            // Keys typed or pasted before a question is on screen must not answer it.
+            // Keys and clicks from before a question is on screen must not answer it.
             while event::poll(Duration::ZERO)? {
                 event::read()?;
             }
+            break;
+        }
+        if matches!(&event, Event::Mouse(mouse) if matches!(mouse.kind, MouseEventKind::Down(_))) {
+            // The next click belongs to what this one puts on screen.
             break;
         }
     }

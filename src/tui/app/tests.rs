@@ -96,15 +96,16 @@ fn release_asks_about_the_file_before_it_sends() {
     let mut app = listing(vec![job("1", "Show", JobState::Held, files.clone())]);
     app.open_job();
     app.move_by(1);
-    assert!(app.yes().is_none(), "nothing was asked");
+    assert!(app.confirm().is_none(), "nothing was asked");
 
     app.ask_release();
-    let Screen::ConfirmRelease(release) = &app.screen else {
-        panic!("no question: {:?}", app.screen);
+    let question = app.dialog.as_ref().map(|dialog| &dialog.question);
+    let Some(Question::Release(release)) = question else {
+        panic!("no question: {question:?}");
     };
     assert_eq!(release.file, files[1]);
 
-    let request = app.yes();
+    let request = app.confirm();
     let expected = Request::Release {
         id: "1".to_owned(),
         file: 4,
@@ -125,7 +126,7 @@ fn threats_and_missing_files_cannot_be_released() {
         app.open_job();
         assert!(app.releasable().is_none(), "{reason}");
         app.ask_release();
-        assert!(matches!(app.screen, Screen::Job { .. }), "{reason}");
+        assert!(!app.asking(), "{reason}");
     }
 }
 
@@ -143,6 +144,7 @@ fn a_question_closes_when_it_no_longer_applies() {
     let mut app = listing(vec![job("1", "Show", JobState::Held, files)]);
     app.open_job();
     app.ask_release();
+    assert!(app.asking());
     app.receive(
         &Request::List,
         Ok(Response::Jobs(vec![job(
@@ -152,6 +154,7 @@ fn a_question_closes_when_it_no_longer_applies() {
             Vec::new(),
         )])),
     );
+    assert!(!app.asking());
     assert!(matches!(app.screen, Screen::Job { .. }));
 
     app.receive(&Request::List, Ok(Response::Jobs(Vec::new())));
@@ -166,12 +169,12 @@ fn cancel_asks_first_and_only_for_running_jobs() {
     ];
     let mut app = listing(jobs);
     app.ask_cancel();
-    assert!(matches!(app.screen, Screen::Queue));
+    assert!(!app.asking());
     app.move_by(1);
     app.ask_cancel();
     assert!(app.asking());
     let expected = Request::Cancel { id: "2".to_owned() };
-    assert_eq!(app.yes(), Some(expected));
+    assert_eq!(app.confirm(), Some(expected));
     assert!(matches!(app.screen, Screen::Queue));
 }
 

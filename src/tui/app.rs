@@ -4,8 +4,14 @@
 use std::mem;
 use std::path::Path;
 
+use ratatui::crossterm::event::KeyCode;
+use ratatui::style::Style;
 use rsmagnet::worker::ipc::{JobStatus, Preview, Request, Response, Source};
 use rsmagnet::worker::queue::{FileState, JobFile, JobState};
+
+use super::input::Action;
+use super::modal::{Button, Modal, Passage};
+use super::theme;
 
 #[derive(Debug, Default)]
 pub enum Screen {
@@ -26,12 +32,19 @@ pub enum Screen {
         id: String,
         row: usize,
     },
-    ConfirmRelease(Release),
-    /// `row` is set if the question came from the job view.
-    ConfirmCancel {
-        id: String,
-        row: Option<usize>,
-    },
+}
+
+/// A question in a modal over the screen it came from.
+#[derive(Debug)]
+pub struct Dialog {
+    pub modal: Modal,
+    pub question: Question,
+}
+
+#[derive(Debug)]
+pub enum Question {
+    Release(Release),
+    Cancel { id: String },
 }
 
 #[derive(Debug)]
@@ -57,7 +70,8 @@ pub struct App {
     /// The selected row of the queue.
     pub selected: usize,
     pub screen: Screen,
-    /// The outcome of the last action, until the next key.
+    pub dialog: Option<Dialog>,
+    /// The outcome of the last action, until the next one.
     pub notice: Option<String>,
     /// Why the queue cannot be read right now.
     pub link_error: Option<String>,
@@ -71,6 +85,72 @@ fn can_cancel(state: JobState) -> bool {
         state,
         JobState::Queued | JobState::Fetching | JobState::Downloading
     )
+}
+
+fn release_modal(file: &JobFile) -> Modal {
+    let why = match &file.state {
+        FileState::Held { detail, .. } => detail.as_str(),
+        _ => "",
+    };
+    // The reason comes first, so no name can push it off the screen.
+    let passages = vec![
+        Passage {
+            text: format!("Held: {}", theme::file_look(&file.state).word),
+            style: Style::new().fg(theme::HELD).bold(),
+            rows: 1,
+        },
+        Passage {
+            text: format!("File: {}", file.path.join("/")),
+            style: Style::new(),
+            rows: 4,
+        },
+        Passage {
+            text: format!("Why: {why}"),
+            style: Style::new(),
+            rows: 3,
+        },
+        Passage {
+            text: "Moves it out of quarantine into your output folder.".to_owned(),
+            style: Style::new().fg(theme::DIM),
+            rows: 1,
+        },
+    ];
+    let release = Button {
+        label: "Release",
+        key: KeyCode::Char('y'),
+        danger: false,
+        action: Action::Confirm,
+    };
+    Modal::new(
+        "Release this file?",
+        passages,
+        None,
+        "Keep held",
+        vec![release],
+    )
+}
+
+fn cancel_modal(status: &JobStatus) -> Modal {
+    let name = status.job.name.as_deref().unwrap_or("(name not known yet)");
+    let passages = vec![
+        Passage {
+            text: format!("Job {}: {name}", status.job.id),
+            style: Style::new().bold(),
+            rows: 3,
+        },
+        Passage {
+            text: "What is downloaded stays in quarantine.".to_owned(),
+            style: Style::new().fg(theme::DIM),
+            rows: 1,
+        },
+    ];
+    let cancel = Button {
+        label: "Cancel job",
+        key: KeyCode::Char('y'),
+        danger: true,
+        action: Action::Confirm,
+    };
+    Modal::new("Cancel this job?", passages, None, "Keep", vec![cancel])
 }
 
 impl App {
@@ -104,12 +184,21 @@ impl App {
         })
     }
 
-    /// Whether a yes or no question is open.
+    /// Whether a modal is open.
     pub fn asking(&self) -> bool {
-        matches!(
-            self.screen,
-            Screen::ConfirmRelease(_) | Screen::ConfirmCancel { .. }
-        )
+        self.dialog.is_some()
+    }
+
+    pub fn move_focus(&mut self, forward: bool) {
+        if let Some(dialog) = &mut self.dialog {
+            dialog.modal.move_focus(forward);
+        }
+    }
+
+    pub fn toggle_tick(&mut self) {
+        if let Some(dialog) = &mut self.dialog {
+            dialog.modal.toggle_tick();
+        }
     }
 
     pub fn move_by(&mut self, step: isize) {
@@ -212,41 +301,42 @@ impl App {
 
     pub fn ask_release(&mut self) {
         if let Some(release) = self.releasable() {
-            self.screen = Screen::ConfirmRelease(release);
+            self.dialog = Some(Dialog {
+                modal: release_modal(&release.file),
+                question: Question::Release(release),
+            });
         }
     }
 
     pub fn ask_cancel(&mut self) {
-        let Some(status) = self.cancellable() else {
-            return;
-        };
-        let id = status.job.id.clone();
-        let row = match self.screen {
-            Screen::Job { row, .. } => Some(row),
-            _ => None,
-        };
-        self.screen = Screen::ConfirmCancel { id, row };
+        if let Some(status) = self.cancellable() {
+            self.dialog = Some(Dialog {
+                modal: cancel_modal(status),
+                question: Question::Cancel {
+                    id: status.job.id.clone(),
+                },
+            });
+        }
     }
 
-    /// The answer to an open question.
-    pub fn yes(&mut self) -> Option<Request> {
-        let request = match &self.screen {
-            Screen::ConfirmRelease(release) => Request::Release {
-                id: release.id.clone(),
+    /// Says yes to the open question.
+    pub fn confirm(&mut self) -> Option<Request> {
+        Some(match self.dialog.take()?.question {
+            Question::Release(release) => Request::Release {
+                id: release.id,
                 file: release.file.index,
             },
-            Screen::ConfirmCancel { id, .. } => Request::Cancel { id: id.clone() },
-            _ => return None,
-        };
-        self.back();
-        Some(request)
+            Question::Cancel { id } => Request::Cancel { id },
+        })
     }
 
+    /// Closes the modal, or else leaves the screen.
     pub fn back(&mut self) {
+        if self.dialog.take().is_some() {
+            return;
+        }
         self.screen = match mem::take(&mut self.screen) {
             Screen::Loading { typed, .. } => Screen::Add { typed },
-            Screen::ConfirmRelease(Release { id, row, .. })
-            | Screen::ConfirmCancel { id, row: Some(row) } => Screen::Job { id, row },
             _ => Screen::Queue,
         };
     }
@@ -321,24 +411,21 @@ impl App {
         }
         self.selected = self.selected.min(self.jobs.len().saturating_sub(1));
 
-        let still_valid = match &self.screen {
-            Screen::Job { id, .. } => self.job(id).is_some(),
-            Screen::ConfirmRelease(release) => self.job(&release.id).is_some_and(|status| {
+        let applies = match self.dialog.as_ref().map(|dialog| &dialog.question) {
+            Some(Question::Release(release)) => self.job(&release.id).is_some_and(|status| {
                 status.job.state == JobState::Held
                     && status.job.files.get(release.row) == Some(&release.file)
             }),
-            Screen::ConfirmCancel { id, .. } => {
-                self.job(id).is_some_and(|s| can_cancel(s.job.state))
-            }
-            _ => true,
+            Some(Question::Cancel { id }) => self.job(id).is_some_and(|s| can_cancel(s.job.state)),
+            None => true,
         };
-        if !still_valid {
-            self.back();
-            if let Screen::Job { id, .. } = &self.screen
-                && self.job(id).is_none()
-            {
-                self.back();
-            }
+        if !applies {
+            self.dialog = None;
+        }
+        if let Screen::Job { id, .. } = &self.screen
+            && self.job(id).is_none()
+        {
+            self.screen = Screen::Queue;
         }
         // The file list of a job arrives after the job itself.
         self.move_by(0);

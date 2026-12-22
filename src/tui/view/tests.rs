@@ -11,7 +11,9 @@ const HOSTILE: &str = "Sh\u{1b}[31mow\r\n\u{202E}\u{200B}";
 /// The rows of an 80x24 terminal.
 fn screen(app: &App) -> String {
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("terminal");
-    terminal.draw(|frame| draw(frame, app)).expect("draw");
+    terminal
+        .draw(|frame| draw(frame, app, &mut Regions::default()))
+        .expect("draw");
     let buffer = terminal.backend().buffer();
     let rows: Vec<String> = buffer
         .content
@@ -86,9 +88,9 @@ fn job_view_gives_each_file_its_verdict_and_reason() {
         &threat,
         &[
             "Show  held",
-            "> held: threat",
-            "held: type-mismatch",
-            "held: threat, can never be released",
+            "> × threat",
+            "▲ type mismatch",
+            "× threat, can never be released",
             "Why: Trojan:Test",
         ],
     );
@@ -121,15 +123,35 @@ fn release_question_names_the_file_and_the_reason() {
         &screen(&app),
         &[
             "Release this file?",
-            "Held as: not-allowlisted",
+            "Held: not on the allowlist",
             "File: very-long-",
             ".exe",
             "Why: extension is not on the allowlist",
             "Defender is off",
-            "Press y to release it.",
-            "y release  any other key keeps it held",
+            "Keep held Esc",
+            "Release y",
         ],
     );
+}
+
+#[test]
+fn wide_characters_behind_a_modal_do_not_hide_its_border() {
+    for name in ["映画".repeat(80), format!("a{}", "映画".repeat(80))] {
+        let files = vec![held(0, &name, HeldReason::NotAllowlisted, "x")];
+        let mut app = listing(vec![job("1", "Show", JobState::Held, files)]);
+        app.open_job();
+        app.ask_release();
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("terminal");
+        let mut regions = Regions::default();
+        terminal
+            .draw(|frame| draw(frame, &app, &mut regions))
+            .expect("draw");
+        let buffer = terminal.backend().buffer();
+        let border = (0..24).filter(|&y| "╭│╰".contains(buffer[(8, y)].symbol()));
+        for y in border {
+            assert!(Line::from(buffer[(7, y)].symbol()).width() < 2, "row {y}");
+        }
+    }
 }
 
 #[test]
@@ -162,7 +184,12 @@ fn adding_loading_and_cancelling_say_what_happens_next() {
     app.ask_cancel();
     shows(
         &screen(&app),
-        &["Job 7: Show", "stays in quarantine", "y cancel the job"],
+        &[
+            "Job 7: Show",
+            "stays in quarantine",
+            "Keep Esc",
+            "Cancel job y",
+        ],
     );
 }
 
@@ -177,13 +204,4 @@ fn errors_show_above_the_warning() {
     );
     app.receive(&Request::List, Ok(Response::Jobs(Vec::new())));
     assert!(!screen(&app).contains("no background worker"));
-}
-
-#[test]
-fn text_is_cut_in_the_middle() {
-    assert_eq!(fit("short", 5), "short");
-    assert_eq!(fit("abcdefgh.exe", 8), "abc….exe");
-    // Wide characters take two columns each.
-    assert_eq!(fit("映画映画映画.mkv", 9), "映画….mkv");
-    assert_eq!(fit("abc", 0), "…");
 }
