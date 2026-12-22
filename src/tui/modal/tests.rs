@@ -7,8 +7,24 @@ fn modal(tick_box: Option<&str>) -> Modal {
         danger: true,
         action: Action::Confirm,
     };
-    let tick_box = tick_box.map(str::to_owned);
-    Modal::new("Delete?", Vec::new(), tick_box, "Keep", vec![delete])
+    let tick_box = tick_box.map(|label| unticked(AlsoRemove::Downloads, label));
+    let tick_boxes = tick_box.into_iter().collect();
+    Modal::new("Delete?", Vec::new(), tick_boxes, "Keep", vec![delete])
+}
+
+fn unticked(what: AlsoRemove, label: &str) -> TickBox {
+    TickBox {
+        what,
+        label: label.to_owned(),
+        ticked: false,
+    }
+}
+
+fn two_boxes() -> Modal {
+    let mut modal = modal(Some("Also the files"));
+    let torrent = unticked(AlsoRemove::Torrent, "Also the .torrent");
+    modal.tick_boxes.push(torrent);
+    modal
 }
 
 fn focus_after(modal: &mut Modal, forward: bool, steps: usize) -> Vec<Option<usize>> {
@@ -42,7 +58,7 @@ fn enter_presses_the_focus_and_esc_is_always_safe() {
     assert_eq!(modal.action(KeyCode::Enter), Some(Action::Confirm));
     assert_eq!(modal.action(KeyCode::Esc), Some(Action::Back));
     modal.move_focus(true);
-    assert_eq!(modal.action(KeyCode::Enter), Some(Action::ToggleTick));
+    assert_eq!(modal.action(KeyCode::Enter), Some(Action::ToggleTick(0)));
     assert_eq!(modal.action(KeyCode::Char('y')), Some(Action::Confirm));
 }
 
@@ -74,9 +90,30 @@ fn space_only_toggles_the_tick_box() {
     let space = KeyCode::Char(' ');
     assert_eq!(modal(None).action(space), None);
     let mut modal = modal(Some("Also the files"));
-    assert_eq!(modal.action(space), Some(Action::ToggleTick));
-    let ticked = |modal: &Modal| modal.tick_box.as_ref().is_some_and(|tick| tick.ticked);
-    assert!(!ticked(&modal));
-    modal.toggle_tick();
-    assert!(ticked(&modal));
+    assert_eq!(modal.action(space), Some(Action::ToggleTick(0)));
+    assert!(!modal.ticked(AlsoRemove::Downloads));
+    modal.toggle_tick(0);
+    assert!(modal.ticked(AlsoRemove::Downloads));
+}
+
+#[test]
+fn with_two_boxes_space_and_enter_toggle_the_focused_one() {
+    let mut modal = two_boxes();
+    let keys = [KeyCode::Char(' '), KeyCode::Enter];
+    // On Keep, Space does not guess which box is meant.
+    assert_eq!(modal.action(keys[0]), None);
+    assert_eq!(focus_after(&mut modal, true, 1), [Some(1)]);
+    assert_eq!(modal.action(keys[0]), None);
+
+    for index in 0..2 {
+        modal.move_focus(true);
+        assert_eq!(modal.focused_box(), Some(index));
+        for key in keys {
+            assert_eq!(modal.action(key), Some(Action::ToggleTick(index)));
+        }
+    }
+    modal.move_focus(true);
+    assert_eq!(modal.focused_button(), Some(0));
+    modal.move_focus(false);
+    assert_eq!(modal.focused_box(), Some(1));
 }

@@ -174,9 +174,10 @@ pub fn list_modal(
     let problem = problem.map_or_else(Vec::new, |problem| {
         folded(&shown(problem), text_width, PROBLEM_ROWS)
     });
-    // A blank row and the tick box or the field itself.
-    let extra = modal.tick_box.is_some() || modal.field.is_some();
-    let extra_height = if extra { 2 } else { 0 };
+    // A blank row and the tick boxes or the field itself.
+    let rows = modal.tick_boxes.len() + usize::from(modal.field.is_some());
+    let rows = u16::try_from(rows).unwrap_or(u16::MAX);
+    let extra_height = if rows > 0 { rows + 1 } else { 0 };
     let problem_height = u16::try_from(problem.len()).unwrap_or(u16::MAX);
     let text_height = u16::try_from(lines.len()).unwrap_or(u16::MAX);
     // Two borders, a blank row above and below the text, and the buttons.
@@ -230,18 +231,7 @@ pub fn list_modal(
         let line = Line::from(format!(" {before}{cursor}{after}"));
         frame.render_widget(line.style(style), row);
     }
-    if let Some(tick_box) = &modal.tick_box {
-        let mark = if tick_box.ticked { "[x]" } else { "[ ]" };
-        let label = fit(&shown(&tick_box.label), text_width.saturating_sub(4));
-        let mut style = Style::new();
-        if modal.focused_button().is_none() {
-            style = style.fg(theme::ACCENT).bold();
-        } else if regions.hovers(row) {
-            style = style.bg(theme::HOVERED);
-        }
-        frame.render_widget(Line::from(format!("{mark} {label}")).style(style), row);
-        regions.on_click(row, Action::ToggleTick);
-    }
+    tick_boxes(frame, regions, extra, modal, text_width);
     // In the field, the button that Enter presses is lit.
     let in_field = modal.field.is_some().then_some(1);
     button_row(
@@ -256,6 +246,31 @@ pub fn list_modal(
         y: list.y.saturating_add(1),
         height: list.height.saturating_sub(1),
         ..list
+    }
+}
+
+/// The boxes take the last rows of the area, one each.
+fn tick_boxes(
+    frame: &mut Frame,
+    regions: &mut Regions,
+    area: Rect,
+    modal: &Modal,
+    text_width: usize,
+) {
+    let count = u16::try_from(modal.tick_boxes.len()).unwrap_or(u16::MAX);
+    let rows = area.bottom().saturating_sub(count)..;
+    for ((index, tick_box), y) in modal.tick_boxes.iter().enumerate().zip(rows) {
+        let row = Rect::new(area.x, y, area.width, 1).intersection(area);
+        let mark = if tick_box.ticked { "[x]" } else { "[ ]" };
+        let label = fit(&shown(&tick_box.label), text_width.saturating_sub(4));
+        let mut style = Style::new();
+        if modal.focused_box() == Some(index) {
+            style = style.fg(theme::ACCENT).bold();
+        } else if regions.hovers(row) {
+            style = style.bg(theme::HOVERED);
+        }
+        frame.render_widget(Line::from(format!("{mark} {label}")).style(style), row);
+        regions.on_click(row, Action::ToggleTick(index));
     }
 }
 

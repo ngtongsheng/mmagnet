@@ -6,6 +6,8 @@ use rsmagnet::worker::ipc::{JobStatus, Preview, PreviewFile};
 use super::super::fixtures::{held, job, listing, picking};
 use super::*;
 
+mod torrent_file;
+
 fn picked(app: &App) -> Vec<usize> {
     match &app.screen {
         Screen::Picker(picker) => picker.tree.picked(),
@@ -290,7 +292,7 @@ fn relist(app: &mut App, jobs: Vec<JobStatus>) {
 
 fn tick_label(app: &App) -> Option<&str> {
     let dialog = app.dialog.as_ref().expect("question");
-    let tick_box = dialog.modal.tick_box.as_ref();
+    let tick_box = dialog.modal.tick_boxes.first();
     tick_box.map(|tick_box| tick_box.label.as_str())
 }
 
@@ -341,11 +343,11 @@ fn the_tick_box_is_only_for_delivered_files_and_off_each_time() {
     app.ask_delete();
     let label = "Also move 1 file from Downloads to the Recycle Bin";
     assert_eq!(tick_label(&app), Some(label));
-    app.toggle_tick();
+    app.toggle_tick(0);
     assert_eq!(app.confirm(), Some(delete("2", true)));
 
     app.ask_delete();
-    app.toggle_tick();
+    app.toggle_tick(0);
     app.back();
     app.ask_delete();
     assert_eq!(app.confirm(), Some(delete("2", false)));

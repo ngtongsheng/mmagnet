@@ -92,5 +92,5 @@ fn loading() -> Modal {
         line("Getting the file list."),
         line("For a magnet link this can take up to 60 s."),
     ];
-    Modal::new("Add torrent", passages, None, "Back", Vec::new())
+    Modal::new("Add torrent", passages, Vec::new(), "Back", Vec::new())
 }

@@ -7,7 +7,7 @@ use rsmagnet::gate::HeldReason;
 use rsmagnet::worker::ipc::Source;
 use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
-use super::super::fixtures::{held, job, listing, picking};
+use super::super::fixtures::{folder, held, job, listing, picking};
 use super::super::view;
 use super::*;
 
@@ -119,6 +119,33 @@ fn the_tick_box_of_delete_reaches_the_request_and_resets() {
         assert_eq!(press(&mut app, code), None);
     }
     assert_eq!(press(&mut app, KeyCode::Enter), Some(delete(true)));
+}
+
+#[test]
+fn a_click_toggles_only_the_clicked_tick_box() {
+    let downloads = folder(&["a.torrent"]);
+    let mut app = delivered();
+    app.jobs[0].job.origin = Some(downloads.path().join("a.torrent"));
+    let both = |downloads, torrent| {
+        Some(Request::Delete {
+            id: "1".to_owned(),
+            downloads,
+            torrent,
+        })
+    };
+    click(&mut app, "Delete d");
+    click(&mut app, "[x] Also move the .torrent");
+    assert_eq!(click(&mut app, "Delete y"), both(false, false));
+
+    click(&mut app, "Delete d");
+    click(&mut app, "[ ] Also move 1 file");
+    assert_eq!(click(&mut app, "Delete y"), both(true, true));
+
+    // Space on the focused box: back from Keep to the last one.
+    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::BackTab);
+    press(&mut app, KeyCode::Char(' '));
+    assert_eq!(press(&mut app, KeyCode::Char('y')), both(false, false));
 }
 
 #[test]

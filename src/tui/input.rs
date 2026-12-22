@@ -42,7 +42,8 @@ pub enum Action {
     AskDelete,
     FocusNext,
     FocusPrevious,
-    ToggleTick,
+    /// Ticks or clears the tick box of a question, by its position.
+    ToggleTick(usize),
     /// Yes to the question in the modal.
     Confirm,
     /// Closes the modal or leaves the screen.
@@ -119,7 +120,7 @@ fn perform(app: &mut App, action: Action) -> Option<Request> {
         Action::AskDelete => app.ask_delete(),
         Action::FocusNext => app.move_focus(true),
         Action::FocusPrevious => app.move_focus(false),
-        Action::ToggleTick => app.toggle_tick(),
+        Action::ToggleTick(index) => app.toggle_tick(index),
         Action::Confirm => return app.confirm(),
         Action::Back => app.back(),
         Action::Quit => app.quit = true,

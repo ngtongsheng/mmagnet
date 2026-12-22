@@ -91,6 +91,7 @@ pub fn picking(files: &[(&str, bool)]) -> App {
     app.screen = Screen::Loading {
         typed: String::new(),
         source: source.clone(),
+        origin: None,
     };
     let preview = Preview {
         name: "Some Show".to_owned(),

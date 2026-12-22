@@ -36,7 +36,7 @@ pub(super) fn draw(frame: &mut Frame, regions: &mut Regions, area: Rect, picker:
     ])
     .areas(area);
     let (what, apply) = match picker.target {
-        Target::New(_) => ("Choose files", "Download"),
+        Target::New { .. } => ("Choose files", "Download"),
         Target::Job(_) => ("Change files", "Apply"),
     };
     let name_room = usize::from(area.width).saturating_sub(TITLE_EDGES + what.len() + 2);

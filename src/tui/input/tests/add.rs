@@ -1,4 +1,7 @@
 use std::fs;
+use std::path::{Path, PathBuf};
+
+use rsmagnet::worker::ipc::{Preview, PreviewFile, Response};
 
 use super::super::super::fixtures::{adding, folder};
 use super::*;
@@ -14,6 +17,71 @@ fn selected(app: &App) -> usize {
         Screen::Add(dialog) => dialog.row,
         other => panic!("no add dialog: {other:?}"),
     }
+}
+
+/// Answers the request for the file list, takes it as it is and returns the origin that is sent.
+fn added_origin(app: &mut App, preview: Option<Request>) -> Option<PathBuf> {
+    let file = PreviewFile {
+        index: 0,
+        path: vec!["a.mkv".to_owned()],
+        size: 1,
+        allowlisted: true,
+    };
+    let list = Preview {
+        name: "Show".to_owned(),
+        info_hash: "1".to_owned(),
+        files: vec![file],
+    };
+    app.receive(&preview.expect("preview"), Ok(Response::Preview(list)));
+    match press(app, KeyCode::Enter) {
+        Some(Request::Add { origin, .. }) => origin,
+        other => panic!("nothing added: {other:?}"),
+    }
+}
+
+fn type_text(app: &mut App, text: &str) {
+    for c in text.chars() {
+        press(app, KeyCode::Char(c));
+    }
+}
+
+#[test]
+fn a_typed_or_picked_file_is_recorded_as_the_origin() {
+    let downloads = folder(&["listed.torrent"]);
+    let mut app = adding(downloads.path());
+    let preview = press(&mut app, KeyCode::Enter);
+    let listed = downloads.path().join("listed.torrent");
+    assert_eq!(added_origin(&mut app, preview), Some(listed.clone()));
+
+    let mut app = adding(downloads.path());
+    let preview = click(&mut app, "listed.torrent");
+    assert_eq!(added_origin(&mut app, preview), Some(listed.clone()));
+
+    let mut app = adding(downloads.path());
+    type_text(&mut app, &format!("\"{}\"", listed.display()));
+    let preview = press(&mut app, KeyCode::Enter);
+    assert_eq!(added_origin(&mut app, preview), Some(listed));
+}
+
+#[test]
+fn a_relative_path_is_sent_as_an_absolute_one() {
+    // Cargo runs the tests in the folder of the package.
+    let typed = "Cargo.toml";
+    let mut app = App::default();
+    app.start_add();
+    type_text(&mut app, typed);
+    let preview = press(&mut app, KeyCode::Enter);
+    let expected = std::path::absolute(Path::new(typed)).expect("absolute");
+    assert_eq!(added_origin(&mut app, preview), Some(expected));
+}
+
+#[test]
+fn a_magnet_link_has_no_origin() {
+    let mut app = App::default();
+    app.start_add();
+    type_text(&mut app, "magnet:?x");
+    let preview = press(&mut app, KeyCode::Enter);
+    assert_eq!(added_origin(&mut app, preview), None);
 }
 
 #[test]

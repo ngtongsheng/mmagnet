@@ -3,7 +3,7 @@
 
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{self, Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -64,6 +64,18 @@ impl Source {
             return Err(unreadable(format!("larger than {MAX_TORRENT_BYTES} bytes")));
         }
         Ok(Self::Torrent(torrent))
+    }
+
+    /// What the worker records at add, so that deleting the job can find the file again: the absolute
+    /// path of the .torrent file that was read. A magnet link has no file, and a message to the
+    /// worker cannot carry a path that is not Unicode.
+    pub fn origin(&self, typed: &Path) -> Option<PathBuf> {
+        match self {
+            Self::Magnet(_) => None,
+            Self::Torrent(_) => path::absolute(typed)
+                .ok()
+                .filter(|path| path.to_str().is_some()),
+        }
     }
 }
 
@@ -390,6 +402,24 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_torrent_file_has_an_origin() {
+        let file = Source::Torrent(Vec::new());
+        let magnet = Source::Magnet("magnet:?x".to_owned());
+        assert_eq!(magnet.origin(Path::new("magnet:?x")), None);
+        let recorded = file.origin(Path::new("a.torrent")).expect("origin");
+        assert!(recorded.is_absolute() && recorded.ends_with("a.torrent"));
+        #[cfg(windows)]
+        {
+            use std::ffi::OsString;
+            use std::os::windows::ffi::OsStringExt;
+
+            // Half of a surrogate pair, which Windows allows in a file name.
+            let name = OsString::from_wide(&[0xD800]);
+            assert_eq!(file.origin(Path::new(&name)), None);
+        }
+    }
 
     #[test]
     fn requests_have_a_stable_wire_format() {

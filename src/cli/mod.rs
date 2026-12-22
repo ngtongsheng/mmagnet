@@ -5,7 +5,7 @@ mod output;
 
 use std::ffi::OsString;
 use std::io::{self, IsTerminal};
-use std::path::{self, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
@@ -237,17 +237,6 @@ fn read_source(source: &Path) -> Result<Source, CliError> {
     Source::read(source).map_err(|e| CliError::new(ErrorCode::Usage, e))
 }
 
-/// What the worker records so that `delete --torrent` finds the file again. A magnet link has no
-/// file, and a message to the worker cannot carry a path that is not Unicode.
-fn origin(source: &Source, typed: &Path) -> Option<PathBuf> {
-    match source {
-        Source::Magnet(_) => None,
-        Source::Torrent(_) => path::absolute(typed)
-            .ok()
-            .filter(|path| path.to_str().is_some()),
-    }
-}
-
 fn load_config() -> Result<Config, CliError> {
     Config::load().map_err(|e| CliError::new(ErrorCode::Failed, e))
 }
@@ -286,7 +275,7 @@ fn preview(client: &mut Client, source: Source) -> Result<Preview, CliError> {
 
 fn add(typed: &Path, files: Option<Vec<usize>>) -> Result<Output, CliError> {
     let source = read_source(typed)?;
-    let origin = origin(&source, typed);
+    let origin = source.origin(typed);
     let mut client = connect()?;
     // The worker takes any file, for the TUI's sake, so the allowlist is enforced here. A magnet
     // link's file list has to arrive first.
@@ -428,23 +417,6 @@ mod tests {
     use rsmagnet::worker::ipc::PreviewFile;
 
     use super::*;
-
-    #[test]
-    fn only_a_torrent_file_has_an_origin() {
-        let file = Source::Torrent(Vec::new());
-        let magnet = Source::Magnet("magnet:?x".to_owned());
-        assert_eq!(origin(&magnet, Path::new("magnet:?x")), None);
-        let recorded = origin(&file, Path::new("a.torrent")).expect("origin");
-        assert!(recorded.is_absolute() && recorded.ends_with("a.torrent"));
-        #[cfg(windows)]
-        {
-            use std::os::windows::ffi::OsStringExt;
-
-            // Half of a surrogate pair, which Windows allows in a file name.
-            let name = OsString::from_wide(&[0xD800]);
-            assert_eq!(origin(&file, Path::new(&name)), None);
-        }
-    }
 
     #[test]
     fn only_allowlisted_files_can_be_picked() {

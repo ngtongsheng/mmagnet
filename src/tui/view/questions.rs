@@ -7,7 +7,7 @@ use rsmagnet::worker::ipc::JobStatus;
 use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
 use super::super::input::Action;
-use super::super::modal::{Button, Modal, Passage};
+use super::super::modal::{AlsoRemove, Button, Modal, Passage, TickBox};
 use super::super::theme;
 use super::job_name;
 
@@ -48,7 +48,7 @@ pub fn release(file: &JobFile) -> Modal {
     Modal::new(
         "Release this file?",
         passages,
-        None,
+        Vec::new(),
         "Keep held",
         vec![release],
     )
@@ -92,15 +92,33 @@ pub fn delete(status: &JobStatus) -> Modal {
         rows: 2,
     });
     let passages = std::iter::once(name).chain(lost).collect();
-    let tick_box = (delivered > 0).then(|| {
+    let downloads = (delivered > 0).then(|| {
         let noun = if delivered == 1 { "file" } else { "files" };
-        format!("Also move {delivered} {noun} from Downloads to the Recycle Bin")
+        TickBox {
+            what: AlsoRemove::Downloads,
+            label: format!("Also move {delivered} {noun} from Downloads to the Recycle Bin"),
+            ticked: false,
+        }
     });
+    // Ticked from the start: whoever deletes a job expects its .torrent file to go too.
+    let on_disk = job.origin.as_ref().is_some_and(|path| path.is_file());
+    let torrent = on_disk.then(|| TickBox {
+        what: AlsoRemove::Torrent,
+        label: "Also move the .torrent file to the Recycle Bin".to_owned(),
+        ticked: true,
+    });
+    let tick_boxes = downloads.into_iter().chain(torrent).collect();
     let delete = Button {
         label: "Delete",
         key: KeyCode::Char('y'),
         danger: true,
         action: Action::Confirm,
     };
-    Modal::new("Delete this job?", passages, tick_box, "Keep", vec![delete])
+    Modal::new(
+        "Delete this job?",
+        passages,
+        tick_boxes,
+        "Keep",
+        vec![delete],
+    )
 }

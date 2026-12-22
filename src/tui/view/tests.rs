@@ -11,7 +11,7 @@ use rsmagnet::worker::ipc::{JobStatus, Request, Response};
 use rsmagnet::worker::queue::{FileState, JobFile};
 
 use super::super::field::Caret;
-use super::super::fixtures::{held, job, listing, picking};
+use super::super::fixtures::{folder, held, job, listing, picking};
 use super::super::input::handle;
 use super::*;
 
@@ -546,6 +546,33 @@ fn job_view_of_a_running_job() {
         &[
             "Delete this job?",
             "The download stops",
+            "Keep Esc",
+            "Delete y",
+        ],
+    );
+}
+
+#[test]
+fn both_tick_boxes_of_delete_fit_the_smallest_window() {
+    let downloads = folder(&["a.torrent"]);
+    let done = JobFile {
+        index: 0,
+        path: vec!["a.mkv".to_owned()],
+        size: 1,
+        state: FileState::Clean {
+            path: "a.mkv".into(),
+        },
+    };
+    let mut status = job("1", &"long name ".repeat(40), JobState::Done, vec![done]);
+    status.job.origin = Some(downloads.path().join("a.torrent"));
+    let mut app = listing(vec![status]);
+    app.ask_delete();
+    shows(
+        &sized(&app, 60, 20),
+        &[
+            "Delete this job?",
+            "[ ] Also move 1 file from",
+            "[x] Also move the .torrent file to the Recycle Bin",
             "Keep Esc",
             "Delete y",
         ],

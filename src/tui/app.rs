@@ -8,7 +8,7 @@ use rsmagnet::worker::ipc::{JobStatus, Request, Response, Source};
 use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
 use super::file_tree::FileTree;
-use super::modal::Modal;
+use super::modal::{AlsoRemove, Modal};
 use super::view::questions;
 use super::widgets::Scroll;
 
@@ -28,6 +28,8 @@ pub enum Screen {
     Loading {
         typed: String,
         source: Source,
+        /// The .torrent file that `source` was read from.
+        origin: Option<PathBuf>,
     },
     Picker(Picker),
     /// One job and its files. `row` is the selected file.
@@ -133,9 +135,9 @@ impl App {
         }
     }
 
-    pub fn toggle_tick(&mut self) {
+    pub fn toggle_tick(&mut self, index: usize) {
         if let Some(dialog) = &mut self.dialog {
-            dialog.modal.toggle_tick();
+            dialog.modal.toggle_tick(index);
         }
     }
 
@@ -210,8 +212,8 @@ impl App {
             },
             Question::Delete(delete) => Request::Delete {
                 id: delete.id,
-                downloads: modal.tick_box.is_some_and(|tick_box| tick_box.ticked),
-                torrent: false,
+                downloads: modal.ticked(AlsoRemove::Downloads),
+                torrent: modal.ticked(AlsoRemove::Torrent),
             },
         })
     }
@@ -260,7 +262,7 @@ impl App {
 
     /// An answer for a list the user no longer waits for is dropped.
     fn previewed(&mut self, asked: &Source, reply: Result<Response, String>) {
-        let Screen::Loading { source, .. } = &self.screen else {
+        let Screen::Loading { source, origin, .. } = &self.screen else {
             return;
         };
         if source != asked {
@@ -269,7 +271,10 @@ impl App {
         let problem = match reply {
             Ok(Response::Preview(preview)) => {
                 let tree = FileTree::new(&preview.files, |file| file.allowlisted);
-                let target = Target::New(asked.clone());
+                let target = Target::New {
+                    source: asked.clone(),
+                    origin: origin.clone(),
+                };
                 self.screen = Screen::Picker(Picker::new(target, preview.name, tree));
                 return;
             }

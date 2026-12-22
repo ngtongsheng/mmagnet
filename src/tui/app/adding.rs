@@ -37,7 +37,7 @@ impl AddDialog {
             danger: false,
             action: Action::Submit,
         };
-        let modal = Modal::new("Add torrent", passages, None, "Cancel", vec![list]);
+        let modal = Modal::new("Add torrent", passages, Vec::new(), "Cancel", vec![list]);
         Self {
             modal: modal.with_field(typed),
             found,
@@ -132,6 +132,7 @@ impl App {
                 self.screen = Screen::Loading {
                     typed,
                     source: source.clone(),
+                    origin: source.origin(path),
                 };
                 Some(Request::Preview { source })
             }

@@ -23,8 +23,18 @@ pub struct Passage {
     pub rows: usize,
 }
 
+/// What a tick box sends to the Recycle Bin along with the job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlsoRemove {
+    /// The files that the job delivered.
+    Downloads,
+    /// The .torrent file that the job was added from.
+    Torrent,
+}
+
 #[derive(Debug)]
 pub struct TickBox {
+    pub what: AlsoRemove,
     pub label: String,
     pub ticked: bool,
 }
@@ -33,12 +43,12 @@ pub struct TickBox {
 pub struct Modal {
     pub title: &'static str,
     pub passages: Vec<Passage>,
-    pub tick_box: Option<TickBox>,
-    /// A modal has a tick box or a text field, not both.
+    pub tick_boxes: Vec<TickBox>,
+    /// A modal has tick boxes or a text field, not both.
     pub field: Option<Field>,
     /// The first is the safe one: it changes nothing.
     pub buttons: Vec<Button>,
-    /// A position in `buttons`, or one past them for the tick box or the field.
+    /// A position in `buttons`, or one past them in `tick_boxes` or on the field.
     focus: usize,
 }
 
@@ -47,7 +57,7 @@ impl Modal {
     pub fn new(
         title: &'static str,
         passages: Vec<Passage>,
-        tick_box: Option<String>,
+        tick_boxes: Vec<TickBox>,
         safe_label: &'static str,
         others: Vec<Button>,
     ) -> Self {
@@ -61,10 +71,7 @@ impl Modal {
         Self {
             title,
             passages,
-            tick_box: tick_box.map(|label| TickBox {
-                label,
-                ticked: false,
-            }),
+            tick_boxes,
             field: None,
             buttons,
             focus: 0,
@@ -82,18 +89,29 @@ impl Modal {
         (self.focus < self.buttons.len()).then_some(self.focus)
     }
 
-    /// Goes round: the buttons, then the tick box or the field.
+    pub fn focused_box(&self) -> Option<usize> {
+        let index = self.focus.checked_sub(self.buttons.len())?;
+        (index < self.tick_boxes.len()).then_some(index)
+    }
+
+    /// Goes round: the buttons, then the tick boxes or the field.
     pub fn move_focus(&mut self, forward: bool) {
-        let extra = self.tick_box.is_some() || self.field.is_some();
-        let stops = self.buttons.len() + usize::from(extra);
+        let extra = self.tick_boxes.len() + usize::from(self.field.is_some());
+        let stops = self.buttons.len() + extra;
         let step = if forward { 1 } else { stops - 1 };
         self.focus = (self.focus + step) % stops;
     }
 
-    pub fn toggle_tick(&mut self) {
-        if let Some(tick_box) = &mut self.tick_box {
+    pub fn toggle_tick(&mut self, index: usize) {
+        if let Some(tick_box) = self.tick_boxes.get_mut(index) {
             tick_box.ticked = !tick_box.ticked;
         }
+    }
+
+    /// Whether there is a ticked box for this.
+    pub fn ticked(&self, what: AlsoRemove) -> bool {
+        let mut boxes = self.tick_boxes.iter();
+        boxes.any(|tick_box| tick_box.what == what && tick_box.ticked)
     }
 
     /// Typing goes into the field, wherever the focus was.
@@ -146,9 +164,13 @@ impl Modal {
                 Some(index) => Some(self.buttons[index].action),
                 // In the field, Enter does what the button after the safe one does.
                 None if self.field.is_some() => self.buttons.get(1).map(|button| button.action),
-                None => Some(Action::ToggleTick),
+                None => self.focused_box().map(Action::ToggleTick),
             },
-            KeyCode::Char(' ') => self.tick_box.is_some().then_some(Action::ToggleTick),
+            KeyCode::Char(' ') => {
+                // With one box there is nothing to guess, so Space works from any focus.
+                let only = (self.tick_boxes.len() == 1).then_some(0);
+                self.focused_box().or(only).map(Action::ToggleTick)
+            }
             _ => {
                 let button = self.buttons.iter().find(|button| button.key == key);
                 button.map(|button| button.action)

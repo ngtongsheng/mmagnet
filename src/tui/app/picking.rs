@@ -1,6 +1,7 @@
 //! The choice of files: for a torrent that is about to be added, and later for its job.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use rsmagnet::worker::ipc::{JobStatus, Request, Response, Source};
 use rsmagnet::worker::queue::JobState;
@@ -23,7 +24,10 @@ pub struct Picker {
 /// What the choice is for.
 #[derive(Debug)]
 pub enum Target {
-    New(Source),
+    New {
+        source: Source,
+        origin: Option<PathBuf>,
+    },
     /// The job with this id.
     Job(String),
 }
@@ -97,10 +101,10 @@ impl App {
             return None;
         }
         let request = match &picker.target {
-            Target::New(source) => Request::Add {
+            Target::New { source, origin } => Request::Add {
                 source: source.clone(),
                 files: Some(files),
-                origin: None,
+                origin: origin.clone(),
             },
             Target::Job(id) => Request::Select {
                 id: id.clone(),
