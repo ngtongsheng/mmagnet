@@ -1,0 +1,270 @@
+//! The real binary: exit codes, `--json` output and the worker it starts. Nothing here reaches the
+//! network: every torrent is refused or rejected before BitTorrent starts.
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+use serde_json::{Value, json};
+
+/// A separate install in a temp folder. Stops its worker when dropped, also if the test fails.
+struct Home(tempfile::TempDir);
+
+struct Ran {
+    code: i32,
+    stdout: String,
+    stderr: String,
+}
+
+impl Home {
+    fn new() -> Self {
+        Self(tempfile::tempdir().expect("temp dir"))
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rsmagnet"));
+        command.args(args).env("RSMAGNET_HOME", self.0.path());
+        command
+    }
+
+    fn run(&self, args: &[&str]) -> Ran {
+        ran(self.command(args))
+    }
+
+    /// The exit code and the one JSON document.
+    fn json(&self, args: &[&str]) -> (i32, Value) {
+        let ran = self.run(&[args, &["--json"]].concat());
+        (ran.code, document(&ran))
+    }
+
+    /// The exit code and the error's `code`.
+    fn error(&self, args: &[&str]) -> (i32, String) {
+        let (code, document) = self.json(args);
+        error_of(code, &document)
+    }
+
+    fn file(&self, name: &str, content: &[u8]) -> String {
+        let path: PathBuf = self.0.path().join(name);
+        fs::write(&path, content).expect("write");
+        path.to_str().expect("unicode path").to_owned()
+    }
+}
+
+fn ran(mut command: Command) -> Ran {
+    let output = command.output().expect("run");
+    Ran {
+        code: output.status.code().expect("exit code"),
+        stdout: String::from_utf8(output.stdout).expect("utf-8"),
+        stderr: String::from_utf8(output.stderr).expect("utf-8"),
+    }
+}
+
+/// Parsing fails if anything precedes or follows the document.
+fn document(ran: &Ran) -> Value {
+    assert_eq!(ran.stderr, "");
+    serde_json::from_str(&ran.stdout).unwrap_or_else(|e| panic!("{e}: {:?}", ran.stdout))
+}
+
+fn error_of(code: i32, document: &Value) -> (i32, String) {
+    let error = &document["error"];
+    assert!(error["message"].is_string(), "{document}");
+    (code, error["code"].as_str().expect("code").to_owned())
+}
+
+#[test]
+fn usage_errors_are_exit_2_without_a_worker() {
+    let home = Home::new();
+    let large = home.file("large.torrent", &vec![b'd'; (10 << 20) + 1]);
+    let missing = home.0.path().join("missing.torrent");
+    let missing = missing.to_str().expect("unicode path");
+    let cases: [&[&str]; 8] = [
+        &[],
+        &["frobnicate"],
+        &["cancel"],
+        &["release", "1", "0"],
+        &["add", "magnet:?x", "--files", "one"],
+        &["add", "magnet:?x", "--allow-all"],
+        &["ls", missing],
+        &["add", &large],
+    ];
+    for args in cases {
+        assert_eq!(home.error(args), (2, "usage".to_owned()), "{args:?}");
+        let human = home.run(args);
+        assert_eq!((human.code, human.stdout.as_str()), (2, ""), "{args:?}");
+        assert!(!human.stderr.is_empty(), "{args:?}");
+    }
+    assert!(!home.0.path().join("state").exists());
+}
+
+#[test]
+fn help_and_version_succeed_and_fit_in_json() {
+    let home = Home::new();
+    let (code, help) = home.json(&["--help"]);
+    assert_eq!(code, 0);
+    let help = help["help"].as_str().expect("help");
+    assert!(
+        help.contains("status") && !help.contains("worker"),
+        "{help}"
+    );
+    let (code, version) = home.json(&["--version"]);
+    let expected = json!({ "version": concat!("rsmagnet ", env!("CARGO_PKG_VERSION")) });
+    assert_eq!((code, version), (0, expected));
+}
+
+#[test]
+fn other_failures_are_exit_1() {
+    let home = Home::new();
+    assert_eq!(home.error(&["tui"]), (1, "failed".to_owned()));
+    home.file("config.toml", b"alowlist = []");
+    let (code, document) = home.json(&["status"]);
+    let message = document["error"]["message"].to_string();
+    assert!(message.contains("alowlist"), "{message}");
+    assert_eq!(error_of(code, &document), (1, "failed".to_owned()));
+}
+
+#[test]
+fn a_worker_that_cannot_be_started_is_exit_5() {
+    let home = Home::new();
+    // Windows finds PowerShell, which starts the worker, through this. Other systems have no
+    // worker yet.
+    let mut command = home.command(&["status", "--json"]);
+    command.env_remove("SystemRoot");
+    let ran = ran(command);
+    assert_eq!(
+        error_of(ran.code, &document(&ran)),
+        (5, "worker-unavailable".to_owned())
+    );
+}
+
+#[cfg(windows)]
+mod with_a_worker {
+    use std::time::{Duration, Instant};
+
+    use rsmagnet::config::Config;
+    use rsmagnet::safety::allowlist::Allowlist;
+    use rsmagnet::worker::ipc::Client;
+
+    use super::*;
+
+    impl Home {
+        fn worker(&self) -> std::io::Result<Client> {
+            let home = self.0.path();
+            Client::connect(&Config {
+                quarantine_dir: home.join("quarantine"),
+                output_dir: home.join("output"),
+                state_dir: home.join("state"),
+                allowlist: Allowlist::default(),
+                upload_limit_kbps: 100.try_into().expect("nonzero"),
+                max_active: 2.try_into().expect("nonzero"),
+            })
+        }
+    }
+
+    impl Drop for Home {
+        fn drop(&mut self) {
+            let Ok(client) = self.worker() else {
+                return;
+            };
+            let id = client.worker_pid().expect("pid").expect("known");
+            drop(client);
+            Command::new("taskkill")
+                .args(["/F", "/PID", &id.to_string()])
+                .output()
+                .expect("taskkill");
+            // Windows releases a killed process's files a moment later.
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while fs::remove_dir_all(self.0.path()).is_err() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+    }
+
+    /// A .torrent file of one-byte files.
+    fn torrent(name: &str, files: &[&str]) -> Vec<u8> {
+        let mut text = "d4:infod5:filesl".to_owned();
+        for file in files {
+            text += &format!("d6:lengthi1e4:pathl{}:{file}ee", file.len());
+        }
+        text += &format!("e4:name{}:{name}", name.len());
+        text += "12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
+        text.into_bytes()
+    }
+
+    #[test]
+    fn captured_output_returns_while_the_worker_keeps_running() {
+        let home = Home::new();
+        let started = Instant::now();
+        let (code, jobs) = home.json(&["status"]);
+        // An idle worker lives for a minute; output that waited for it would take that long.
+        assert!(started.elapsed() < Duration::from_secs(30));
+        assert_eq!((code, jobs), (0, json!({ "jobs": [] })));
+        assert!(home.worker().is_ok());
+        assert_eq!(home.run(&["status"]).stdout, "no jobs\n");
+    }
+
+    #[test]
+    fn a_job_is_added_shown_and_cleaned_away() {
+        let home = Home::new();
+        // Nothing in it is allowlisted, so the job ends without going online.
+        let source = home.file("t.torrent", &torrent("Docs", &["notes.txt"]));
+        let (code, added) = home.json(&["add", &source]);
+        assert_eq!(code, 0, "{added}");
+        let id = added["id"].as_str().expect("id");
+
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let (code, status) = home.json(&["status", id]);
+            assert_eq!(code, 0, "{status}");
+            if status["jobs"][0]["job"]["state"] == "rejected" {
+                break;
+            }
+            assert!(Instant::now() < deadline, "{status}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let line = home.run(&["status"]).stdout;
+        assert!(
+            line.starts_with(&format!("{id}  rejected  Docs\n")),
+            "{line}"
+        );
+
+        assert_eq!(home.error(&["cancel", id]), (1, "failed".to_owned()));
+        assert_eq!(home.json(&["clean"]), (0, json!({ "cleaned": [id] })));
+        for command in ["status", "cancel"] {
+            assert_eq!(home.error(&[command, id]), (3, "no-such-job".to_owned()));
+        }
+    }
+
+    #[test]
+    fn the_command_line_cannot_get_past_a_safety_rule() {
+        let home = Home::new();
+        let name = "Sh\u{200B}ow\u{2028}";
+        let source = home.file("t.torrent", &torrent(name, &["a.srt", "setup.exe"]));
+        let (code, listed) = home.json(&["ls", &source]);
+        assert_eq!(code, 0, "{listed}");
+        assert_eq!(listed["name"], name);
+        assert_eq!(listed["files"][0]["allowlisted"], true);
+        assert_eq!(listed["files"][1]["allowlisted"], false);
+        assert_eq!(
+            home.run(&["ls", &source]).stdout,
+            "Show\n   0         1 B  a.srt\n   \
+             1         1 B  setup.exe  [not on the allowlist, TUI only]\n"
+        );
+
+        let (code, refused) = home.json(&["add", &source, "--files", "0,1"]);
+        let message = refused["error"]["message"].to_string();
+        assert!(message.contains("TUI"), "{message}");
+        assert_eq!(error_of(code, &refused), (4, "refused".to_owned()));
+        assert_eq!(
+            home.error(&["add", &source, "--files", "2"]),
+            (2, "usage".to_owned())
+        );
+        let unsafe_source = home.file("u.torrent", &torrent("Bad", &["a|b.srt"]));
+        assert_eq!(
+            home.error(&["ls", &unsafe_source]),
+            (4, "refused".to_owned())
+        );
+        assert_eq!(home.error(&["add", "magnet:?x"]), (2, "usage".to_owned()));
+        // None of the refused requests left a job behind.
+        assert_eq!(home.json(&["status"]), (0, json!({ "jobs": [] })));
+    }
+}

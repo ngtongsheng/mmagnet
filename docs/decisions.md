@@ -51,3 +51,13 @@ a detection in a changed or localised format can never be released as `unscanned
   space and a magnet link without an answer within 5 minutes end `failed`.
 - `clean` removes the ended jobs from the list too, held ones included. Folders the queue does not know are left alone.
 - `upload_limit_kbps` must be at least 16: librqbit drops a peer whose 16 KiB request does not fit into one second.
+
+## 2026-12-22 · task 05 · command line
+- File numbers are the torrent's file positions, counted from 0, the same in `ls`, `status`, `--json` and
+  `--files`. Numbering people from 1 would make an agent that reads `--json` pick the wrong file.
+- The worker takes any file position, for the TUI's sake, so the CLI enforces the allowlist: `add --files` previews
+  first, which for a magnet link means waiting up to 60 s for the file list. `add` without `--files` returns at once.
+- `add` of an unsafe .torrent file still returns a job id (exit 0); the job ends `rejected`. `ls` exits 4.
+- `--json` documents: `ls` the preview, `add` `{"id"}`, `status` `{"jobs":[]}`, `cancel` `{"cancelled"}`,
+  `clean` `{"cleaned":[]}`, `--help` and `--version` `{"help"}` and `{"version"}`. `error.code` is one of `failed`,
+  `usage`, `no-such-job`, `refused`, `worker-unavailable`. Names are raw in JSON and stripped in human output.
