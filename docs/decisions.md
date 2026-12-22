@@ -63,10 +63,12 @@ a detection in a changed or localised format can never be released as `unscanned
   `usage`, `no-such-job`, `refused`, `worker-unavailable`. Names are raw in JSON and stripped in human output.
 
 ## 2026-12-22 · task 06 · terminal interface
-- Only `y` answers a release or cancel question; every other key is a no. Input that is already waiting when a
-  question opens is thrown away, so pasted text cannot release a file.
+- A question opens with the safe button focused. Yes is a click, `y`, or `Tab` then `Enter`; `Esc` or `Enter` on the
+  safe button is a no, and other keys leave the question open. `Space` toggles the tick box from any focus. Input that
+  is already waiting when a question opens is thrown away, so pasted text cannot release or delete anything.
 - Long names are cut in the middle and runs of spaces are shown as one, so the extension stays visible.
-- The TUI does not clean; `rsmagnet clean` does.
+- The TUI deletes one job at a time and has no cancel and no clean: a cancelled job cannot continue, so Delete covers
+  it. `cancel` and `clean` stay in the CLI.
 
 ## 2026-12-22 · task 07 · handoff sweep
 - Format and rules: `docs/handoff.md`. Paths are lists of components, so no separator has to be interpreted.
@@ -83,3 +85,27 @@ a detection in a changed or localised format can never be released as `unscanned
 - `autostart status` tells whether the entry exists. Windows can keep it switched off in Task Manager; that is not shown.
 - `--json` prints `{"enabled":true}` for all three actions. The command exists on Windows only.
 - Windows allows 260 characters for the entry, so a program with a longer path is refused.
+
+## 2026-12-22 · loop 3 · deleting a job
+- Delete stops the job, then removes its quarantine folder, saved .torrent and queue entry for good. It is refused
+  while the job is being checked, because files are then leaving quarantine one by one.
+- Moving delivered files to the Recycle Bin is off by default. Only paths recorded in the queue are touched, only
+  inside the output folder, never through a link, and only if the size still matches. A file that another job also
+  delivered is left alone and reported.
+- The CLI offers the same (`delete <id> [--downloads]`); agents use it only when the user asks for that job.
+- `trash` is a Windows-only dependency. It never deletes permanently.
+
+## 2026-12-22 · loop 3 · changing the files of a job
+- Only queued and downloading jobs, not those handed over by another install, and at least one file stays picked.
+- The disk check covers all still missing data of the new choice. For a queued job only added files count.
+- A change waits 3 s for a download that is just starting, then fails and changes nothing. If the queue cannot be
+  saved, the download gets its old choice back.
+- The TUI offers Files for handed-over jobs too; the worker's refusal shows when the change is applied.
+- There is no CLI command for it.
+
+## 2026-12-22 · loop 3 · terminal interface screens
+- Dark theme with a teal accent. A state is always also a word, never only a colour.
+- Every action has a key and can also be clicked. The widgets are our own on top of ratatui, without a widget kit.
+- The queue shows the number of picked files without the torrent's total, and drops the upload speed below 76 columns.
+- A window below 60x20 only asks to be enlarged and accepts only `Esc`, `q` and `Ctrl+C`.
+- The add dialog keeps what was typed ahead of it, so a pasted link is not lost.

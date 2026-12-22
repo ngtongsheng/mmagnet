@@ -189,10 +189,21 @@ fn add(client: &mut Client, torrent: Vec<u8>) -> String {
         source: Source::Torrent(torrent),
         files: None,
     };
-    match client.request(&request).expect("reply") {
-        Ok(Response::Added { id }) => id,
+    match send(client, &request) {
+        Response::Added { id } => id,
         other => panic!("not added: {other:?}"),
     }
+}
+
+fn send(client: &mut Client, request: &Request) -> Response {
+    client.request(request).expect("reply").expect("accepted")
+}
+
+fn half_way(status: &JobStatus) -> bool {
+    status.job.state == JobState::Downloading
+        && status
+            .progress
+            .is_some_and(|p| p.done_bytes > 0 && p.done_bytes < p.total_bytes)
 }
 
 /// Polls the only job until `wanted`, which must come before the job ends otherwise.
@@ -261,12 +272,7 @@ async fn a_download_survives_its_worker_being_killed() {
     let (torrent, _peer, address) = install.seed(&[("video.mkv", VIDEO)], slow).await;
     let (worker, mut client) = install.start(address);
     let id = add(&mut client, torrent);
-    wait_for(&mut client, |status| {
-        status.job.state == JobState::Downloading
-            && status
-                .progress
-                .is_some_and(|p| p.done_bytes > 0 && p.done_bytes < p.total_bytes)
-    });
+    wait_for(&mut client, half_way);
 
     drop(client);
     drop(worker);
@@ -279,4 +285,53 @@ async fn a_download_survives_its_worker_being_killed() {
 
     assert_eq!((job.id.as_str(), job.state), (id.as_str(), JobState::Done));
     install.assert_delivered(&job, "video.mkv", VIDEO);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_choice_changed_half_way_is_what_comes_out_and_the_job_can_be_deleted() {
+    let install = Install::new();
+    let slow = NonZeroU32::new(32 << 10);
+    let files = [("first.mkv", VIDEO), ("second.mkv", VIDEO)];
+    let (torrent, _peer, address) = install.seed(&files, slow).await;
+    let (_worker, mut client) = install.start(address);
+    let id = add(&mut client, torrent);
+    wait_for(&mut client, half_way);
+
+    let request = Request::Files { id: id.clone() };
+    let Response::Files { preview, picked } = send(&mut client, &request) else {
+        panic!("no file list");
+    };
+    assert_eq!(picked.len(), 2);
+    let second = preview
+        .files
+        .iter()
+        .find(|file| file.path == ["second.mkv"]);
+    let request = Request::Select {
+        id: id.clone(),
+        files: vec![second.expect("listed").index],
+    };
+    assert_eq!(send(&mut client, &request), Response::Selected);
+    let job = wait_for(&mut client, |status| status.job.state.is_final()).job;
+
+    assert_eq!(job.state, JobState::Done, "{job:?}");
+    assert_eq!(job.files.len(), 1, "{job:?}");
+    install.assert_delivered(&job, "second.mkv", VIDEO);
+    let output = install.config.output_dir.join(NAME);
+    assert!(!output.join("first.mkv").exists());
+
+    let request = Request::Delete {
+        id: id.clone(),
+        downloads: false,
+    };
+    let gone = Response::Deleted {
+        trashed: Vec::new(),
+        problems: Vec::new(),
+    };
+    assert_eq!(send(&mut client, &request), gone);
+    assert_eq!(
+        send(&mut client, &Request::List),
+        Response::Jobs(Vec::new())
+    );
+    assert!(!install.config.quarantine_dir.join(&id).exists());
+    assert!(output.join("second.mkv").exists());
 }

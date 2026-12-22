@@ -32,12 +32,12 @@ rsmagnet delete <job id> --downloads # also move its delivered files to the Recy
 rsmagnet clean                       # delete ended jobs, held files included
 rsmagnet sweep                       # check downloads another install left in quarantine
 rsmagnet autostart status            # enable, disable or show the logon sweep
-rsmagnet tui                         # terminal interface: queue, held files, release
+rsmagnet tui                         # terminal interface
 ```
 
 Add `--json` after any command for one JSON document on stdout, errors included. The background worker starts
-on demand and keeps the queue; it does not seed. Only the terminal interface can release a held file or add a
-file that is not on the allowlist.
+on demand and keeps the queue; it does not seed. Only the terminal interface can release a held file, add a
+file that is not on the allowlist, or change the files of a job.
 
 `cancel` only stops a job: it stays listed, and its data stays in quarantine until `clean`. `delete` stops the job
 if it is active and removes it at once, held files included, with no way back. Files already in the output folder
@@ -45,6 +45,30 @@ stay. With `--downloads` they go to the Recycle Bin; a file that changed size or
 alone and reported. A job that is being checked cannot be cancelled or deleted; try again shortly.
 
 Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker.
+
+### Terminal interface
+
+`rsmagnet tui` shows the queue. Closing it stops no download. It needs a window of at least 60x20.
+
+- Add a magnet link or a .torrent path, then tick files and folders in a tree. Files marked "will be held" are not on
+  the allowlist.
+- Change which files a queued or downloading job gets. At least one file stays picked.
+- Delete any job except one that is being checked, and optionally move its delivered files to the Recycle Bin.
+- Open a job to see each file and its verdict, and release a held one.
+
+Every button can be clicked, and every button has a key:
+
+| Where | Keys |
+|---|---|
+| Everywhere | `↑` `↓` move, `Esc` back, `Ctrl+C` quit |
+| Queue | `a` add, `Enter` open, `f` files, `d` delete, `q` quit |
+| Job | `r` release the selected held file, `f` files, `d` delete |
+| File tree | `Space` tick, `←` `→` fold, `a` all, `n` none, `Enter` download or apply |
+| Question | `Tab` `←` `→` focus, `Enter` press the focused button, `y` yes, `Space` tick box |
+
+A click selects a job and a second click opens it. A click on a row of the file tree ticks it, a click on `▸` or `▾`
+folds. The wheel moves the selection. A question opens with the safe button focused, and input that was waiting when
+it opened is thrown away. To select text, hold `Shift` while dragging.
 
 ## Configuration
 
