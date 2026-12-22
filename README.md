@@ -1,1 +1,90 @@
-rsmagnet: Windows Rust torrent client with quarantine gate. Plan: friday docs/12-rsmagnet.
+# rsmagnet
+
+rsmagnet is a torrent client for Windows, with a command line and a terminal interface. Every download lands in
+a quarantine folder first. A file leaves quarantine only when it is on the extension allowlist, has a file type
+that matches its extension, passes a Microsoft Defender scan, and can be marked with the Mark of the Web. Files
+that fail stay in quarantine and are shown as held.
+
+rsmagnet is Windows-first. The background worker does not start on Linux yet.
+
+## Install
+
+Needs Rust (the toolchain is pinned by `rust-toolchain.toml`) and a clone of this repository:
+
+```
+cargo install --path .
+```
+
+The build downloads a prebuilt ONNX Runtime for the Magika file-type model.
+
+## Use
+
+Replace the placeholders with a magnet link or a .torrent path.
+
+```
+rsmagnet ls <source>                 # list the files, numbered from 0; no download
+rsmagnet add <source> --files 0,2    # queue files by number; without --files, every allowlisted file
+rsmagnet status                      # all jobs
+rsmagnet status <job id>             # one job and its files
+rsmagnet cancel <job id>             # stop a job; its data stays in quarantine until clean
+rsmagnet clean                       # delete ended jobs, held files included
+rsmagnet sweep                       # check downloads another install left in quarantine
+rsmagnet autostart status            # enable, disable or show the logon sweep
+rsmagnet tui                         # terminal interface: queue, held files, release
+```
+
+Add `--json` after any command for one JSON document on stdout, errors included. The background worker starts
+on demand and keeps the queue; it does not seed. Only the terminal interface can release a held file or add a
+file that is not on the allowlist.
+
+Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker.
+
+## Configuration
+
+The config file is `%APPDATA%\rsmagnet\config.toml`. Every key is optional. An unknown key or a bad value is an error.
+
+| Key | Default | Notes |
+|---|---|---|
+| `quarantine_dir` | `%LOCALAPPDATA%\rsmagnet\quarantine` | Absolute. Each job downloads into its own folder here. |
+| `output_dir` | `<Downloads>\rsmagnet` | Absolute. Passed files land in `<output_dir>\<torrent name>\`. Must not contain, or be inside, the quarantine. |
+| `allowlist` | `["mkv", "mp4", "avi", "srt", "ass"]` | Extensions without the dot. |
+| `upload_limit_kbps` | `100` | At least 16. |
+| `max_active` | `2` | Jobs downloading at once. |
+
+The worker's queue, DHT table and lock live in `%LOCALAPPDATA%\rsmagnet\state`. This is not a config key.
+
+## Legal use
+
+Only download what you have the right to download. rsmagnet does not check what a torrent contains.
+
+## Threat model
+
+What the gate checks, for every selected file of every job:
+- Torrent and file paths: no names that escape the job folder, no links or reparse points on the way.
+- Extension: only the allowlist. A name such as `movie.mp4.exe` is held as not allowlisted.
+- File type: Magika must name a type that matches the extension. avi and ass have no Magika label, so their
+  container header is checked instead.
+- Microsoft Defender scan (MpCmdRun). A file that Defender cannot scan is held as unscanned. A threat is never released.
+- Mark of the Web is written before a file leaves quarantine, and the move never replaces an existing file.
+
+What it does not protect against:
+- Your IP address is visible to the peers and trackers you connect to. There is no VPN binding and no anonymity.
+- A file that passes every check can still be a valid video or subtitle that exploits a bug in the player that opens it.
+- Antivirus misses things. A clean scan means no known threat was found, not that a file is safe.
+- A local process or agent with shell access can move files out of quarantine. The TUI-only release is a rule of the
+  program, not a security boundary against code running as you.
+- Upload is capped by `upload_limit_kbps`, but you still upload while a job downloads.
+
+## Development
+
+`bash scripts/check.sh` runs format, clippy and tests. CI runs it on Windows and Linux.
+See `AGENTS.md` for the code layout.
+
+## Licence
+
+Licensed under either of
+
+- Apache License, Version 2.0 (`LICENSE-APACHE`)
+- MIT licence (`LICENSE-MIT`)
+
+at your option.

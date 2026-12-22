@@ -15,6 +15,9 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `src/autostart.rs` | the logon entry (Windows) |
 | `src/main.rs` | the `rsmagnet` binary; `rsmagnet worker` runs the background worker |
 | `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs |
+| `skills/rsmagnet/SKILL.md` | agent skill: how an assistant drives the CLI with `--json` and what it must never do |
+| `README.md` | install, use, configuration, threat model, licence |
+| `LICENSE-MIT`, `LICENSE-APACHE` | licence texts: MIT OR Apache-2.0 |
 
 ## Rules
 - `bash scripts/check.sh` before every commit. Rust is pinned by `rust-toolchain.toml` only, never in `mise.toml`.
