@@ -1,6 +1,7 @@
 //! The BitTorrent side: file lists and downloads through one librqbit session. A torrent leaves the
 //! session as soon as it is complete, so nothing is ever seeded.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
@@ -14,10 +15,10 @@ use librqbit::api::TorrentIdOrHash;
 use librqbit::dht::{DhtPersistenceConfig, Id20};
 use librqbit::limits::LimitsConfig;
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, Magnet, Session,
-    SessionOptions, ValidatedTorrentMetaV1Info, torrent_from_bytes,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, Magnet, ManagedTorrent,
+    Session, SessionOptions, ValidatedTorrentMetaV1Info, torrent_from_bytes,
 };
-use tokio::sync::OnceCell;
+use tokio::sync::{Mutex, MutexGuard, OnceCell};
 use tokio::time::MissedTickBehavior;
 
 use super::ipc::Progress;
@@ -225,13 +226,17 @@ impl Torrents {
 
     /// Downloads the files into `folder`, continuing with what is already there. Returns when they
     /// are complete; the caller must then call [`Self::stop`], also after dropping this future.
-    pub async fn download(
+    ///
+    /// [`Self::select`] can change the files meanwhile, under the `selection` lock. The lock is
+    /// returned, so the download stays complete for as long as the caller holds it.
+    pub async fn download<'a>(
         &self,
         metadata: &Metadata,
         files: Vec<usize>,
         folder: &Path,
+        selection: &'a Mutex<()>,
         report: impl Fn(Progress),
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<MutexGuard<'a, ()>> {
         let folder = folder
             .to_str()
             .context("the quarantine path is not valid Unicode")?;
@@ -255,18 +260,16 @@ impl Torrents {
             bail!("the same torrent is still active");
         };
         handle.wait_until_initialized().await?;
-        if handle.stats().finished {
-            return Ok(());
+        if let Some(locked) = lock_if_finished(&handle, selection).await {
+            return Ok(locked);
         }
         session.unpause(&handle).await?;
 
-        let completed = handle.wait_until_completed();
-        tokio::pin!(completed);
         let mut tick = tokio::time::interval(PROGRESS_INTERVAL);
         tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             tokio::select! {
-                result = &mut completed => return result,
+                result = handle.wait_until_completed() => result?,
                 _ = tick.tick() => {
                     let stats = handle.stats();
                     if let Some(error) = stats.error {
@@ -283,7 +286,34 @@ impl Torrents {
                     });
                 }
             }
+            // Also after a tick: librqbit does not announce that unpicking a file completed it.
+            if let Some(locked) = lock_if_finished(&handle, selection).await {
+                return Ok(locked);
+            }
         }
+    }
+
+    /// Verified bytes of each file on disk. `None` if the torrent cannot take another choice of
+    /// files now: it is not in the session, its files are still being checked, or it has failed.
+    pub fn file_progress(&self, info_hash: &str) -> anyhow::Result<Option<Vec<u64>>> {
+        let progress = self.active(info_hash)?.map(|t| t.stats().file_progress);
+        Ok(progress.filter(|files| !files.is_empty()))
+    }
+
+    /// Replaces the files that an active download gets. The caller holds the lock that
+    /// [`Self::download`] was given.
+    pub async fn select(&self, info_hash: &str, files: &[usize]) -> anyhow::Result<()> {
+        let session = self.session().await?;
+        let torrent = self
+            .active(info_hash)?
+            .context("the torrent is not active")?;
+        let files: HashSet<usize> = files.iter().copied().collect();
+        session.update_only_files(&torrent, &files).await
+    }
+
+    fn active(&self, info_hash: &str) -> anyhow::Result<Option<Arc<ManagedTorrent>>> {
+        let id = TorrentIdOrHash::Hash(Id20::from_str(info_hash)?);
+        Ok(self.session.get().and_then(|session| session.get(id)))
     }
 
     /// Takes a torrent out of the session and closes its files, which stay on disk.
@@ -304,6 +334,14 @@ impl Torrents {
         }
     }
 
+    /// The files that librqbit downloads.
+    #[cfg(test)]
+    pub fn selected(&self, info_hash: &str) -> Option<Vec<usize>> {
+        let mut files = self.active(info_hash).ok()??.only_files()?;
+        files.sort_unstable();
+        Some(files)
+    }
+
     /// Uploaded bytes of each torrent in the session. `None` if BitTorrent was never started.
     #[cfg(test)]
     pub fn uploads(&self) -> Option<Vec<u64>> {
@@ -312,4 +350,16 @@ impl Torrents {
                 .with_torrents(|torrents| torrents.map(|(_, t)| t.stats().uploaded_bytes).collect())
         })
     }
+}
+
+/// Looks again under the lock, because files may have been added while waiting for it.
+async fn lock_if_finished<'a>(
+    torrent: &ManagedTorrent,
+    selection: &'a Mutex<()>,
+) -> Option<MutexGuard<'a, ()>> {
+    if !torrent.stats().finished {
+        return None;
+    }
+    let locked = selection.lock().await;
+    torrent.stats().finished.then_some(locked)
 }

@@ -84,6 +84,16 @@ pub enum Request {
     Cancel {
         id: String,
     },
+    /// Lists all files of a job and which of them are picked.
+    Files {
+        id: String,
+    },
+    /// Replaces the choice of files of a queued or downloading job. `files` are positions from
+    /// the preview.
+    Select {
+        id: String,
+        files: Vec<usize>,
+    },
     /// Moves a held file out of quarantine, on the user's explicit decision only.
     Release {
         id: String,
@@ -112,6 +122,12 @@ pub enum Response {
     },
     Jobs(Vec<JobStatus>),
     Cancelled,
+    Files {
+        preview: Preview,
+        /// Positions of the picked files, in ascending order.
+        picked: Vec<usize>,
+    },
+    Selected,
     Released {
         path: PathBuf,
     },

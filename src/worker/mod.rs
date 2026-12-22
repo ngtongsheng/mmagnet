@@ -4,6 +4,7 @@
 mod delete;
 pub mod ipc;
 pub mod queue;
+mod selection;
 pub mod spawn;
 mod sweep;
 mod torrent;
@@ -23,7 +24,7 @@ use tokio::sync::Notify;
 use crate::config::Config;
 use crate::gate::scanner::{Patient, Scanner};
 use crate::gate::{self, FinishedJob, Gate, HeldReason, JobError, ReleaseError, Verdict};
-use crate::safety::allowlist::{FileClass, classify, default_selection};
+use crate::safety::allowlist::{FileClass, classify};
 use crate::safety::paths::{EntryKind, TorrentEntry, check_paths};
 use ipc::{
     Cleaned, Client, Connection, Failure, FailureKind, JobStatus, Preview, PreviewFile, Progress,
@@ -135,6 +136,7 @@ async fn open<S: Scanner + 'static>(
         transfers: Mutex::new(HashMap::new()),
         transfer_ended: Notify::new(),
         user_changes: tokio::sync::Mutex::new(()),
+        selection: tokio::sync::Mutex::new(()),
         config,
     });
     Ok(Some((worker, listener, lock)))
@@ -229,6 +231,9 @@ struct Worker<S> {
     /// Held while the user releases, deletes, cleans or sweeps, so no two of them touch the same job
     /// at once.
     user_changes: tokio::sync::Mutex<()>,
+    /// Held while a choice of files changes, and from the moment a download is found complete until
+    /// its job is `Checking`. So no file can be added to a download that is on its way to the gate.
+    selection: tokio::sync::Mutex<()>,
 }
 
 /// Every change under these locks is complete before anything can panic.
@@ -288,6 +293,10 @@ impl<S: Scanner + 'static> Worker<S> {
             }
             Request::List => Ok(Response::Jobs(self.list())),
             Request::Cancel { id } => self.cancel(&id).await.map(|()| Response::Cancelled),
+            Request::Files { id } => self.files(&id),
+            Request::Select { id, files } => {
+                self.select(&id, files).await.map(|()| Response::Selected)
+            }
             Request::Release { id, file } => self
                 .release(id, file)
                 .await
@@ -306,6 +315,10 @@ impl<S: Scanner + 'static> Worker<S> {
                 self.fetch(&link, PREVIEW_TIMEOUT).await?
             }
         };
+        self.describe(metadata)
+    }
+
+    fn describe(&self, metadata: Metadata) -> Result<Preview, Failure> {
         let safe = check_paths(&metadata.name, &metadata.entries)
             .map_err(|rejection| Failure::new(FailureKind::Refused, rejection))?;
         let files = safe
@@ -544,7 +557,7 @@ impl<S: Scanner + 'static> Worker<S> {
         let mut result = tokio::select! {
             result = self.download(&job) => result,
             // The state is `Cancelled` already.
-            () = cancel.notified() => Ok(()),
+            () = cancel.notified() => Ok(None),
         };
         // Before anything else: the gate needs files that nobody writes to, and nothing may seed.
         if let Err(e) = self.torrents.stop(&job.info_hash).await {
@@ -552,18 +565,23 @@ impl<S: Scanner + 'static> Worker<S> {
         }
         let complete = result.is_ok();
         let changed = match result {
-            Ok(()) => self.advance(&job.id, |job| job.state = JobState::Checking),
+            Ok(selection) => {
+                let changed = self.advance(&job.id, |job| job.state = JobState::Checking);
+                drop(selection);
+                changed
+            }
             Err(ending) => self.end(&job.id, ending.state, Some(ending.detail)),
         };
         lock(&self.transfers).remove(&job.id);
         self.transfer_ended.notify_waiters();
         self.start_transfers();
         if complete && changed {
-            self.check(job.id).await;
+            self.clone().check(job.id).await;
         }
     }
 
-    async fn download(&self, job: &Job) -> Result<(), Ending> {
+    /// Returns with the choice of files locked, see [`Torrents::download`].
+    async fn download(&self, job: &Job) -> Result<Option<tokio::sync::MutexGuard<'_, ()>>, Ending> {
         let id = job.id.as_str();
         // A failed change means the job was cancelled or cannot be saved; either way it has ended.
         let ended = || Ending::failed("the job has already ended");
@@ -582,34 +600,18 @@ impl<S: Scanner + 'static> Worker<S> {
             (None, None) => return Err(Ending::failed("the job's .torrent file is gone")),
         };
         let safe = check_paths(&metadata.name, &metadata.entries).map_err(Ending::rejected)?;
-        let selected = match &job.requested {
-            Some(requested) => {
-                let mut selected = requested.clone();
-                selected.sort_unstable();
-                selected.dedup();
-                selected
-            }
-            None => default_selection(safe, &self.config.allowlist),
-        };
+        // Read again: the user may have changed it after `job` was copied, until it was `Fetching`.
+        let requested = lock(&self.queue)
+            .get(id)
+            .map_err(Ending::failed)?
+            .requested
+            .clone();
+        let selected = selection::wanted(requested, safe, &self.config.allowlist);
         if selected.is_empty() {
             return Err(Ending::rejected("no file in it is on the allowlist"));
         }
-        let files = selected
-            .iter()
-            .map(|&index| {
-                let entry = safe
-                    .entries()
-                    .get(index)
-                    .filter(|entry| entry.kind == EntryKind::File)
-                    .ok_or_else(|| Ending::failed(format!("the torrent has no file {index}")))?;
-                Ok(JobFile {
-                    index,
-                    path: entry.path.clone(),
-                    size: metadata.sizes[index],
-                    state: FileState::Pending,
-                })
-            })
-            .collect::<Result<Vec<_>, Ending>>()?;
+        let files =
+            selection::job_files(&selected, safe, &metadata.sizes).map_err(Ending::failed)?;
 
         let folder = self.files_dir(id);
         self.prepare_folder(&folder, files.iter().map(|file| file.size))
@@ -623,12 +625,13 @@ impl<S: Scanner + 'static> Worker<S> {
             return Err(ended());
         }
         self.torrents
-            .download(&metadata, selected, &folder, |progress| {
+            .download(&metadata, selected, &folder, &self.selection, |progress| {
                 if let Some(transfer) = lock(&self.transfers).get_mut(id) {
                     transfer.progress = Some(progress);
                 }
             })
             .await
+            .map(Some)
             .map_err(|e| Ending::failed(format!("{e:#}")))
     }
 
@@ -641,6 +644,11 @@ impl<S: Scanner + 'static> Worker<S> {
         if folder.try_exists()? {
             return Ok(());
         }
+        self.check_space(sizes)?;
+        fs::create_dir_all(folder).context("cannot create the job's folder")
+    }
+
+    fn check_space(&self, sizes: impl Iterator<Item = u64>) -> anyhow::Result<()> {
         let quarantine = &self.config.quarantine_dir;
         fs::create_dir_all(quarantine)
             .with_context(|| format!("cannot create {}", quarantine.display()))?;
@@ -649,7 +657,7 @@ impl<S: Scanner + 'static> Worker<S> {
         if needed > free {
             anyhow::bail!("not enough disk space: {needed} bytes needed, {free} free");
         }
-        fs::create_dir_all(folder).context("cannot create the job's folder")
+        Ok(())
     }
 
     /// Runs the gate on a stopped, complete download.

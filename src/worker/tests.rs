@@ -14,6 +14,7 @@ use crate::safety::allowlist::Allowlist;
 use queue::tests::{ALL_STATES, plant};
 
 mod delete;
+mod selection;
 mod sweep;
 
 const LIMIT: Duration = Duration::from_secs(60);
