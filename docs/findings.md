@@ -79,3 +79,50 @@ own new console, as at logon, and new visible top-level windows were counted eve
 | `rsmagnet.exe sweep` | a Windows Terminal window | yes |
 
 The background worker and Defender, both started by the sweep, opened no window either. Not tried: a real logon.
+
+# Task 08: end-to-end
+
+Run 2026-12-22 on Windows 11 with Rust 1.100.1. `<tmp>` is an empty temp folder, a new one per run, given as
+`RSMAGNET_HOME`. `rsmagnet` in steps 3 and 4 is `target/release/rsmagnet.exe`.
+
+## Local swarm (`cargo test --test e2e`, part of `bash scripts/check.sh`)
+
+The worker runs as its own process with one peer on 127.0.0.1, real Magika, Defender and Mark of the Web. 2 tests
+pass in about 3 s, 8 runs in a row.
+
+- `tests/fixtures/video.mkv` (118,753 bytes, made with ffmpeg from its test pattern) arrives in the output folder
+  with `ZoneId=3`. A copy of `where.exe` named `fake.mkv` is held as `type-mismatch` and stays in quarantine.
+- The worker is killed while the job is `downloading` with part of the bytes done. A new worker finishes the same
+  job, and the video arrives.
+
+## Real download (archive.org `DuckandC1951`, public domain)
+
+Commands: `rsmagnet add <source> --files 1,3,14 --json`, then `rsmagnet status <id> --json` every second.
+Selected: `.asr.srt` (10,810 bytes), `.avi` (31,075,542), `_512kb.mp4` (39,240,901), together 70 MB. All
+allowlisted files of the item are about 353 MB, above the 200 MB limit of this test.
+
+| Source | `add` returned after | Result |
+|---|---|---|
+| `.torrent` file | 0.1 s | `done` after 26 s |
+| `magnet:?xt=urn:btih:14680b9d2dc2332852c45d4cbc5ea34c2f1c8797` (no trackers, so DHT) | 5 s | `done` after 36 s |
+
+Both runs: the three files are in `<tmp>/output/DuckandC1951/`, their MD5s match the archive.org metadata, each has
+`ZoneId=3`, and the quarantine is empty. These were the only two attempts. No worker process was left a minute after
+the last command.
+
+## Handoff sweep
+
+`<tmp>/quarantine/0a1b2c3d/` held the downloaded `_512kb.mp4` below `files/` and a hand-written `handoff.json`.
+`rsmagnet sweep --json` exited 0 with the job `done` and no problems. The file is in `<tmp>/output/Handoff Test/` with
+`ZoneId=3`, and the job folder is gone.
+
+## Install and autostart
+
+`cargo install --path . --locked` installed `~/.cargo/bin/rsmagnet.exe` (36,249,088 bytes). From that exe
+`rsmagnet autostart enable` succeeded and `rsmagnet autostart status` prints `autostart is enabled`. The `rsmagnet`
+value under `HKCU\...\Run` is `conhost.exe --headless "<home>\.cargo\bin\rsmagnet.exe" sweep`. Left enabled.
+
+## Not covered
+
+A real logon, the default folders (`<Downloads>/rsmagnet`; every run used `RSMAGNET_HOME`), the upload cap against
+public peers, and a download or magnet preview started in the TUI. CI has not run these tests.
