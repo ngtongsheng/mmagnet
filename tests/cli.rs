@@ -332,6 +332,34 @@ mod with_a_worker {
         assert_eq!(home.json(&["status"]), (0, json!({ "jobs": [] })));
     }
 
+    /// The file is replaced before each delete, so it never reaches the real Recycle Bin.
+    #[test]
+    fn delete_looks_at_the_torrent_file_only_when_asked() {
+        let home = Home::new();
+        for (flags, reported) in [(&[][..], 0), (&["--torrent"], 1)] {
+            let source = home.file("t.torrent", &torrent("Docs", &["notes.txt"]));
+            // A relative path: the worker has to get an absolute one.
+            let mut add = home.command(&["add", "t.torrent", "--json"]);
+            add.current_dir(home.0.path());
+            let added = document(&ran(add));
+            let id = added["id"].as_str().expect("id");
+            fs::write(&source, "replaced").expect("write");
+
+            let (code, deleted) = home.json(&[&["delete", id], flags].concat());
+            assert_eq!((code, &deleted["trashed"]), (0, &json!([])), "{deleted}");
+            let problems = deleted["problems"].as_array().expect("problems");
+            assert_eq!(problems.len(), reported, "{deleted}");
+            for problem in problems {
+                let problem = problem.as_str().expect("text");
+                assert!(
+                    problem.contains("t.torrent") && problem.contains("content has changed"),
+                    "{problem}"
+                );
+            }
+            assert!(fs::exists(&source).expect("exists"));
+        }
+    }
+
     #[test]
     fn the_command_line_cannot_get_past_a_safety_rule() {
         let home = Home::new();

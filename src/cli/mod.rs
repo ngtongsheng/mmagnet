@@ -5,7 +5,7 @@ mod output;
 
 use std::ffi::OsString;
 use std::io::{self, IsTerminal};
-use std::path::{Path, PathBuf};
+use std::path::{self, Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
@@ -55,12 +55,16 @@ enum Command {
     /// Delete one job; its quarantined data, held files included, is deleted for good
     ///
     /// An active job is stopped first. A job that is being checked cannot be deleted. Files
-    /// already in the output folder stay there, unless `--downloads` is given.
+    /// already in the output folder stay there, unless `--downloads` is given, and the .torrent file
+    /// stays where it is, unless `--torrent` is given.
     Delete {
         id: String,
         /// Also move the files the job delivered to the Recycle Bin
         #[arg(long)]
         downloads: bool,
+        /// Also move the .torrent file the job was added from to the Recycle Bin, if it is unchanged
+        #[arg(long)]
+        torrent: bool,
     },
     /// Delete ended jobs and what is left of them in quarantine
     Clean,
@@ -206,7 +210,7 @@ fn execute(command: Command) -> Result<Output, CliError> {
             let source = read_source(&source)?;
             preview(&mut connect()?, source).map(Output::Preview)
         }
-        Command::Add { source, files } => add(read_source(&source)?, files),
+        Command::Add { source, files } => add(&source, files),
         Command::Status { id } => status(id),
         Command::Cancel { id } => {
             let request = Request::Cancel { id: id.clone() };
@@ -215,7 +219,11 @@ fn execute(command: Command) -> Result<Output, CliError> {
                 other => Err(unexpected(&other)),
             }
         }
-        Command::Delete { id, downloads } => delete(id, downloads),
+        Command::Delete {
+            id,
+            downloads,
+            torrent,
+        } => delete(id, downloads, torrent),
         Command::Clean => clean(),
         Command::Sweep => sweep(),
         #[cfg(windows)]
@@ -224,9 +232,20 @@ fn execute(command: Command) -> Result<Output, CliError> {
     }
 }
 
-/// The client reads the .torrent file itself, so the worker never gets a path.
+/// The client reads the .torrent file itself, so the worker does not depend on the path.
 fn read_source(source: &Path) -> Result<Source, CliError> {
     Source::read(source).map_err(|e| CliError::new(ErrorCode::Usage, e))
+}
+
+/// What the worker records so that `delete --torrent` finds the file again. A magnet link has no
+/// file, and a message to the worker cannot carry a path that is not Unicode.
+fn origin(source: &Source, typed: &Path) -> Option<PathBuf> {
+    match source {
+        Source::Magnet(_) => None,
+        Source::Torrent(_) => path::absolute(typed)
+            .ok()
+            .filter(|path| path.to_str().is_some()),
+    }
 }
 
 fn load_config() -> Result<Config, CliError> {
@@ -265,7 +284,9 @@ fn preview(client: &mut Client, source: Source) -> Result<Preview, CliError> {
     }
 }
 
-fn add(source: Source, files: Option<Vec<usize>>) -> Result<Output, CliError> {
+fn add(typed: &Path, files: Option<Vec<usize>>) -> Result<Output, CliError> {
+    let source = read_source(typed)?;
+    let origin = origin(&source, typed);
     let mut client = connect()?;
     // The worker takes any file, for the TUI's sake, so the allowlist is enforced here. A magnet
     // link's file list has to arrive first.
@@ -275,7 +296,7 @@ fn add(source: Source, files: Option<Vec<usize>>) -> Result<Output, CliError> {
     let request = Request::Add {
         source,
         files,
-        origin: None,
+        origin,
     };
     match ask(&mut client, &request)? {
         Response::Added { id } => Ok(Output::Added { id }),
@@ -333,11 +354,11 @@ fn status(id: Option<String>) -> Result<Output, CliError> {
 }
 
 /// Files that were left alone do not make it a failure: the job is gone.
-fn delete(id: String, downloads: bool) -> Result<Output, CliError> {
+fn delete(id: String, downloads: bool, torrent: bool) -> Result<Output, CliError> {
     let request = Request::Delete {
         id: id.clone(),
         downloads,
-        torrent: false,
+        torrent,
     };
     match ask(&mut connect()?, &request)? {
         Response::Deleted { trashed, problems } => Ok(Output::Deleted {
@@ -407,6 +428,23 @@ mod tests {
     use rsmagnet::worker::ipc::PreviewFile;
 
     use super::*;
+
+    #[test]
+    fn only_a_torrent_file_has_an_origin() {
+        let file = Source::Torrent(Vec::new());
+        let magnet = Source::Magnet("magnet:?x".to_owned());
+        assert_eq!(origin(&magnet, Path::new("magnet:?x")), None);
+        let recorded = origin(&file, Path::new("a.torrent")).expect("origin");
+        assert!(recorded.is_absolute() && recorded.ends_with("a.torrent"));
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStringExt;
+
+            // Half of a surrogate pair, which Windows allows in a file name.
+            let name = OsString::from_wide(&[0xD800]);
+            assert_eq!(origin(&file, Path::new(&name)), None);
+        }
+    }
 
     #[test]
     fn only_allowlisted_files_can_be_picked() {
