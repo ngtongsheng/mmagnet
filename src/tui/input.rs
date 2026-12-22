@@ -26,6 +26,8 @@ pub enum Action {
     EraseAhead,
     MoveCaret(Caret),
     Submit,
+    /// A click on a file in the add dialog, by its position in the list.
+    OpenTorrent(usize),
     TogglePick,
     /// Ticks or clears every file.
     PickAll(bool),
@@ -106,6 +108,7 @@ fn perform(app: &mut App, action: Action) -> Option<Request> {
         Action::EraseAhead => app.erase_ahead(),
         Action::MoveCaret(to) => app.move_caret(to),
         Action::Submit => return app.submit(),
+        Action::OpenTorrent(row) => return app.open_torrent(row),
         Action::TogglePick => app.toggle(),
         Action::PickAll(on) => app.pick_all(on),
         Action::Fold(folded) => app.set_folded(folded),
@@ -140,10 +143,15 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
         return pressed.then(|| dialog.modal.action(key.code)).flatten();
     }
     match &app.screen {
-        Screen::Add(modal) => {
+        Screen::Add(dialog) => {
             // A held Enter must not submit, leave and submit again.
             let held = key.code == KeyCode::Enter && !pressed;
-            return modal.action(key.code).filter(|_| !held);
+            return match key.code {
+                // These select in the list, wherever the focus is.
+                KeyCode::Up => Some(Action::Move(-1)),
+                KeyCode::Down => Some(Action::Move(1)),
+                code => dialog.modal.action(code).filter(|_| !held),
+            };
         }
         Screen::Loading { .. } => {
             let leave = matches!(key.code, KeyCode::Enter | KeyCode::Esc);

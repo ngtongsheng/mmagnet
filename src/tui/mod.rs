@@ -11,6 +11,7 @@ mod input;
 mod modal;
 mod text;
 mod theme;
+mod torrents;
 mod view;
 mod widgets;
 
@@ -23,7 +24,7 @@ use std::time::{Duration, Instant};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event};
 use ratatui::crossterm::execute;
-use rsmagnet::config::Config;
+use rsmagnet::config::{Config, downloads_dir};
 use rsmagnet::worker::ipc::{Request, Response};
 
 use app::App;
@@ -61,6 +62,7 @@ fn open_terminal() -> io::Result<DefaultTerminal> {
 
 fn event_loop(terminal: &mut DefaultTerminal, config: &Config) -> io::Result<()> {
     let mut app = App::default();
+    app.downloads = downloads_dir();
     let mut regions = Regions::default();
     let (answers, received) = mpsc::channel();
     let mut listing = false;

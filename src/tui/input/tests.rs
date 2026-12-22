@@ -11,6 +11,8 @@ use super::super::fixtures::{held, job, listing, picking};
 use super::super::view;
 use super::*;
 
+mod add;
+
 fn send(app: &mut App, key: KeyEvent) -> Option<Request> {
     handle(app, &mut Regions::default(), &Event::Key(key))
 }

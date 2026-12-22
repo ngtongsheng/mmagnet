@@ -2,31 +2,28 @@
 //! worker: the caller sends the returned requests and hands back the replies.
 
 use std::mem;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use ratatui::crossterm::event::KeyCode;
-use ratatui::style::Style;
 use rsmagnet::worker::ipc::{JobStatus, Request, Response, Source};
 use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
-use super::field::{Caret, Field};
 use super::file_tree::FileTree;
-use super::input::Action;
-use super::modal::{Button, Modal, Passage};
-use super::theme;
+use super::modal::Modal;
 use super::view::questions;
 use super::widgets::Scroll;
 
+mod adding;
 mod picking;
 
+pub use adding::AddDialog;
 pub use picking::{Picker, Target};
 
 #[derive(Debug, Default)]
 pub enum Screen {
     #[default]
     Queue,
-    /// Typing or pasting a magnet link or a path, in a modal over the queue.
-    Add(Modal),
+    /// Naming or picking a torrent, in a modal over the queue.
+    Add(AddDialog),
     /// Waiting for the torrent's file list.
     Loading {
         typed: String,
@@ -80,6 +77,8 @@ pub struct App {
     pub notice: Option<String>,
     /// Why the queue cannot be read right now.
     pub link_error: Option<String>,
+    /// The folder whose `.torrent` files the add dialog lists.
+    pub downloads: Option<PathBuf>,
     pub quit: bool,
     pub queue_scroll: Scroll,
     /// Of the files in the job view.
@@ -88,21 +87,6 @@ pub struct App {
     wanted: Option<String>,
     /// The job whose file list is awaited, to change its choice.
     opening: Option<String>,
-}
-
-fn add_modal(typed: String) -> Modal {
-    let passages = vec![Passage {
-        text: "Paste a magnet link or a .torrent path:".to_owned(),
-        style: Style::new().fg(theme::DIM),
-        rows: 2,
-    }];
-    let list = Button {
-        label: "List files",
-        key: KeyCode::Enter,
-        danger: false,
-        action: Action::Submit,
-    };
-    Modal::new("Add torrent", passages, None, "Cancel", vec![list]).with_field(typed)
 }
 
 impl App {
@@ -144,8 +128,8 @@ impl App {
     pub fn move_focus(&mut self, forward: bool) {
         if let Some(dialog) = &mut self.dialog {
             dialog.modal.move_focus(forward);
-        } else if let Screen::Add(modal) = &mut self.screen {
-            modal.move_focus(forward);
+        } else if let Screen::Add(dialog) = &mut self.screen {
+            dialog.modal.move_focus(forward);
         }
     }
 
@@ -158,6 +142,7 @@ impl App {
     pub fn move_by(&mut self, step: isize) {
         let (row, rows) = match &mut self.screen {
             Screen::Queue => (&mut self.selected, self.jobs.len()),
+            Screen::Add(dialog) => (&mut dialog.row, dialog.found.len()),
             Screen::Picker(picker) => (&mut picker.row, picker.tree.len()),
             Screen::Job { id, row } => {
                 let files = self.jobs.iter().find(|status| status.job.id == *id);
@@ -190,65 +175,6 @@ impl App {
                 id: status.job.id.clone(),
                 row: 0,
             };
-        }
-    }
-
-    pub fn start_add(&mut self) {
-        self.screen = Screen::Add(add_modal(String::new()));
-    }
-
-    pub fn type_char(&mut self, c: char) {
-        if let Screen::Add(modal) = &mut self.screen {
-            modal.type_char(c);
-        }
-    }
-
-    pub fn erase(&mut self) {
-        if let Screen::Add(modal) = &mut self.screen {
-            modal.erase();
-        }
-    }
-
-    pub fn erase_ahead(&mut self) {
-        if let Screen::Add(modal) = &mut self.screen {
-            modal.erase_ahead();
-        }
-    }
-
-    pub fn move_caret(&mut self, to: Caret) {
-        if let Screen::Add(modal) = &mut self.screen {
-            modal.move_caret(to);
-        }
-    }
-
-    /// What is in the field of the add dialog.
-    pub fn typed(&self) -> Option<&str> {
-        match &self.screen {
-            Screen::Add(modal) => modal.field.as_ref().map(Field::text),
-            _ => None,
-        }
-    }
-
-    /// Asks for the file list of what was typed.
-    pub fn submit(&mut self) -> Option<Request> {
-        let typed = self.typed()?.to_owned();
-        // Explorer's "Copy as path" puts quotes around it.
-        let text = typed.trim().trim_matches('"');
-        if text.is_empty() {
-            return None;
-        }
-        match Source::read(Path::new(text)) {
-            Ok(source) => {
-                self.screen = Screen::Loading {
-                    typed,
-                    source: source.clone(),
-                };
-                Some(Request::Preview { source })
-            }
-            Err(problem) => {
-                self.notice = Some(problem);
-                None
-            }
         }
     }
 
@@ -296,7 +222,7 @@ impl App {
             return;
         }
         self.screen = match mem::take(&mut self.screen) {
-            Screen::Loading { typed, .. } => Screen::Add(add_modal(typed)),
+            Screen::Loading { typed, .. } => Screen::Add(self.add_dialog(typed)),
             _ => Screen::Queue,
         };
     }

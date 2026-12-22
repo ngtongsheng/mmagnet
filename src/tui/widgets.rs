@@ -144,6 +144,18 @@ pub fn button_row(
 /// Draws the modal over the finished screen, which stops reacting to the mouse. `problem` is what
 /// went wrong with the last try.
 pub fn modal(frame: &mut Frame, regions: &mut Regions, modal: &Modal, problem: Option<&str>) {
+    list_modal(frame, regions, modal, problem, 0);
+}
+
+/// A modal with room for a list under the field. Returns that room: `list_rows` rows, or fewer in a
+/// small window.
+pub fn list_modal(
+    frame: &mut Frame,
+    regions: &mut Regions,
+    modal: &Modal,
+    problem: Option<&str>,
+    list_rows: usize,
+) -> Rect {
     dim(frame);
     regions.clear();
 
@@ -169,6 +181,11 @@ pub fn modal(frame: &mut Frame, regions: &mut Regions, modal: &Modal, problem: O
     let text_height = u16::try_from(lines.len()).unwrap_or(u16::MAX);
     // Two borders, a blank row above and below the text, and the buttons.
     let height = text_height.saturating_add(extra_height + problem_height + 5);
+    // A blank row above the list. One row of the window stays free above and below the modal.
+    let room = screen.height.saturating_sub(height.saturating_add(3));
+    let list_rows = u16::try_from(list_rows).unwrap_or(u16::MAX).min(room);
+    let list_height = if list_rows > 0 { list_rows + 1 } else { 0 };
+    let height = height.saturating_add(list_height);
     let area = screen.centered(Constraint::Length(width), Constraint::Length(height));
 
     let danger = modal.buttons.iter().any(|button| button.danger);
@@ -188,10 +205,11 @@ pub fn modal(frame: &mut Frame, regions: &mut Regions, modal: &Modal, problem: O
     frame.render_widget(block, area);
 
     // In a small terminal the text gives way, not the buttons.
-    let [_, text, extra, below, _, buttons] = Layout::vertical([
+    let [_, text, extra, list, below, _, buttons] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Fill(1),
         Constraint::Length(extra_height),
+        Constraint::Length(list_height),
         Constraint::Length(problem_height),
         Constraint::Length(1),
         Constraint::Length(1),
@@ -234,6 +252,11 @@ pub fn modal(frame: &mut Frame, regions: &mut Regions, modal: &Modal, problem: O
         modal.focused_button().or(in_field),
         Alignment::Right,
     );
+    Rect {
+        y: list.y.saturating_add(1),
+        height: list.height.saturating_sub(1),
+        ..list
+    }
 }
 
 fn dim(frame: &mut Frame) {

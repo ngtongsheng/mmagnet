@@ -15,6 +15,8 @@ use super::super::fixtures::{held, job, listing, picking};
 use super::super::input::handle;
 use super::*;
 
+mod add;
+
 const HOSTILE: &str = "Sh\u{1b}[31mow\r\n\u{202E}\u{200B}";
 
 fn drawn(app: &App, regions: &mut Regions, width: u16, height: u16) -> Buffer {

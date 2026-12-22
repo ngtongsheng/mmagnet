@@ -1,10 +1,36 @@
 //! Jobs and torrents for the tests of the interface.
 
+use std::fs::{self, File};
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
 use rsmagnet::gate::HeldReason;
 use rsmagnet::worker::ipc::{JobStatus, Preview, PreviewFile, Progress, Request, Response, Source};
 use rsmagnet::worker::queue::{FileState, Job, JobFile, JobState};
 
 use super::app::{App, Screen};
+use tempfile::TempDir;
+
+/// A temp folder with these files, each newer than the one before and holding its own name.
+pub fn folder(names: &[&str]) -> TempDir {
+    let folder = tempfile::tempdir().expect("temp dir");
+    for (age, name) in names.iter().rev().enumerate() {
+        let path = folder.path().join(name);
+        fs::write(&path, name).expect("file");
+        let age = Duration::from_secs(60 * (age as u64 + 1));
+        let file = File::options().write(true).open(path).expect("open");
+        file.set_modified(SystemTime::now() - age).expect("time");
+    }
+    folder
+}
+
+/// The add dialog, with this as the downloads folder.
+pub fn adding(downloads: &Path) -> App {
+    let mut app = App::default();
+    app.downloads = Some(downloads.to_owned());
+    app.start_add();
+    app
+}
 
 pub fn held(index: usize, name: &str, reason: HeldReason, detail: &str) -> JobFile {
     JobFile {

@@ -153,6 +153,19 @@ impl Config {
     }
 }
 
+/// The folder whose `.torrent` files the interface lists. It is no setting of `config.toml`, but
+/// `RSMAGNET_HOME` moves it like the other folders.
+pub fn downloads_dir() -> Option<PathBuf> {
+    downloads_in(std::env::var_os(HOME_OVERRIDE).map(PathBuf::from))
+}
+
+fn downloads_in(home: Option<PathBuf>) -> Option<PathBuf> {
+    match home {
+        Some(home) => Some(home.join("Downloads")),
+        None => dirs::download_dir(),
+    }
+}
+
 fn or_default(
     configured: Option<PathBuf>,
     folder: &'static str,
@@ -214,6 +227,13 @@ mod tests {
                 max_active: NonZeroUsize::new(2).expect("nonzero"),
             }
         );
+    }
+
+    #[test]
+    fn the_listed_downloads_folder_moves_with_the_home() {
+        let home = tempfile::tempdir().expect("temp dir");
+        let moved = downloads_in(Some(home.path().to_owned()));
+        assert_eq!(moved, Some(home.path().join("Downloads")));
     }
 
     #[test]
