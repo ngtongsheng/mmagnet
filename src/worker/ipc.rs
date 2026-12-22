@@ -91,6 +91,9 @@ pub enum Request {
     },
     /// Deletes all ended jobs and what is left of them in quarantine.
     Clean,
+    /// Takes in what another install left ready in the quarantine, and rescans files whose scan
+    /// failed. The answer comes before the checks end.
+    Sweep,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -103,6 +106,7 @@ pub enum Response {
     Cancelled,
     Released { path: PathBuf },
     Cleaned(Cleaned),
+    Swept(Swept),
 }
 
 /// Names in it come from strangers and may hold control characters.
@@ -140,6 +144,14 @@ pub struct Progress {
 pub struct Cleaned {
     pub ids: Vec<String>,
     /// One message for each job that could not be deleted.
+    pub problems: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Swept {
+    /// Handoffs that were just rejected, and every job that is being checked now.
+    pub ids: Vec<String>,
+    /// One message for each folder or job that has to wait for a later sweep.
     pub problems: Vec<String>,
 }
 
@@ -283,7 +295,7 @@ impl Client {
         config: &Config,
         start: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<Self> {
-        let deadline = Instant::now() + START_TIMEOUT;
+        let mut deadline = Instant::now() + START_TIMEOUT;
         let mut start = Some(start);
         loop {
             let error = match Self::connect(config) {
@@ -295,6 +307,8 @@ impl Client {
                 io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => {
                     if let Some(start) = start.take() {
                         start()?;
+                        // Starting can itself take long, right after logon for example.
+                        deadline = Instant::now() + START_TIMEOUT;
                     }
                 }
                 io::ErrorKind::PermissionDenied => return Err(error),

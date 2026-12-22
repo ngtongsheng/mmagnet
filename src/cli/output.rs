@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 use rsmagnet::text::{printable, size};
 use rsmagnet::worker::ipc::{JobStatus, Preview};
-use rsmagnet::worker::queue::{FileState, JobFile};
+use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 use serde_json::{Value, json};
 
 use super::{CliError, ErrorCode};
@@ -25,6 +25,14 @@ pub enum Output {
     },
     Cleaned {
         ids: Vec<String>,
+    },
+    Swept {
+        jobs: Vec<JobStatus>,
+        problems: Vec<String>,
+    },
+    #[cfg(windows)]
+    Autostart {
+        enabled: bool,
     },
 }
 
@@ -99,6 +107,11 @@ fn document(output: &Output) -> serde_json::Result<Value> {
         Output::Jobs { jobs, .. } => json!({ "jobs": serde_json::to_value(jobs)? }),
         Output::Cancelled { id } => json!({ "cancelled": id }),
         Output::Cleaned { ids } => json!({ "cleaned": ids }),
+        Output::Swept { jobs, problems } => {
+            json!({ "jobs": serde_json::to_value(jobs)?, "problems": problems })
+        }
+        #[cfg(windows)]
+        Output::Autostart { enabled } => json!({ "enabled": enabled }),
     })
 }
 
@@ -113,6 +126,11 @@ fn human(output: &Output) -> String {
         Output::Cancelled { id } => format!("cancelled job {}\n", printable(id)),
         Output::Cleaned { ids } if ids.is_empty() => "nothing to clean\n".to_owned(),
         Output::Cleaned { ids } => format!("cleaned: {}\n", ids.join(", ")),
+        Output::Swept { jobs, problems } => summary(jobs, problems),
+        #[cfg(windows)]
+        Output::Autostart { enabled: true } => "autostart is enabled\n".to_owned(),
+        #[cfg(windows)]
+        Output::Autostart { enabled: false } => "autostart is disabled\n".to_owned(),
     }
 }
 
@@ -133,6 +151,21 @@ fn listing(preview: &Preview) -> String {
             size(file.size),
             printable(&file.path.join("/")),
         );
+    }
+    text
+}
+
+/// Files are listed only where something is left for the user to decide.
+fn summary(jobs: &[JobStatus], problems: &[String]) -> String {
+    if jobs.is_empty() && problems.is_empty() {
+        return "nothing to sweep\n".to_owned();
+    }
+    let mut text: String = jobs
+        .iter()
+        .map(|status| job(status, status.job.state == JobState::Held))
+        .collect();
+    for problem in problems {
+        let _ = writeln!(text, "skipped: {}", printable(problem));
     }
     text
 }
@@ -184,7 +217,7 @@ fn file_line(file: &JobFile) -> String {
 #[cfg(test)]
 mod tests {
     use rsmagnet::gate::HeldReason;
-    use rsmagnet::worker::queue::{Job, JobState};
+    use rsmagnet::worker::queue::Job;
 
     use super::*;
 
@@ -209,6 +242,7 @@ mod tests {
                 info_hash: String::new(),
                 magnet: None,
                 requested: None,
+                imported: false,
                 state: JobState::Held,
                 detail: Some(HOSTILE.to_owned()),
                 files: vec![held(HeldReason::TypeMismatch)],

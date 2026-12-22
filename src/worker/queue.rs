@@ -23,7 +23,7 @@ pub enum JobState {
     Done,
     /// Finished, but at least one file stayed in quarantine.
     Held,
-    /// Refused by a safety rule before anything was downloaded.
+    /// Refused by a safety rule: before anything was downloaded, or when taking in a handoff.
     Rejected,
     Failed,
     Cancelled,
@@ -46,8 +46,8 @@ impl JobState {
             Downloading => matches!(next, Checking | Failed | Cancelled),
             // Not cancellable: files are already leaving quarantine one by one.
             Checking => matches!(next, Done | Held | Rejected | Failed),
-            // The last held file was released.
-            Held => next == Done,
+            // The last held file was released, or a failed scan gets another try.
+            Held => matches!(next, Done | Checking),
             Done | Rejected | Failed | Cancelled => false,
         }
     }
@@ -108,6 +108,10 @@ pub struct Job {
     pub magnet: Option<String>,
     /// File positions the user picked. `None` picks every allowlisted file.
     pub requested: Option<Vec<usize>>,
+    /// Downloaded by another install and handed over. There is no .torrent file, so `name` and
+    /// `files` are all that is known about its content.
+    #[serde(default)]
+    pub imported: bool,
     pub state: JobState,
     /// Why the job was rejected or failed, or what went wrong on the side.
     pub detail: Option<String>,
@@ -203,21 +207,30 @@ impl Queue {
         if let Some(torrent) = &new.torrent {
             self.save_torrent(&id, torrent)?;
         }
-        self.jobs.push(Job {
+        self.push(Job {
             id: id.clone(),
             name: new.name,
             info_hash: new.info_hash,
             magnet: new.magnet,
             requested: new.requested,
+            imported: false,
             state: JobState::Queued,
             detail: None,
             files: Vec::new(),
-        });
-        if let Err(e) = self.save() {
-            self.jobs.pop();
-            return Err(e);
-        }
+        })?;
         Ok(id)
+    }
+
+    /// Takes in a job of another install under its own id, which the queue must not know yet.
+    pub fn import(&mut self, job: Job) -> Result<(), QueueError> {
+        self.push(job)
+    }
+
+    fn push(&mut self, job: Job) -> Result<(), QueueError> {
+        self.jobs.push(job);
+        self.save().inspect_err(|_| {
+            self.jobs.pop();
+        })
     }
 
     /// Edits a job and saves it. Nothing changes if the new state is not allowed or saving fails.
@@ -295,7 +308,7 @@ fn jobs_file(state_dir: &Path) -> PathBuf {
 }
 
 /// A crash leaves either the old or the new content, never a mix.
-fn write_atomically(path: &Path, content: &[u8]) -> io::Result<()> {
+pub(crate) fn write_atomically(path: &Path, content: &[u8]) -> io::Result<()> {
     let temporary = path.with_extension("tmp");
     let mut file = File::create(&temporary)?;
     file.write_all(content)?;
@@ -308,6 +321,11 @@ fn write_atomically(path: &Path, content: &[u8]) -> io::Result<()> {
 fn random_id() -> String {
     let random = RandomState::new().build_hasher().finish();
     format!("{:08x}", random >> 32)
+}
+
+/// Whether a name could come from `random_id`.
+pub(crate) fn is_job_id(name: &str) -> bool {
+    name.len() == 8 && name.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[cfg(test)]
@@ -355,7 +373,7 @@ pub(super) mod tests {
             (Fetching, vec![Downloading, Rejected, Failed, Cancelled]),
             (Downloading, vec![Checking, Failed, Cancelled]),
             (Checking, vec![Done, Held, Rejected, Failed]),
-            (Held, vec![Done]),
+            (Held, vec![Done, Checking]),
             (Done, vec![]),
             (Rejected, vec![]),
             (Failed, vec![]),

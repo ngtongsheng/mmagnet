@@ -4,13 +4,15 @@ Windows-first Rust torrent client. Downloads land in quarantine and only allowli
 file-type and Defender checks reach the user's Downloads folder. Single crate: lib + bin `rsmagnet`. Private repo.
 
 Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: `docs/decisions.md`. Shortcuts:
-`docs/debt.md`.
+`docs/debt.md`. Format of downloads handed over by another install: `docs/handoff.md`.
 
 ## Layout
 | Path | Holds |
 |---|---|
 | `src/lib.rs` | library modules |
 | `src/worker/` | background worker: queue, downloads, and the IPC types and client that CLI and TUI use |
+| `src/handoff.rs` | manifest of a download that another install left in the quarantine |
+| `src/autostart.rs` | the logon entry (Windows) |
 | `src/main.rs` | the `rsmagnet` binary; `rsmagnet worker` runs the background worker |
 | `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs |
 

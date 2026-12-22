@@ -7,6 +7,8 @@ use std::ffi::OsString;
 use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::thread;
+use std::time::Duration;
 
 use clap::{Parser, Subcommand};
 use rsmagnet::config::Config;
@@ -17,6 +19,9 @@ use rsmagnet::worker::ipc::{
 
 use crate::tui;
 use output::Output;
+
+/// How often a waiting command looks at its jobs.
+const POLL_INTERVAL: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Parser)]
 #[command(name = "rsmagnet", version, about)]
@@ -49,10 +54,31 @@ enum Command {
     Cancel { id: String },
     /// Delete ended jobs and what is left of them in quarantine
     Clean,
+    /// Check downloads that another system on this PC left in quarantine, and wait for the result
+    ///
+    /// Files that could not be scanned earlier are scanned again.
+    Sweep,
+    /// Sweep automatically at every logon
+    #[cfg(windows)]
+    Autostart {
+        #[command(subcommand)]
+        action: AutostartAction,
+    },
     /// Open the terminal interface; also what runs without a command
     Tui,
     #[command(hide = true)]
     Worker,
+}
+
+#[cfg(windows)]
+#[derive(Debug, Subcommand)]
+enum AutostartAction {
+    /// Add an entry for this program to your logon entries
+    Enable,
+    /// Remove it
+    Disable,
+    /// Show whether it is there
+    Status,
 }
 
 /// Each has its own exit code.
@@ -180,6 +206,9 @@ fn execute(command: Command) -> Result<Output, CliError> {
             }
         }
         Command::Clean => clean(),
+        Command::Sweep => sweep(),
+        #[cfg(windows)]
+        Command::Autostart { action } => autostart(&action),
         Command::Tui | Command::Worker => unreachable!("handled by the caller"),
     }
 }
@@ -260,11 +289,15 @@ fn check_selection(preview: &Preview, numbers: &[usize]) -> Result<(), CliError>
     Ok(())
 }
 
+fn list(client: &mut Client) -> Result<Vec<JobStatus>, CliError> {
+    match ask(client, &Request::List)? {
+        Response::Jobs(jobs) => Ok(jobs),
+        other => Err(unexpected(&other)),
+    }
+}
+
 fn status(id: Option<String>) -> Result<Output, CliError> {
-    let jobs: Vec<JobStatus> = match ask(&mut connect()?, &Request::List)? {
-        Response::Jobs(jobs) => jobs,
-        other => return Err(unexpected(&other)),
-    };
+    let jobs = list(&mut connect()?)?;
     let Some(id) = id else {
         return Ok(Output::Jobs {
             jobs,
@@ -299,6 +332,41 @@ fn clean() -> Result<Output, CliError> {
             printable(&cleaned.problems.join("; "))
         ),
     ))
+}
+
+/// Waits here and not in the worker, so a scan that takes long keeps nobody else waiting.
+fn sweep() -> Result<Output, CliError> {
+    let mut client = connect()?;
+    let swept = match ask(&mut client, &Request::Sweep)? {
+        Response::Swept(swept) => swept,
+        other => return Err(unexpected(&other)),
+    };
+    loop {
+        // Another client can clean a job away meanwhile; then there is nothing left to tell.
+        let mut jobs = list(&mut client)?;
+        jobs.retain(|status| swept.ids.contains(&status.job.id));
+        if jobs.iter().all(|status| status.job.state.is_final()) {
+            return Ok(Output::Swept {
+                jobs,
+                problems: swept.problems,
+            });
+        }
+        thread::sleep(POLL_INTERVAL);
+    }
+}
+
+#[cfg(windows)]
+fn autostart(action: &AutostartAction) -> Result<Output, CliError> {
+    use rsmagnet::autostart;
+
+    let enabled = match action {
+        AutostartAction::Enable => autostart::enable().map(|()| true),
+        AutostartAction::Disable => autostart::disable().map(|()| false),
+        AutostartAction::Status => autostart::is_enabled(),
+    };
+    enabled
+        .map(|enabled| Output::Autostart { enabled })
+        .map_err(|e| CliError::new(ErrorCode::Failed, format!("autostart: {e}")))
 }
 
 #[cfg(test)]

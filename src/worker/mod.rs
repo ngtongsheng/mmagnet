@@ -4,6 +4,7 @@
 pub mod ipc;
 pub mod queue;
 pub mod spawn;
+mod sweep;
 mod torrent;
 
 use std::collections::HashMap;
@@ -19,10 +20,10 @@ use interprocess::local_socket::traits::tokio::Listener as _;
 use tokio::sync::Notify;
 
 use crate::config::Config;
-use crate::gate::scanner::Scanner;
+use crate::gate::scanner::{Patient, Scanner};
 use crate::gate::{self, FinishedJob, Gate, HeldReason, JobError, ReleaseError, Verdict};
 use crate::safety::allowlist::{FileClass, classify, default_selection};
-use crate::safety::paths::{EntryKind, check_paths};
+use crate::safety::paths::{EntryKind, TorrentEntry, check_paths};
 use ipc::{
     Cleaned, Client, Connection, Failure, FailureKind, JobStatus, Preview, PreviewFile, Progress,
     Reply, Request, Response, Source,
@@ -34,6 +35,9 @@ use torrent::{Metadata, MetadataError, Torrents, parse_magnet};
 /// A preview keeps a person waiting; a job in the queue can be more patient.
 const PREVIEW_TIMEOUT: Duration = Duration::from_secs(60);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// How long antivirus may take to get ready after logon.
+#[cfg(windows)]
+const SCAN_PATIENCE: Duration = Duration::from_secs(2 * 60);
 #[cfg(windows)]
 const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long a new worker waits for one that is just exiting.
@@ -42,6 +46,8 @@ const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct Options<S> {
     /// Makes the antivirus for one job.
     pub scanner: fn() -> S,
+    /// How long a job goes on repeating failed scans.
+    pub scan_patience: Duration,
     pub network: Network,
     /// The worker exits after this long without unfinished jobs and without clients.
     pub idle_timeout: Duration,
@@ -66,6 +72,7 @@ pub fn main() -> anyhow::Result<()> {
     let log = log_file(&config);
     let options = Options {
         scanner: || gate::defender::Defender,
+        scan_patience: SCAN_PATIENCE,
         network: Network::Public,
         idle_timeout: IDLE_TIMEOUT,
     };
@@ -118,6 +125,7 @@ async fn open<S: Scanner + 'static>(
     let worker = Arc::new(Worker {
         torrents: Torrents::new(&config, options.network),
         scanner: options.scanner,
+        scan_patience: options.scan_patience,
         queue: Mutex::new(queue),
         transfers: Mutex::new(HashMap::new()),
         transfer_ended: Notify::new(),
@@ -206,12 +214,13 @@ impl From<QueueError> for Failure {
 struct Worker<S> {
     config: Config,
     scanner: fn() -> S,
+    scan_patience: Duration,
     torrents: Torrents,
     /// Lock order: `transfers` before `queue`.
     queue: Mutex<Queue>,
     transfers: Mutex<HashMap<String, Transfer>>,
     transfer_ended: Notify,
-    /// Held while the user releases or cleans, so the two cannot touch the same files at once.
+    /// Held while the user releases, cleans or sweeps, so no two of them touch the same job at once.
     user_changes: tokio::sync::Mutex<()>,
 }
 
@@ -277,6 +286,7 @@ impl<S: Scanner + 'static> Worker<S> {
                 .await
                 .map(|path| Response::Released { path }),
             Request::Clean => self.clean().await.map(Response::Cleaned),
+            Request::Sweep => self.sweep().await.map(Response::Swept),
         }
     }
 
@@ -411,12 +421,12 @@ impl<S: Scanner + 'static> Worker<S> {
         if job.state != JobState::Held {
             return Err(failed(format!("job {id} is still {}", job.state)));
         }
-        let metadata = self.saved_metadata(id).map_err(|e| failed(e.detail))?;
+        let (name, entries) = self.contents(id).map_err(|e| failed(e.detail))?;
         let files_dir = self.files_dir(id);
         let finished = FinishedJob {
             dir: &files_dir,
-            torrent_name: &metadata.name,
-            entries: &metadata.entries,
+            torrent_name: &name,
+            entries: &entries,
         };
         let path = gate::release(&finished, file, *reason, &self.config.output_dir).map_err(
             |e| match e {
@@ -639,15 +649,16 @@ impl<S: Scanner + 'static> Worker<S> {
     }
 
     fn check_blocking(&self, id: &str) -> Result<(JobState, Option<String>), Ending> {
-        let metadata = self.saved_metadata(id)?;
-        check_paths(&metadata.name, &metadata.entries).map_err(Ending::rejected)?;
+        let (name, entries) = self.contents(id)?;
+        check_paths(&name, &entries).map_err(Ending::rejected)?;
         let files_dir = self.files_dir(id);
         let finished = FinishedJob {
             dir: &files_dir,
-            torrent_name: &metadata.name,
-            entries: &metadata.entries,
+            torrent_name: &name,
+            entries: &entries,
         };
-        let mut gate = Gate::new(&self.config, (self.scanner)())
+        let scanner = Patient::new((self.scanner)(), self.scan_patience);
+        let mut gate = Gate::new(&self.config, scanner)
             .map_err(|e| Ending::failed(format!("cannot load the file type model: {e}")))?;
         let files = lock(&self.queue)
             .get(id)
@@ -727,11 +738,22 @@ impl<S: Scanner + 'static> Worker<S> {
             .map_err(|e| Ending::failed(format!("cannot read the job's .torrent file: {e}")))
     }
 
-    fn saved_metadata(&self, id: &str) -> Result<Metadata, Ending> {
+    /// Name and whole file list of a downloaded torrent. A handoff's come from the queue, never
+    /// again from its manifest: that is gone once the job's folder is deleted.
+    fn contents(&self, id: &str) -> Result<(String, Vec<TorrentEntry>), Ending> {
+        let job = lock(&self.queue).get(id).map_err(Ending::failed)?.clone();
+        if job.imported {
+            let entries = job.files.into_iter().map(|file| TorrentEntry {
+                path: file.path,
+                kind: EntryKind::File,
+            });
+            return Ok((job.name.unwrap_or_default(), entries.collect()));
+        }
         let torrent = self
             .saved_torrent(id)?
             .ok_or_else(|| Ending::failed("the job's .torrent file is gone"))?;
-        Ok(Metadata::parse(torrent)?)
+        let metadata = Metadata::parse(torrent)?;
+        Ok((metadata.name, metadata.entries))
     }
 
     fn job_dir(&self, id: &str) -> PathBuf {

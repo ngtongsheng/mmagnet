@@ -13,6 +13,8 @@ use crate::gate::scanner::ScanOutcome;
 use crate::safety::allowlist::Allowlist;
 use queue::tests::{ALL_STATES, plant};
 
+mod sweep;
+
 const LIMIT: Duration = Duration::from_secs(60);
 const NEVER_IDLE: Duration = Duration::from_secs(600);
 
@@ -63,6 +65,7 @@ impl Home {
     ) -> Arc<Worker<FakeScanner>> {
         let options = Options {
             scanner,
+            scan_patience: Duration::ZERO,
             network: Network::Peers(peers),
             idle_timeout: NEVER_IDLE,
         };
@@ -665,6 +668,7 @@ async fn the_worker_exits_when_idle_but_not_under_a_client() {
         let idle_timeout = Duration::from_millis(400);
         let options = Options {
             scanner: NO_THREAT,
+            scan_patience: Duration::ZERO,
             network: Network::Peers(vec![]),
             idle_timeout,
         };
@@ -693,6 +697,7 @@ async fn a_second_worker_steps_back() {
         let _worker = home.start(NO_THREAT, vec![]).await;
         let options = Options {
             scanner: NO_THREAT,
+            scan_patience: Duration::ZERO,
             network: Network::Peers(vec![]),
             idle_timeout: NEVER_IDLE,
         };

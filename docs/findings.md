@@ -67,3 +67,15 @@ its own header check for those (see `docs/decisions.md`).
   `r-efi` lists LGPL only as one choice beside MIT and Apache-2.0.
 
 Verdict: go
+
+# Task 07: autostart without a window
+
+Run 2026-12-22 on Windows 11 with Windows Terminal as the default terminal. The registered command was started with its
+own new console, as at logon, and new visible top-level windows were counted every 10 ms for 8 s.
+
+| Command | New visible windows | Sweep worked |
+|---|---|---|
+| `"%SystemRoot%\System32\conhost.exe" --headless "<path with a space>\rsmagnet.exe" sweep` | none | yes |
+| `rsmagnet.exe sweep` | a Windows Terminal window | yes |
+
+The background worker and Defender, both started by the sweep, opened no window either. Not tried: a real logon.

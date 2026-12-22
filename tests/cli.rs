@@ -77,9 +77,10 @@ fn usage_errors_are_exit_2_without_a_worker() {
     let large = home.file("large.torrent", &vec![b'd'; (10 << 20) + 1]);
     let missing = home.0.path().join("missing.torrent");
     let missing = missing.to_str().expect("unicode path");
-    let cases: [&[&str]; 7] = [
+    let cases: [&[&str]; 8] = [
         &["frobnicate"],
         &["cancel"],
+        &["autostart"],
         &["release", "1", "0"],
         &["add", "magnet:?x", "--files", "one"],
         &["add", "magnet:?x", "--allow-all"],
@@ -243,6 +244,47 @@ mod with_a_worker {
         for command in ["status", "cancel"] {
             assert_eq!(home.error(&[command, id]), (3, "no-such-job".to_owned()));
         }
+    }
+
+    #[test]
+    fn a_sweep_waits_for_the_gate_and_reports_each_job() {
+        let home = Home::new();
+        assert_eq!(home.run(&["sweep"]).stdout, "nothing to sweep\n");
+        let subtitles = "1\n00:00:01,000 --> 00:00:04,000\nHello there.\n\n\
+                         2\n00:00:05,000 --> 00:00:08,000\nGeneral greeting.\n";
+        for (id, size) in [("0a1b2c3d", subtitles.len()), ("ffffffff", 1)] {
+            let folder = home.0.path().join("quarantine").join(id);
+            fs::create_dir_all(folder.join("files")).expect("create dir");
+            fs::write(folder.join("files").join("a.srt"), subtitles).expect("write");
+            let manifest = json!({
+                "version": 1,
+                "job_id": id,
+                "torrent_name": "Show",
+                "info_hash": "0123456789abcdef0123456789abcdef01234567",
+                "files": [{ "path": ["a.srt"], "size": size }],
+            });
+            fs::write(folder.join("handoff.json"), manifest.to_string()).expect("write");
+        }
+        // The real Defender scans the first one.
+        let (code, swept) = home.json(&["sweep"]);
+        assert_eq!(code, 0, "{swept}");
+        assert_eq!(swept["problems"], json!([]));
+        let mut states: Vec<_> = swept["jobs"]
+            .as_array()
+            .expect("jobs")
+            .iter()
+            .map(|status| {
+                (
+                    status["job"]["id"].as_str(),
+                    status["job"]["state"].as_str(),
+                )
+            })
+            .collect();
+        states.sort();
+        let expected = [("0a1b2c3d", "done"), ("ffffffff", "rejected")];
+        assert_eq!(states, expected.map(|(id, state)| (Some(id), Some(state))));
+        let moved = home.0.path().join("output").join("Show").join("a.srt");
+        assert_eq!(fs::read_to_string(moved).expect("read"), subtitles);
     }
 
     #[test]

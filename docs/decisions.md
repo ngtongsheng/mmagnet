@@ -67,3 +67,19 @@ a detection in a changed or localised format can never be released as `unscanned
   question opens is thrown away, so pasted text cannot release a file.
 - Long names are cut in the middle and runs of spaces are shown as one, so the extension stays visible.
 - The TUI does not clean; `rsmagnet clean` does.
+
+## 2026-12-22 · task 07 · handoff sweep
+- Format and rules: `docs/handoff.md`. Paths are lists of components, so no separator has to be interpreted.
+- Name and files of an imported job are kept in the queue. The manifest is read once and never trusted again.
+- The `sweep` request answers as soon as the jobs are in the queue; the CLI then polls until they have ended. It also
+  waits for jobs that were already being checked. Jobs of one sweep are checked one after another.
+- A sweep rescans every file held as `unscanned`, also those of downloads made on Windows. Threats stay held.
+- Failed scans are repeated for 2 minutes per job, not per file, and for all downloads, not only for handoffs.
+- `sweep` exits 0 also if jobs end held or rejected, or folders were skipped. `--json` prints
+  `{"jobs":[],"problems":[]}`, with jobs as in `status`.
+
+## 2026-12-22 · task 07 · autostart
+- The entry holds the path of the program that ran `autostart enable`. After moving the program, enable it again.
+- `autostart status` tells whether the entry exists. Windows can keep it switched off in Task Manager; that is not shown.
+- `--json` prints `{"enabled":true}` for all three actions. The command exists on Windows only.
+- Windows allows 260 characters for the entry, so a program with a longer path is refused.
