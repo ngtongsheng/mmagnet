@@ -109,3 +109,20 @@ a detection in a changed or localised format can never be released as `unscanned
 - The queue shows the number of picked files without the torrent's total, and drops the upload speed below 76 columns.
 - A window below 60x20 only asks to be enlarged and accepts only `Esc`, `q` and `Ctrl+C`.
 - The add dialog keeps what was typed ahead of it, so a pasted link is not lost.
+
+## 2026-12-23 · loop 4 · picking a .torrent file
+- The add dialog lists the `.torrent` files directly in the OS Downloads folder, newest first, by file name only. It
+  looks each time the dialog is built. There is no folder browser, native file dialog or folder setting.
+- What is typed does not filter the list. The field is for magnet links and other paths.
+- Up, Down and the wheel select, also while a button has the focus. A click opens the file, whatever is in the field.
+  Enter opens the typed text if there is any, else the selected file, with the newest selected when the dialog opens.
+  Listing files is all that opening does, so nothing downloads by a stray key.
+- The selection is dimmed to its mark while Enter would not open it.
+- With `RSMAGNET_HOME` set, the list reads `<home>/Downloads`, so tests never list the user's own files.
+
+## 2026-12-23 · loop 4 · the text field
+- Left, Right, Home, End, Delete and Backspace work at the caret. While a button has the focus, Left and Right move
+  between the buttons, and Home, End and Delete do nothing.
+- Windows sends a paste as single keys, so there is no paste event. The quotes are removed as soon as the whole field
+  is `"..."`.
+- Text longer than the field shows only the part around the caret, without an ellipsis.

@@ -50,8 +50,10 @@ Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no backgro
 
 `rsmagnet tui` shows the queue. Closing it stops no download. It needs a window of at least 60x20.
 
-- Add a magnet link or a .torrent path, then tick files and folders in a tree. Files marked "will be held" are not on
-  the allowlist.
+- Add a torrent, then tick files and folders in a tree. Files marked "will be held" are not on the allowlist. The add
+  dialog lists the `.torrent` files of your Downloads folder (top level only), newest first, so a downloaded one needs
+  no typing. The text field takes a magnet link or any other .torrent path. Quotes around a whole pasted path ("Copy as
+  path") are removed.
 - Change which files a queued or downloading job gets. At least one file stays picked.
 - Delete any job except one that is being checked, and optionally move its delivered files to the Recycle Bin.
 - Open a job to see each file and its verdict, and release a held one.
@@ -62,12 +64,14 @@ Every button can be clicked, and every button has a key:
 |---|---|
 | Everywhere | `↑` `↓` move, `Esc` back, `Ctrl+C` quit |
 | Queue | `a` add, `Enter` open, `f` files, `d` delete, `q` quit |
+| Add | `↑` `↓` choose a file, `Enter` open the typed text, or else the chosen file, `Tab` focus |
+| Add, text field | `←` `→` `Home` `End` move, `Backspace` `Delete` erase |
 | Job | `r` release the selected held file, `f` files, `d` delete |
 | File tree | `Space` tick, `←` `→` fold, `a` all, `n` none, `Enter` download or apply |
 | Question | `Tab` `←` `→` focus, `Enter` press the focused button, `y` yes, `Space` tick box |
 
 A click selects a job and a second click opens it. A click on a row of the file tree ticks it, a click on `▸` or `▾`
-folds. The wheel moves the selection. A question opens with the safe button focused, and input that was waiting when
+folds. A click on a file in the add dialog opens it. The wheel moves the selection. A question opens with the safe button focused, and input that was waiting when
 it opened is thrown away. To select text, hold `Shift` while dragging.
 
 ## Configuration

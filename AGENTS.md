@@ -11,7 +11,7 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `src/lib.rs` | library modules |
 | `src/worker/` | background worker: queue, downloads, delete (`delete.rs`), file choice (`selection.rs`), and the IPC types and client that CLI and TUI use |
 | `src/cli/` | command line: arguments and output |
-| `src/tui/` | terminal interface: state (`app.rs`), keys and clicks (`input.rs`), widgets, modal and theme |
+| `src/tui/` | terminal interface: state (`app.rs`, add dialog in `app/adding.rs`), keys and clicks (`input.rs`), text field (`field.rs`), Downloads scan (`torrents.rs`), widgets, modal and theme |
 | `src/tui/view/` | what each screen draws |
 | `src/handoff.rs` | manifest of a download that another install left in the quarantine |
 | `src/autostart.rs` | the logon entry (Windows) |
