@@ -9,6 +9,7 @@ use ratatui::style::Style;
 use rsmagnet::worker::ipc::{JobStatus, Request, Response, Source};
 use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
+use super::field::{Caret, Field};
 use super::file_tree::FileTree;
 use super::input::Action;
 use super::modal::{Button, Modal, Passage};
@@ -208,10 +209,22 @@ impl App {
         }
     }
 
+    pub fn erase_ahead(&mut self) {
+        if let Screen::Add(modal) = &mut self.screen {
+            modal.erase_ahead();
+        }
+    }
+
+    pub fn move_caret(&mut self, to: Caret) {
+        if let Screen::Add(modal) = &mut self.screen {
+            modal.move_caret(to);
+        }
+    }
+
     /// What is in the field of the add dialog.
     pub fn typed(&self) -> Option<&str> {
         match &self.screen {
-            Screen::Add(modal) => modal.field.as_deref(),
+            Screen::Add(modal) => modal.field.as_ref().map(Field::text),
             _ => None,
         }
     }

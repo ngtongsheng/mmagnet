@@ -10,6 +10,7 @@ use rsmagnet::gate::HeldReason;
 use rsmagnet::worker::ipc::{JobStatus, Request, Response};
 use rsmagnet::worker::queue::{FileState, JobFile};
 
+use super::super::field::Caret;
 use super::super::fixtures::{held, job, listing, picking};
 use super::super::input::handle;
 use super::*;
@@ -447,7 +448,7 @@ fn add_dialog_and_loading_are_modals_over_the_queue() {
 }
 
 #[test]
-fn the_add_dialog_keeps_both_ends_of_a_long_link_and_shows_its_problem() {
+fn the_add_dialog_shows_the_end_of_a_long_link_and_its_problem() {
     let mut app = App::default();
     app.start_add();
     let typed = format!("{}{HOSTILE}.torrent", "folder\\".repeat(40));
@@ -474,6 +475,48 @@ fn the_add_dialog_keeps_both_ends_of_a_long_link_and_shows_its_problem() {
     let screen = sized(&app, 60, 20);
     shows(&screen, &["magnet:?x▏", "no peer sent the file list"]);
     assert_eq!(screen.matches("no peer").count(), 1, "{screen}");
+}
+
+#[test]
+fn a_long_path_scrolls_to_keep_the_caret_in_sight() {
+    let mut app = App::default();
+    app.start_add();
+    let typed = format!(
+        "start\\{}middle{}\\end.torrent",
+        "a".repeat(80),
+        "b".repeat(80)
+    );
+    for c in typed.chars() {
+        app.type_char(c);
+    }
+    shows(&sized(&app, 60, 20), &["bbb\\end.torrent▏ "]);
+    app.move_caret(Caret::Home);
+    let at_start = sized(&app, 60, 20);
+    shows(&at_start, &[" ▏start\\aaa"]);
+    hides(&at_start, &["end.torrent"]);
+    for _ in 0..typed.find("dle").expect("middle") {
+        app.move_caret(Caret::Right);
+    }
+    shows(&sized(&app, 60, 20), &["aaamid▏dlebbb"]);
+}
+
+#[test]
+fn wide_characters_in_the_field_keep_the_caret_and_the_border() {
+    let mut app = App::default();
+    app.start_add();
+    for c in format!("a{}", "映画".repeat(80)).chars() {
+        app.type_char(c);
+    }
+    for steps in [0, 1, 80, 100] {
+        for _ in 0..steps {
+            app.move_caret(Caret::Left);
+        }
+        let buffer = drawn(&app, &mut Regions::default(), 80, 24);
+        let row = (0..24).find(|&y| (0..80).any(|x| buffer[(x, y)].symbol() == "▏"));
+        let row = row.expect("caret");
+        assert_eq!(buffer[(8, row)].symbol(), "│", "{steps}");
+        assert_eq!(buffer[(71, row)].symbol(), "│", "{steps}");
+    }
 }
 
 #[test]

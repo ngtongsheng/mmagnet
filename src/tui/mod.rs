@@ -3,6 +3,7 @@
 
 mod app;
 mod clicks;
+mod field;
 mod file_tree;
 #[cfg(test)]
 mod fixtures;

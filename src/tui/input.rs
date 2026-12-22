@@ -11,6 +11,7 @@ use rsmagnet::worker::ipc::Request;
 
 use super::app::{App, Screen};
 use super::clicks::Regions;
+use super::field::Caret;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -22,6 +23,8 @@ pub enum Action {
     StartAdd,
     Type(char),
     Erase,
+    EraseAhead,
+    MoveCaret(Caret),
     Submit,
     TogglePick,
     /// Ticks or clears every file.
@@ -100,6 +103,8 @@ fn perform(app: &mut App, action: Action) -> Option<Request> {
         Action::StartAdd => app.start_add(),
         Action::Type(c) => app.type_char(c),
         Action::Erase => app.erase(),
+        Action::EraseAhead => app.erase_ahead(),
+        Action::MoveCaret(to) => app.move_caret(to),
         Action::Submit => return app.submit(),
         Action::TogglePick => app.toggle(),
         Action::PickAll(on) => app.pick_all(on),

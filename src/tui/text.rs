@@ -40,7 +40,7 @@ pub fn folded(text: &str, width: usize, rows: usize) -> Vec<Line<'static>> {
 }
 
 /// As many of the characters as fit into `room` columns.
-fn leading(chars: impl Iterator<Item = char>, mut room: usize) -> String {
+pub fn leading(chars: impl Iterator<Item = char>, mut room: usize) -> String {
     let fits = |c: &char| {
         let left = room.checked_sub(Span::raw(c.to_string()).width());
         room = left.unwrap_or(0);

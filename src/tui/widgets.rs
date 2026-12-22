@@ -8,7 +8,6 @@ use ratatui::layout::{Alignment, Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Paragraph};
-use rsmagnet::text::printable;
 
 use super::clicks::Regions;
 use super::input::Action;
@@ -202,16 +201,16 @@ pub fn modal(frame: &mut Frame, regions: &mut Regions, modal: &Modal, problem: O
     frame.render_widget(Paragraph::new(problem).fg(theme::BAD), below);
     let row = Rect::new(extra.x, extra.bottom().saturating_sub(1), extra.width, 1);
     let row = row.intersection(extra);
-    if let Some(typed) = &modal.field {
+    if let Some(field) = &modal.field {
         let cursor = if modal.focused_button().is_none() {
             "▏"
         } else {
             ""
         };
-        // The end of a long link stays visible, next to the cursor.
-        let typed = fit(&printable(typed), text_width.saturating_sub(3));
+        let (before, after) = field.window(text_width.saturating_sub(3));
         let style = Style::new().bg(theme::ON_FOCUS);
-        frame.render_widget(Line::from(format!(" {typed}{cursor}")).style(style), row);
+        let line = Line::from(format!(" {before}{cursor}{after}"));
+        frame.render_widget(line.style(style), row);
     }
     if let Some(tick_box) = &modal.tick_box {
         let mark = if tick_box.ticked { "[x]" } else { "[ ]" };

@@ -253,6 +253,44 @@ fn typing_and_pasting_go_into_the_add_dialog_from_any_focus() {
 }
 
 #[test]
+fn the_add_field_is_edited_at_the_caret_and_arrows_move_focus_on_buttons() {
+    let mut app = App::default();
+    press(&mut app, KeyCode::Char('a'));
+    for c in "magnet:x".chars() {
+        press(&mut app, KeyCode::Char(c));
+    }
+    press(&mut app, KeyCode::Left);
+    press(&mut app, KeyCode::Char('?'));
+    press(&mut app, KeyCode::Home);
+    press(&mut app, KeyCode::Delete);
+    press(&mut app, KeyCode::Char('M'));
+    press(&mut app, KeyCode::Right);
+    press(&mut app, KeyCode::Backspace);
+    press(&mut app, KeyCode::End);
+    press(&mut app, KeyCode::Char('y'));
+    assert_eq!(typed(&app), "Mgnet:?xy");
+
+    // From the field to Cancel, and on to "List files" with an arrow.
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Right);
+    assert!(press(&mut app, KeyCode::Enter).is_none());
+    assert!(matches!(app.screen, Screen::Add(_)), "not a magnet link");
+    press(&mut app, KeyCode::Left);
+    assert_eq!(press(&mut app, KeyCode::Enter), None);
+    assert!(matches!(app.screen, Screen::Queue));
+}
+
+#[test]
+fn a_quoted_path_typed_key_by_key_loses_its_quotes() {
+    let mut app = App::default();
+    press(&mut app, KeyCode::Char('a'));
+    for c in "\"C:\\my files\\a.torrent\"".chars() {
+        press(&mut app, KeyCode::Char(c));
+    }
+    assert_eq!(typed(&app), "C:\\my files\\a.torrent");
+}
+
+#[test]
 fn the_buttons_of_the_add_dialog_work_with_keys_and_clicks() {
     let mut app = App::default();
     click(&mut app, "Add a");

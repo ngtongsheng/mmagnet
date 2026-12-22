@@ -3,6 +3,7 @@
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
 
+use super::field::{Caret, Field};
 use super::input::Action;
 
 #[derive(Debug, Clone)]
@@ -33,8 +34,8 @@ pub struct Modal {
     pub title: &'static str,
     pub passages: Vec<Passage>,
     pub tick_box: Option<TickBox>,
-    /// The text of the text field. A modal has a tick box or a field, not both.
-    pub field: Option<String>,
+    /// A modal has a tick box or a text field, not both.
+    pub field: Option<Field>,
     /// The first is the safe one: it changes nothing.
     pub buttons: Vec<Button>,
     /// A position in `buttons`, or one past them for the tick box or the field.
@@ -72,7 +73,7 @@ impl Modal {
 
     /// Adds a text field and moves the focus into it: typing changes nothing by itself.
     pub fn with_field(mut self, text: String) -> Self {
-        self.field = Some(text);
+        self.field = Some(Field::new(text));
         self.focus = self.buttons.len();
         self
     }
@@ -98,24 +99,43 @@ impl Modal {
     /// Typing goes into the field, wherever the focus was.
     pub fn type_char(&mut self, c: char) {
         if let Some(field) = &mut self.field {
-            field.push(c);
+            field.insert(c);
             self.focus = self.buttons.len();
         }
     }
 
     pub fn erase(&mut self) {
         if let Some(field) = &mut self.field {
-            field.pop();
+            field.erase();
             self.focus = self.buttons.len();
+        }
+    }
+
+    pub fn erase_ahead(&mut self) {
+        if let Some(field) = &mut self.field {
+            field.erase_ahead();
+        }
+    }
+
+    pub fn move_caret(&mut self, to: Caret) {
+        if let Some(field) = &mut self.field {
+            field.move_caret(to);
         }
     }
 
     /// What a key means while the modal is open.
     pub fn action(&self, key: KeyCode) -> Option<Action> {
         if self.field.is_some() {
+            // With a button focused, the other keys of the field are left to the buttons.
+            let in_field = self.focused_button().is_none();
             match key {
                 KeyCode::Char(c) => return Some(Action::Type(c)),
                 KeyCode::Backspace => return Some(Action::Erase),
+                KeyCode::Delete if in_field => return Some(Action::EraseAhead),
+                KeyCode::Left if in_field => return Some(Action::MoveCaret(Caret::Left)),
+                KeyCode::Right if in_field => return Some(Action::MoveCaret(Caret::Right)),
+                KeyCode::Home if in_field => return Some(Action::MoveCaret(Caret::Home)),
+                KeyCode::End if in_field => return Some(Action::MoveCaret(Caret::End)),
                 _ => {}
             }
         }

@@ -47,6 +47,29 @@ fn enter_presses_the_focus_and_esc_is_always_safe() {
 }
 
 #[test]
+fn caret_keys_belong_to_the_field_only_while_it_has_the_focus() {
+    let mut modal = modal(None).with_field("ab".to_owned());
+    let caret = |to| Some(Action::MoveCaret(to));
+    assert_eq!(modal.action(KeyCode::Left), caret(Caret::Left));
+    assert_eq!(modal.action(KeyCode::Right), caret(Caret::Right));
+    assert_eq!(modal.action(KeyCode::Home), caret(Caret::Home));
+    assert_eq!(modal.action(KeyCode::End), caret(Caret::End));
+    assert_eq!(modal.action(KeyCode::Delete), Some(Action::EraseAhead));
+    assert_eq!(modal.action(KeyCode::Tab), Some(Action::FocusNext));
+    assert_eq!(modal.action(KeyCode::BackTab), Some(Action::FocusPrevious));
+
+    modal.move_focus(true);
+    assert_eq!(modal.focused_button(), Some(0));
+    assert_eq!(modal.action(KeyCode::Left), Some(Action::FocusPrevious));
+    assert_eq!(modal.action(KeyCode::Right), Some(Action::FocusNext));
+    for key in [KeyCode::Home, KeyCode::End, KeyCode::Delete] {
+        assert_eq!(modal.action(key), None, "{key:?}");
+    }
+    assert_eq!(modal.action(KeyCode::Tab), Some(Action::FocusNext));
+    assert_eq!(modal.action(KeyCode::BackTab), Some(Action::FocusPrevious));
+}
+
+#[test]
 fn space_only_toggles_the_tick_box() {
     let space = KeyCode::Char(' ');
     assert_eq!(modal(None).action(space), None);
