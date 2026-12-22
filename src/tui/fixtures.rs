@@ -35,6 +35,7 @@ pub fn job(id: &str, name: &str, state: JobState, files: Vec<JobFile>) -> JobSta
             done_bytes: 45,
             total_bytes: 100,
             bytes_per_second: 1_300_000,
+            upload_bytes_per_second: 51_200,
         }),
     }
 }

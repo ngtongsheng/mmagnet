@@ -138,6 +138,9 @@ pub struct Progress {
     pub done_bytes: u64,
     pub total_bytes: u64,
     pub bytes_per_second: u64,
+    /// Sent to other peers. Missing from a worker that was started by an older version.
+    #[serde(default)]
+    pub upload_bytes_per_second: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

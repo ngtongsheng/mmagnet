@@ -48,6 +48,7 @@ fn queue_shows_name_state_progress_and_speed() {
             "> Sh[31mow",
             "downloading 45%",
             "1.2 MiB/s",
+            "50.0 KiB/s",
             "done        100%",
             "…",
             "a add  c cancel  q quit",

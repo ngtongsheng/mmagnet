@@ -272,12 +272,14 @@ impl Torrents {
                     if let Some(error) = stats.error {
                         bail!("download stopped: {}", error.lines().next().unwrap_or_default());
                     }
+                    let (download, upload) = stats.live.map_or((0, 0), |live| {
+                        (live.download_speed.as_bytes(), live.upload_speed.as_bytes())
+                    });
                     report(Progress {
                         done_bytes: stats.progress_bytes,
                         total_bytes: stats.total_bytes,
-                        bytes_per_second: stats
-                            .live
-                            .map_or(0, |live| live.download_speed.as_bytes()),
+                        bytes_per_second: download,
+                        upload_bytes_per_second: upload,
                     });
                 }
             }

@@ -647,7 +647,17 @@ async fn uploads_stay_below_the_cap() {
         let started = Instant::now();
         let worker = home.start(NO_THREAT, vec![seeder, leecher]).await;
         let mut most = 0;
-        while !home.job(&id).await.state.is_final() {
+        let mut reported = 0;
+        loop {
+            let Ok(Response::Jobs(jobs)) = home.ask(Request::List).await else {
+                panic!("no list");
+            };
+            let status = jobs.iter().find(|s| s.job.id == id).expect("listed");
+            if status.job.state.is_final() {
+                break;
+            }
+            let speed = status.progress.map_or(0, |p| p.upload_bytes_per_second);
+            reported = reported.max(speed);
             let uploaded = worker.torrents.uploads().unwrap_or_default();
             let uploaded = uploaded.first().copied().unwrap_or(0);
             // One second's worth may go out at once in the beginning.
@@ -657,6 +667,7 @@ async fn uploads_stay_below_the_cap() {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         assert!(most > 0, "nothing was uploaded, so the cap was not tested");
+        assert!(reported > 0, "the upload speed was never reported");
     })
     .await;
 }

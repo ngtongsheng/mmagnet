@@ -7,7 +7,7 @@ use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph, Row, Table, TableState, Wrap};
 use rsmagnet::text::{printable, size};
-use rsmagnet::worker::ipc::JobStatus;
+use rsmagnet::worker::ipc::{JobStatus, Progress};
 use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
 use super::app::{App, Picker, Release, Screen};
@@ -87,18 +87,19 @@ fn queue(frame: &mut Frame, area: Rect, app: &App) {
         frame.render_widget(empty, area);
         return;
     }
-    let widths = [11, 5, 12];
+    let widths = [11, 5, 12, 12];
     let name = name_width(area, &widths);
     let rows = app.jobs.iter().map(|status| {
         Row::new([
             fit(&job_name(status), name),
             status.job.state.to_string(),
             percent(status),
-            speed(status),
+            speed(status, |progress| progress.bytes_per_second),
+            speed(status, |progress| progress.upload_bytes_per_second),
         ])
     });
-    let table = Table::new(rows, columns(&[name as u16, 11, 5, 12]))
-        .header(Row::new(["Name", "State", "Done", "Speed"]).bold())
+    let table = Table::new(rows, columns(&[name as u16, 11, 5, 12, 12]))
+        .header(Row::new(["Name", "State", "Done", "Down", "Up"]).bold())
         .block(block);
     selectable(frame, area, table, app.selected);
 }
@@ -168,7 +169,12 @@ fn job(frame: &mut Frame, area: Rect, status: &JobStatus, row: usize) {
 
     let mut summary = format!("  {}", job.state);
     if status.progress.is_some() {
-        summary = format!("{summary}  {}  {}", percent(status), speed(status));
+        summary = format!(
+            "{summary}  {}  down {}  up {}",
+            percent(status),
+            speed(status, |progress| progress.bytes_per_second),
+            speed(status, |progress| progress.upload_bytes_per_second)
+        );
     }
     let title_room = usize::from(area.width.saturating_sub(BORDERS)).saturating_sub(summary.len());
     let title = format!("{}{summary}", fit(&job_name(status), title_room));
@@ -342,10 +348,10 @@ fn percent(status: &JobStatus) -> String {
     }
 }
 
-fn speed(status: &JobStatus) -> String {
+fn speed(status: &JobStatus, direction: impl Fn(Progress) -> u64) -> String {
     status.progress.map_or_else(
         || "-".to_owned(),
-        |progress| format!("{}/s", size(progress.bytes_per_second)),
+        |progress| format!("{}/s", size(direction(progress))),
     )
 }
 

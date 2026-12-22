@@ -175,7 +175,12 @@ fn job(status: &JobStatus, with_files: bool) -> String {
     let mut text = format!("{}  {}", job.id, job.state);
     if let Some(progress) = status.progress {
         let percent = progress.done_bytes.saturating_mul(100) / progress.total_bytes.max(1);
-        let _ = write!(text, "  {percent}%  {}/s", size(progress.bytes_per_second));
+        let _ = write!(
+            text,
+            "  {percent}%  down {}/s  up {}/s",
+            size(progress.bytes_per_second),
+            size(progress.upload_bytes_per_second)
+        );
     }
     let name = job
         .name
