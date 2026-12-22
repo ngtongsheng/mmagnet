@@ -126,3 +126,18 @@ a detection in a changed or localised format can never be released as `unscanned
 - Windows sends a paste as single keys, so there is no paste event. The quotes are removed as soon as the whole field
   is `"..."`.
 - Text longer than the field shows only the part around the caret, without an ellipsis.
+
+## 2026-12-23 · loop 5 · deleting the .torrent file
+- The TUI delete question has a second tick box, "Also move the .torrent file to the Recycle Bin", ticked by default,
+  because delete was expected to remove that file.
+- The CLI needs `delete <id> --torrent`. It is off by default, so scripts and agents never remove a user file by
+  surprise.
+- The path of the .torrent file is saved at add, from the TUI and the CLI. There is no box for a magnet link, a job
+  added by an older version, or a file that is already gone. rsmagnet does not search for a matching file.
+- Only the recorded file goes, only if its bytes still equal the job's saved copy, never a link, never a permanent
+  delete, and not if another job records the same file. Otherwise it is left alone and reported.
+- If the Recycle Bin refuses the file, the job is kept, as for delivered files. Nothing is checked in advance.
+- With two tick boxes, Space and Enter toggle the focused one. With one box, Space toggles it from any focus.
+- A worker of an older version that is still running refuses `add` and `delete` from the new program ("unknown field",
+  exit 2), also without `--torrent`; `status`, `ls` and `cancel` work. It exits 60 s after its last client if no job is
+  active. No compatibility layer: the refusal changes nothing, and it ends with the old worker.

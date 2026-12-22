@@ -17,6 +17,10 @@ cargo install --path .
 
 The build downloads a prebuilt ONNX Runtime for the Magika file-type model.
 
+To update, run the same command with rsmagnet closed. Windows does not replace a program that is running, and the
+background worker stays for a minute after its last download and client. A worker of an older version can refuse
+requests from the new program until it has exited.
+
 ## Use
 
 Replace the placeholders with a magnet link or a .torrent path.
@@ -43,9 +47,10 @@ file that is not on the allowlist, or change the files of a job.
 `cancel` only stops a job: it stays listed, and its data stays in quarantine until `clean`. `delete` stops the job
 if it is active and removes it at once, held files included, with no way back. Files already in the output folder
 stay. With `--downloads` they go to the Recycle Bin; a file that changed size or is no longer safe to touch is left
-alone and reported. With `--torrent` the .torrent file the job was added from goes there too; it is left alone and
-reported if its content changed or another job was added from it. A job that is being checked cannot be cancelled or
-deleted; try again shortly.
+alone and reported. With `--torrent` the .torrent file the job was added from goes there too. It is left alone and
+reported if its content changed, another job was added from it, or it is a link. There is nothing to move for a magnet
+link, a job added by an older version, or a file that is already gone. A job that is being checked cannot be cancelled
+or deleted; try again shortly.
 
 Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker.
 
@@ -58,7 +63,9 @@ Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no backgro
   no typing. The text field takes a magnet link or any other .torrent path. Quotes around a whole pasted path ("Copy as
   path") are removed.
 - Change which files a queued or downloading job gets. At least one file stays picked.
-- Delete any job except one that is being checked, and optionally move its delivered files to the Recycle Bin.
+- Delete any job except one that is being checked. The question can also move its delivered files to the Recycle Bin
+  (not ticked), and the .torrent file it was added from (ticked; clear it to keep the file). The second box only shows
+  for a job with such a file.
 - Open a job to see each file and its verdict, and release a held one.
 
 Every button can be clicked, and every button has a key:
@@ -71,7 +78,7 @@ Every button can be clicked, and every button has a key:
 | Add, text field | `←` `→` `Home` `End` move, `Backspace` `Delete` erase |
 | Job | `r` release the selected held file, `f` files, `d` delete |
 | File tree | `Space` tick, `←` `→` fold, `a` all, `n` none, `Enter` download or apply |
-| Question | `Tab` `←` `→` focus, `Enter` press the focused button, `y` yes, `Space` tick box |
+| Question | `Tab` `←` `→` focus, `Enter` press the focused button, `y` yes, `Space` tick box; with two boxes, `Space` and `Enter` tick the focused one |
 
 A click selects a job and a second click opens it. A click on a row of the file tree ticks it, a click on `▸` or `▾`
 folds. A click on a file in the add dialog opens it. The wheel moves the selection. A question opens with the safe button focused, and input that was waiting when
