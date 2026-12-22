@@ -92,6 +92,30 @@ impl Config {
     }
 
     fn resolve(file: ConfigFile, home: Option<&Path>) -> Result<Self, ConfigError> {
+        // The file's own values come first: a folder that the OS does not report must not hide
+        // what is wrong in the file.
+        for (key, path) in [
+            ("quarantine_dir", &file.quarantine_dir),
+            ("output_dir", &file.output_dir),
+        ] {
+            if let Some(path) = path {
+                require_absolute(key, path)?;
+            }
+        }
+        if let Some(limit) = file.upload_limit_kbps
+            && limit.get() < MIN_UPLOAD_LIMIT_KBPS
+        {
+            return Err(ConfigError::BadValue {
+                key: "upload_limit_kbps",
+                problem: format!("must be at least {MIN_UPLOAD_LIMIT_KBPS}"),
+            });
+        }
+        let allowlist = file
+            .allowlist
+            .map(checked_allowlist)
+            .transpose()?
+            .unwrap_or_default();
+
         let (quarantine_dir, output_dir, state_dir) = match home {
             Some(home) => (
                 home.join("quarantine"),
@@ -118,23 +142,11 @@ impl Config {
                 problem: "must not contain, or be inside, `output_dir`".to_owned(),
             });
         }
-        if let Some(limit) = file.upload_limit_kbps
-            && limit.get() < MIN_UPLOAD_LIMIT_KBPS
-        {
-            return Err(ConfigError::BadValue {
-                key: "upload_limit_kbps",
-                problem: format!("must be at least {MIN_UPLOAD_LIMIT_KBPS}"),
-            });
-        }
         Ok(Self {
             quarantine_dir,
             output_dir,
             state_dir,
-            allowlist: file
-                .allowlist
-                .map(checked_allowlist)
-                .transpose()?
-                .unwrap_or_default(),
+            allowlist,
             upload_limit_kbps: file.upload_limit_kbps.unwrap_or(DEFAULT_UPLOAD_LIMIT_KBPS),
             max_active: file.max_active.unwrap_or(DEFAULT_MAX_ACTIVE),
         })
@@ -239,6 +251,8 @@ mod tests {
             ("upload_limit_kbps = -1".to_owned(), "upload_limit_kbps"),
             ("upload_limit_kbps = 15".to_owned(), "upload_limit_kbps"),
             ("allowlist = ['.mkv']".to_owned(), "allowlist"),
+            ("quarantine_dir = 'q'".to_owned(), "quarantine_dir"),
+            ("output_dir = 'o'".to_owned(), "output_dir"),
             (
                 format!("quarantine_dir = 'q'\noutput_dir = '{root}'"),
                 "quarantine_dir",

@@ -57,6 +57,8 @@ its own header check for those (see `docs/decisions.md`).
 - ONNX Runtime: pyke's prebuilt static build of Microsoft ONNX Runtime 1.24.2 (MIT), fetched by `ort-sys` from
   `cdn.pyke.io` at build time and checked against a SHA-256 built into the crate
   (`ms@1.24.2`, Windows `b685bfc8...`, Linux `acc1cba7...`). The Magika model is embedded in the crate.
+- Linux needs glibc 2.38 or newer: the prebuilt ONNX Runtime does not link against an older one, such as Debian
+  bookworm's 2.36.
 - `ort` with default features fails to build on cargo 1.100 (`copy-dylibs` assumes the old build directory
   layout). Turned off.
 - DLLs imported besides core Windows ones: `DirectML.dll`, `d3d12.dll`, `dxgi.dll` (all shipped with Windows) and
