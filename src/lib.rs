@@ -3,6 +3,7 @@
 pub mod config;
 pub mod gate;
 pub mod safety;
+pub mod text;
 pub mod worker;
 
 #[cfg(test)]

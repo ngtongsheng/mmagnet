@@ -61,3 +61,9 @@ a detection in a changed or localised format can never be released as `unscanned
 - `--json` documents: `ls` the preview, `add` `{"id"}`, `status` `{"jobs":[]}`, `cancel` `{"cancelled"}`,
   `clean` `{"cleaned":[]}`, `--help` and `--version` `{"help"}` and `{"version"}`. `error.code` is one of `failed`,
   `usage`, `no-such-job`, `refused`, `worker-unavailable`. Names are raw in JSON and stripped in human output.
+
+## 2026-12-22 · task 06 · terminal interface
+- Only `y` answers a release or cancel question; every other key is a no. Input that is already waiting when a
+  question opens is thrown away, so pasted text cannot release a file.
+- Long names are cut in the middle and runs of spaces are shown as one, so the extension stays visible.
+- The TUI does not clean; `rsmagnet clean` does.

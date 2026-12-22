@@ -4,18 +4,19 @@
 mod output;
 
 use std::ffi::OsString;
-use std::fs::{self, File};
-use std::io::Read;
+use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use rsmagnet::config::Config;
+use rsmagnet::text::printable;
 use rsmagnet::worker::ipc::{
-    Client, Failure, FailureKind, JobStatus, MAX_TORRENT_BYTES, Preview, Request, Response, Source,
+    Client, Failure, FailureKind, JobStatus, Preview, Request, Response, Source,
 };
 
-use output::{Output, printable};
+use crate::tui;
+use output::Output;
 
 #[derive(Debug, Parser)]
 #[command(name = "rsmagnet", version, about)]
@@ -24,7 +25,7 @@ struct Cli {
     #[arg(long, global = true)]
     json: bool,
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -48,7 +49,7 @@ enum Command {
     Cancel { id: String },
     /// Delete ended jobs and what is left of them in quarantine
     Clean,
-    /// Open the terminal interface
+    /// Open the terminal interface; also what runs without a command
     Tui,
     #[command(hide = true)]
     Worker,
@@ -127,9 +128,30 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         }
     };
     match cli.command {
-        Command::Worker => worker(),
-        command => output::finish(execute(command), cli.json),
+        Some(Command::Worker) => worker(),
+        // It draws its own screen, so only a failure is printed.
+        None | Some(Command::Tui) => match open_tui() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => output::finish(Err(error), cli.json),
+        },
+        Some(command) => output::finish(execute(command), cli.json),
     }
+}
+
+/// Refused without a terminal: only a person may release files and widen the allowlist.
+fn open_tui() -> Result<(), CliError> {
+    if !(io::stdin().is_terminal() && io::stdout().is_terminal()) {
+        return Err(CliError::new(
+            ErrorCode::Refused,
+            "the terminal interface needs a terminal; without one, see rsmagnet --help",
+        ));
+    }
+    tui::run(load_config()?).map_err(|e| {
+        CliError::new(
+            ErrorCode::Failed,
+            format!("the terminal interface failed: {e}"),
+        )
+    })
 }
 
 fn worker() -> ExitCode {
@@ -158,45 +180,21 @@ fn execute(command: Command) -> Result<Output, CliError> {
             }
         }
         Command::Clean => clean(),
-        Command::Tui => Err(CliError::new(ErrorCode::Failed, "the TUI is not built yet")),
-        Command::Worker => unreachable!("handled by the caller"),
+        Command::Tui | Command::Worker => unreachable!("handled by the caller"),
     }
 }
 
 /// The client reads the .torrent file itself, so the worker never gets a path.
 fn read_source(source: &Path) -> Result<Source, CliError> {
-    if let Some(link) = source.to_str().filter(|s| s.starts_with("magnet:")) {
-        return Ok(Source::Magnet(link.to_owned()));
-    }
-    let unreadable = |problem: String| {
-        CliError::new(
-            ErrorCode::Usage,
-            format!(
-                "{} is not a magnet link or a readable .torrent file: {problem}",
-                source.display()
-            ),
-        )
-    };
-    let io_error = |e: std::io::Error| unreadable(e.to_string());
-    // A device or a pipe could block for ever.
-    if !fs::metadata(source).map_err(io_error)?.is_file() {
-        return Err(unreadable("not a regular file".to_owned()));
-    }
-    let mut torrent = Vec::new();
-    File::open(source)
-        .map_err(io_error)?
-        .take(MAX_TORRENT_BYTES as u64 + 1)
-        .read_to_end(&mut torrent)
-        .map_err(io_error)?;
-    if torrent.len() > MAX_TORRENT_BYTES {
-        return Err(unreadable(format!("larger than {MAX_TORRENT_BYTES} bytes")));
-    }
-    Ok(Source::Torrent(torrent))
+    Source::read(source).map_err(|e| CliError::new(ErrorCode::Usage, e))
+}
+
+fn load_config() -> Result<Config, CliError> {
+    Config::load().map_err(|e| CliError::new(ErrorCode::Failed, e))
 }
 
 fn connect() -> Result<Client, CliError> {
-    let config = Config::load().map_err(|e| CliError::new(ErrorCode::Failed, e))?;
-    rsmagnet::worker::connect(&config).map_err(unavailable)
+    rsmagnet::worker::connect(&load_config()?).map_err(unavailable)
 }
 
 fn unavailable(error: std::io::Error) -> CliError {

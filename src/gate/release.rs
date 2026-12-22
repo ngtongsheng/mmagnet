@@ -34,12 +34,8 @@ pub fn release(
     reason: HeldReason,
     output_dir: &Path,
 ) -> Result<PathBuf, ReleaseError> {
-    match reason {
-        HeldReason::Threat | HeldReason::Missing => return Err(ReleaseError::Refused(reason)),
-        HeldReason::NotAllowlisted
-        | HeldReason::TypeMismatch
-        | HeldReason::Unscanned
-        | HeldReason::NotMoved => {}
+    if !reason.releasable() {
+        return Err(ReleaseError::Refused(reason));
     }
     let path = job.file_path(file_index).map_err(ReleaseError::Job)?;
     move_out(job, path, output_dir).map_err(ReleaseError::Move)

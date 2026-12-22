@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use rsmagnet::gate::HeldReason;
+use rsmagnet::text::{printable, size};
 use rsmagnet::worker::ipc::{JobStatus, Preview};
 use rsmagnet::worker::queue::{FileState, JobFile};
 use serde_json::{Value, json};
@@ -26,25 +26,6 @@ pub enum Output {
     Cleaned {
         ids: Vec<String>,
     },
-}
-
-/// Drops what could drive a terminal, or reorder or hide text: names come from strangers.
-pub fn printable(text: &str) -> String {
-    let hidden = |c: char| {
-        c.is_control()
-            || matches!(
-                c,
-                '\u{00AD}'
-                    | '\u{061C}'
-                    | '\u{180E}'
-                    | '\u{200B}'..='\u{200F}'
-                    | '\u{2028}'..='\u{202E}'
-                    | '\u{2060}'..='\u{206F}'
-                    | '\u{FEFF}'
-                    | '\u{E0000}'..='\u{E007F}'
-            )
-    };
-    text.chars().filter(|&c| !hidden(c)).collect()
 }
 
 pub fn finish(result: Result<Output, CliError>, json: bool) -> ExitCode {
@@ -175,7 +156,8 @@ fn job(status: &JobStatus, with_files: bool) -> String {
         for file in &job.files {
             let _ = writeln!(text, "{}", file_line(file));
         }
-        if job.files.iter().any(is_releasable) {
+        let releasable = |file: &JobFile| matches!(&file.state, FileState::Held { reason, .. } if reason.releasable());
+        if job.files.iter().any(releasable) {
             text.push_str("Held files can be released in the TUI only: rsmagnet tui\n");
         }
     }
@@ -199,30 +181,9 @@ fn file_line(file: &JobFile) -> String {
     format!("{:>4}  {state}", file.index)
 }
 
-fn is_releasable(file: &JobFile) -> bool {
-    matches!(
-        &file.state,
-        FileState::Held { reason, .. }
-            if !matches!(reason, HeldReason::Threat | HeldReason::Missing)
-    )
-}
-
-fn size(bytes: u64) -> String {
-    const UNITS: [&str; 4] = ["KiB", "MiB", "GiB", "TiB"];
-    if bytes < 1024 {
-        return format!("{bytes} B");
-    }
-    let mut value = bytes as f64 / 1024.0;
-    let mut unit = 0;
-    while value >= 1024.0 && unit + 1 < UNITS.len() {
-        value /= 1024.0;
-        unit += 1;
-    }
-    format!("{value:.1} {}", UNITS[unit])
-}
-
 #[cfg(test)]
 mod tests {
+    use rsmagnet::gate::HeldReason;
     use rsmagnet::worker::queue::{Job, JobState};
 
     use super::*;
@@ -232,8 +193,6 @@ mod tests {
 
     #[test]
     fn names_from_strangers_cannot_drive_the_terminal() {
-        assert_eq!(printable(HOSTILE), HARMLESS);
-
         let held = |reason| JobFile {
             index: 0,
             path: vec![HOSTILE.to_owned()],
@@ -263,20 +222,5 @@ mod tests {
                  {HARMLESS}\nHeld files can be released in the TUI only: rsmagnet tui\n"
             )
         );
-        assert!(!is_releasable(&held(HeldReason::Threat)));
-    }
-
-    #[test]
-    fn sizes_are_readable() {
-        let cases = [
-            (0, "0 B"),
-            (1023, "1023 B"),
-            (1536, "1.5 KiB"),
-            (3 << 30, "3.0 GiB"),
-            (u64::MAX, "16777216.0 TiB"),
-        ];
-        for (bytes, expected) in cases {
-            assert_eq!(size(bytes), expected);
-        }
     }
 }

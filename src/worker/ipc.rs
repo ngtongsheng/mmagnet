@@ -1,8 +1,9 @@
 //! How clients talk to the worker: one JSON line per request and per reply, over a named pipe on
 //! Windows and a Unix socket elsewhere. Only the user who runs the worker can connect.
 
+use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -32,6 +33,37 @@ pub enum Source {
     Magnet(String),
     /// Contents of a .torrent file.
     Torrent(Vec<u8>),
+}
+
+impl Source {
+    /// Takes what the user typed: a magnet link, or the path of a .torrent file to read. The error
+    /// says why it is neither.
+    pub fn read(typed: &Path) -> Result<Self, String> {
+        if let Some(link) = typed.to_str().filter(|s| s.starts_with("magnet:")) {
+            return Ok(Self::Magnet(link.to_owned()));
+        }
+        let unreadable = |problem: String| {
+            format!(
+                "{} is not a magnet link or a readable .torrent file: {problem}",
+                typed.display()
+            )
+        };
+        let io_error = |e: io::Error| unreadable(e.to_string());
+        // A device or a pipe could block for ever.
+        if !fs::metadata(typed).map_err(io_error)?.is_file() {
+            return Err(unreadable("not a regular file".to_owned()));
+        }
+        let mut torrent = Vec::new();
+        File::open(typed)
+            .map_err(io_error)?
+            .take(MAX_TORRENT_BYTES as u64 + 1)
+            .read_to_end(&mut torrent)
+            .map_err(io_error)?;
+        if torrent.len() > MAX_TORRENT_BYTES {
+            return Err(unreadable(format!("larger than {MAX_TORRENT_BYTES} bytes")));
+        }
+        Ok(Self::Torrent(torrent))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

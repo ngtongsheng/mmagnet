@@ -77,8 +77,7 @@ fn usage_errors_are_exit_2_without_a_worker() {
     let large = home.file("large.torrent", &vec![b'd'; (10 << 20) + 1]);
     let missing = home.0.path().join("missing.torrent");
     let missing = missing.to_str().expect("unicode path");
-    let cases: [&[&str]; 8] = [
-        &[],
+    let cases: [&[&str]; 7] = [
         &["frobnicate"],
         &["cancel"],
         &["release", "1", "0"],
@@ -112,9 +111,21 @@ fn help_and_version_succeed_and_fit_in_json() {
 }
 
 #[test]
+fn the_tui_is_exit_4_without_a_terminal() {
+    let home = Home::new();
+    // The output is captured, so this is how a script or an agent would run it.
+    for args in [&[][..], &["tui"]] {
+        assert_eq!(home.error(args), (4, "refused".to_owned()), "{args:?}");
+        let human = home.run(args);
+        assert_eq!((human.code, human.stdout.as_str()), (4, ""), "{args:?}");
+        assert!(human.stderr.contains("terminal"), "{}", human.stderr);
+    }
+    assert!(!home.0.path().join("state").exists());
+}
+
+#[test]
 fn other_failures_are_exit_1() {
     let home = Home::new();
-    assert_eq!(home.error(&["tui"]), (1, "failed".to_owned()));
     home.file("config.toml", b"alowlist = []");
     let (code, document) = home.json(&["status"]);
     let message = document["error"]["message"].to_string();

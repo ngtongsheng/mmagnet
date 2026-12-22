@@ -74,6 +74,16 @@ pub enum HeldReason {
     NotMoved,
 }
 
+impl HeldReason {
+    /// Whether the user may move such a file out. A threat never leaves, and a missing file cannot.
+    pub fn releasable(self) -> bool {
+        match self {
+            Self::Threat | Self::Missing => false,
+            Self::NotAllowlisted | Self::TypeMismatch | Self::Unscanned | Self::NotMoved => true,
+        }
+    }
+}
+
 impl fmt::Display for HeldReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
