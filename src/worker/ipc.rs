@@ -1,0 +1,357 @@
+//! How clients talk to the worker: one JSON line per request and per reply, over a named pipe on
+//! Windows and a Unix socket elsewhere. Only the user who runs the worker can connect.
+
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::path::PathBuf;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use interprocess::ConnectWaitMode;
+use interprocess::local_socket::traits::StreamCommon as _;
+use interprocess::local_socket::{ConnectOptions, ListenerOptions, Name, Stream, tokio as local};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
+
+use super::queue::Job;
+use crate::config::Config;
+
+/// Largest accepted .torrent file.
+pub const MAX_TORRENT_BYTES: usize = 10 << 20;
+/// JSON spends up to four characters on each torrent byte.
+const MAX_MESSAGE_BYTES: u64 = 4 * MAX_TORRENT_BYTES as u64 + (64 << 10);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// Longer than a new worker waits for an old one to finish exiting.
+const START_TIMEOUT: Duration = Duration::from_secs(20);
+const RETRY_INTERVAL: Duration = Duration::from_millis(50);
+
+/// The client reads .torrent files itself, so the worker never needs access to the user's folders.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Source {
+    Magnet(String),
+    /// Contents of a .torrent file.
+    Torrent(Vec<u8>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Request {
+    /// Proves that the worker answers.
+    Ping,
+    /// Lists a torrent's files without downloading them.
+    Preview {
+        source: Source,
+    },
+    /// `files` are positions from the preview. `None` picks every allowlisted file.
+    Add {
+        source: Source,
+        files: Option<Vec<usize>>,
+    },
+    List,
+    Cancel {
+        id: String,
+    },
+    /// Moves a held file out of quarantine, on the user's explicit decision only.
+    Release {
+        id: String,
+        file: usize,
+    },
+    /// Deletes all ended jobs and what is left of them in quarantine.
+    Clean,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Response {
+    Pong,
+    Preview(Preview),
+    Added { id: String },
+    Jobs(Vec<JobStatus>),
+    Cancelled,
+    Released { path: PathBuf },
+    Cleaned(Cleaned),
+}
+
+/// Names in it come from strangers and may hold control characters.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Preview {
+    pub name: String,
+    pub info_hash: String,
+    pub files: Vec<PreviewFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreviewFile {
+    pub index: usize,
+    pub path: Vec<String>,
+    pub size: u64,
+    pub allowlisted: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JobStatus {
+    pub job: Job,
+    /// Only while downloading.
+    pub progress: Option<Progress>,
+}
+
+/// Counts whole pieces, so the total is a little more than the size of the picked files.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Progress {
+    pub done_bytes: u64,
+    pub total_bytes: u64,
+    pub bytes_per_second: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cleaned {
+    pub ids: Vec<String>,
+    /// One message for each job that could not be deleted.
+    pub problems: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FailureKind {
+    /// The request itself makes no sense.
+    Invalid,
+    NoSuchJob,
+    /// A safety rule forbids it.
+    Refused,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Failure {
+    pub kind: FailureKind,
+    pub message: String,
+}
+
+impl Failure {
+    pub(super) fn new(kind: FailureKind, message: impl ToString) -> Self {
+        Self {
+            kind,
+            message: message.to_string(),
+        }
+    }
+}
+
+pub type Reply = Result<Response, Failure>;
+
+fn encode(message: &impl Serialize) -> io::Result<Vec<u8>> {
+    let mut line = serde_json::to_vec(message)?;
+    line.push(b'\n');
+    if line.len() as u64 > MAX_MESSAGE_BYTES {
+        return Err(invalid("message too long"));
+    }
+    Ok(line)
+}
+
+/// `None` means the other side hung up between messages.
+fn decode<T: DeserializeOwned>(line: &[u8]) -> io::Result<Option<T>> {
+    match line.split_last() {
+        None => Ok(None),
+        Some((b'\n', json)) => Ok(Some(serde_json::from_slice(json)?)),
+        Some(_) if line.len() as u64 >= MAX_MESSAGE_BYTES => Err(invalid("message too long")),
+        Some(_) => Err(invalid("message ended early")),
+    }
+}
+
+fn invalid(problem: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, problem)
+}
+
+pub(super) type Connection = tokio::io::BufReader<local::Stream>;
+
+pub(super) async fn receive(connection: &mut Connection) -> io::Result<Option<Request>> {
+    let mut line = Vec::new();
+    connection
+        .take(MAX_MESSAGE_BYTES)
+        .read_until(b'\n', &mut line)
+        .await?;
+    decode(&line)
+}
+
+pub(super) async fn reply(connection: &mut Connection, reply: &Reply) -> io::Result<()> {
+    connection.write_all(&encode(reply)?).await?;
+    connection.flush().await
+}
+
+/// Fails if another process already listens for this user.
+pub(super) fn listen(config: &Config) -> io::Result<local::Listener> {
+    current_user_only(ListenerOptions::new().name(endpoint(config)?))?.create_tokio()
+}
+
+/// One name per state folder, so each user and each test gets a separate worker.
+#[cfg(windows)]
+fn endpoint(config: &Config) -> io::Result<Name<'static>> {
+    use interprocess::local_socket::{GenericNamespaced, ToNsName};
+    use std::hash::{DefaultHasher, Hash, Hasher};
+
+    // Hashed because a pipe name can hold neither a backslash nor a long path.
+    let mut hasher = DefaultHasher::new();
+    config.state_dir.hash(&mut hasher);
+    format!("rsmagnet-{:016x}", hasher.finish()).to_ns_name::<GenericNamespaced>()
+}
+
+#[cfg(unix)]
+fn endpoint(config: &Config) -> io::Result<Name<'static>> {
+    use interprocess::local_socket::{GenericFilePath, ToFsName};
+
+    config
+        .state_dir
+        .join("worker.sock")
+        .to_fs_name::<GenericFilePath>()
+}
+
+/// Windows lets everyone read from a new pipe unless told otherwise. This admits its owner and the
+/// system only.
+#[cfg(windows)]
+fn current_user_only(options: ListenerOptions<'_>) -> io::Result<ListenerOptions<'_>> {
+    use interprocess::os::windows::local_socket::ListenerOptionsExt;
+    use interprocess::os::windows::security_descriptor::SecurityDescriptor;
+
+    let rules = widestring::u16cstr!("D:P(A;;GA;;;OW)(A;;GA;;;SY)");
+    Ok(options.security_descriptor(SecurityDescriptor::deserialize(rules)?))
+}
+
+#[cfg(unix)]
+fn current_user_only(options: ListenerOptions<'_>) -> io::Result<ListenerOptions<'_>> {
+    use interprocess::os::unix::local_socket::ListenerOptionsExt;
+
+    // The worker holds its lock by now, so a socket file that is still there is a leftover.
+    Ok(options.mode(0o600).try_overwrite(true))
+}
+
+/// A connection to the worker. Any number of requests can follow each other on it.
+pub struct Client {
+    stream: BufReader<Stream>,
+}
+
+impl Client {
+    /// Connects to a worker that is already running.
+    pub fn connect(config: &Config) -> io::Result<Self> {
+        let stream = ConnectOptions::new()
+            .name(endpoint(config)?)
+            .wait_mode(ConnectWaitMode::Timeout(CONNECT_TIMEOUT))
+            .connect_sync()?;
+        let mut client = Self {
+            stream: BufReader::new(stream),
+        };
+        // A worker that is about to exit can still accept a connection, but never answers.
+        match client.request(&Request::Ping)? {
+            Ok(Response::Pong) => Ok(client),
+            _ => Err(invalid("the worker gave an unexpected answer")),
+        }
+    }
+
+    /// Connects, calling `start` first if no worker is running.
+    pub fn connect_or_start(
+        config: &Config,
+        start: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<Self> {
+        let deadline = Instant::now() + START_TIMEOUT;
+        let mut start = Some(start);
+        loop {
+            let error = match Self::connect(config) {
+                Ok(client) => return Ok(client),
+                Err(e) => e,
+            };
+            match error.kind() {
+                // Refused: a socket file whose worker is gone.
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => {
+                    if let Some(start) = start.take() {
+                        start()?;
+                    }
+                }
+                io::ErrorKind::PermissionDenied => return Err(error),
+                _ => {}
+            }
+            if Instant::now() >= deadline {
+                let log = super::log_file(config);
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!(
+                        "the background worker does not answer ({error}); if it failed to start, \
+                         the reason is in {}",
+                        log.display()
+                    ),
+                ));
+            }
+            thread::sleep(RETRY_INTERVAL);
+        }
+    }
+
+    pub fn request(&mut self, request: &Request) -> io::Result<Reply> {
+        self.stream.get_mut().write_all(&encode(request)?)?;
+        let mut line = Vec::new();
+        (&mut self.stream)
+            .take(MAX_MESSAGE_BYTES)
+            .read_until(b'\n', &mut line)?;
+        decode(&line)?.ok_or_else(|| io::ErrorKind::UnexpectedEof.into())
+    }
+
+    /// Process id of the worker, if the system can tell. Unix ids are signed, Windows ids are not.
+    pub fn worker_pid(&self) -> io::Result<Option<i64>> {
+        let pid = self.stream.get_ref().peer_creds()?.pid();
+        Ok(pid.map(i64::from))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requests_have_a_stable_wire_format() {
+        let cases = [
+            (Request::List, r#"{"op":"list"}"#),
+            (
+                Request::Add {
+                    source: Source::Magnet("magnet:?x".to_owned()),
+                    files: Some(vec![1]),
+                },
+                r#"{"op":"add","source":{"magnet":"magnet:?x"},"files":[1]}"#,
+            ),
+            (
+                Request::Preview {
+                    source: Source::Torrent(vec![100, 255]),
+                },
+                r#"{"op":"preview","source":{"torrent":[100,255]}}"#,
+            ),
+        ];
+        for (request, json) in cases {
+            let line = encode(&request).expect("encode");
+            assert_eq!(line, format!("{json}\n").as_bytes());
+            assert_eq!(decode(&line).expect("decode"), Some(request));
+        }
+    }
+
+    #[test]
+    fn a_torrent_of_the_largest_size_fits_in_a_message() {
+        let source = Source::Torrent(vec![255; MAX_TORRENT_BYTES]);
+        assert!(
+            encode(&Request::Add {
+                source,
+                files: None
+            })
+            .is_ok()
+        );
+        let source = Source::Torrent(vec![255; MAX_TORRENT_BYTES + (64 << 10)]);
+        assert!(encode(&Request::Preview { source }).is_err());
+    }
+
+    #[test]
+    fn broken_messages_are_errors() {
+        assert_eq!(decode::<Request>(b"").expect("hung up"), None);
+        for line in [
+            &b"{\"op\":\"list\"}"[..],
+            b"{\"op\":\"format\"}\n",
+            b"{\"op\":\"cancel\"}\n",
+            b"\n",
+        ] {
+            assert!(decode::<Request>(line).is_err(), "{line:?}");
+        }
+    }
+}

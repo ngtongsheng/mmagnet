@@ -10,7 +10,8 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | Path | Holds |
 |---|---|
 | `src/lib.rs` | library modules |
-| `src/main.rs` | the `rsmagnet` binary |
+| `src/worker/` | background worker: queue, downloads, and the IPC types and client that CLI and TUI use |
+| `src/main.rs` | the `rsmagnet` binary; `rsmagnet worker` runs the background worker |
 | `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs |
 
 ## Rules

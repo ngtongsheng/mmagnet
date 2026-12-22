@@ -6,8 +6,13 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
+anyhow = "1"
 dirs = "7"
+fs4 = "1.1.1"
+interprocess = { version = "2.4.11", features = ["tokio"] }
 librqbit = "9.1.0"
+# Only for its error type: it tells an unsafe file list apart from a network failure.
+librqbit-core = { version = "9.1.0", default-features = false }
 magika = "1.1.0"
 # magika leaves ONNX Runtime linking to the binary. These are ort's default features (it downloads
 # a prebuilt runtime) minus copy-dylibs, whose build script breaks on cargo's current build-dir layout.
@@ -20,7 +25,13 @@ ort = { version = "=2.0.0-rc.12", default-features = false, features = [
     "tracing",
 ] }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "sync", "time"] }
 toml = "1"
+
+[target.'cfg(windows)'.dependencies]
+# interprocess takes the pipe's access rules as a wide string.
+widestring = "1"
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -13,6 +13,8 @@ use crate::safety::allowlist::Allowlist;
 const APP_DIR: &str = "rsmagnet";
 const HOME_OVERRIDE: &str = "RSMAGNET_HOME";
 const DEFAULT_UPLOAD_LIMIT_KBPS: NonZeroU32 = NonZeroU32::new(100).unwrap();
+/// librqbit drops a peer that asks for a 16 KiB block when one second of the cap cannot hold it.
+const MIN_UPLOAD_LIMIT_KBPS: u32 = 16;
 const DEFAULT_MAX_ACTIVE: NonZeroUsize = NonZeroUsize::new(2).unwrap();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +23,8 @@ pub struct Config {
     pub quarantine_dir: PathBuf,
     /// Passed files land in `<output_dir>/<torrent name>/`.
     pub output_dir: PathBuf,
+    /// The background worker's own files: queue, DHT table, lock. Never shared between two installs.
+    pub state_dir: PathBuf,
     pub allowlist: Allowlist,
     pub upload_limit_kbps: NonZeroU32,
     pub max_active: NonZeroUsize,
@@ -64,7 +68,7 @@ struct ConfigFile {
 
 impl Config {
     /// Reads `config.toml` from the user's config folder. `RSMAGNET_HOME` moves the config file and
-    /// both roots into one folder, for tests.
+    /// all other folders into one folder, for tests.
     pub fn load() -> Result<Self, ConfigError> {
         let home = std::env::var_os(HOME_OVERRIDE).map(PathBuf::from);
         let config_dir = match &home {
@@ -88,14 +92,21 @@ impl Config {
     }
 
     fn resolve(file: ConfigFile, home: Option<&Path>) -> Result<Self, ConfigError> {
-        let (quarantine_dir, output_dir) = match home {
-            Some(home) => (home.join("quarantine"), home.join("output")),
+        let (quarantine_dir, output_dir, state_dir) = match home {
+            Some(home) => (
+                home.join("quarantine"),
+                home.join("output"),
+                home.join("state"),
+            ),
             None => (
                 or_default(file.quarantine_dir, "local data", || {
                     Some(dirs::data_local_dir()?.join(APP_DIR).join("quarantine"))
                 })?,
                 or_default(file.output_dir, "Downloads", || {
                     Some(dirs::download_dir()?.join(APP_DIR))
+                })?,
+                or_default(None, "local data", || {
+                    Some(dirs::data_local_dir()?.join(APP_DIR).join("state"))
                 })?,
             ),
         };
@@ -107,9 +118,18 @@ impl Config {
                 problem: "must not contain, or be inside, `output_dir`".to_owned(),
             });
         }
+        if let Some(limit) = file.upload_limit_kbps
+            && limit.get() < MIN_UPLOAD_LIMIT_KBPS
+        {
+            return Err(ConfigError::BadValue {
+                key: "upload_limit_kbps",
+                problem: format!("must be at least {MIN_UPLOAD_LIMIT_KBPS}"),
+            });
+        }
         Ok(Self {
             quarantine_dir,
             output_dir,
+            state_dir,
             allowlist: file
                 .allowlist
                 .map(checked_allowlist)
@@ -176,6 +196,7 @@ mod tests {
             Config {
                 quarantine_dir: home.join("quarantine"),
                 output_dir: home.join("output"),
+                state_dir: home.join("state"),
                 allowlist: Allowlist::default(),
                 upload_limit_kbps: NonZeroU32::new(100).expect("nonzero"),
                 max_active: NonZeroUsize::new(2).expect("nonzero"),
@@ -199,6 +220,7 @@ mod tests {
             Config {
                 quarantine_dir: quarantine,
                 output_dir: output,
+                state_dir: config.state_dir.clone(),
                 allowlist: Allowlist::new(["flac"]),
                 upload_limit_kbps: NonZeroU32::new(50).expect("nonzero"),
                 max_active: NonZeroUsize::new(4).expect("nonzero"),
@@ -215,6 +237,7 @@ mod tests {
             ("max_active = 0".to_owned(), "max_active"),
             ("upload_limit_kbps = 'fast'".to_owned(), "upload_limit_kbps"),
             ("upload_limit_kbps = -1".to_owned(), "upload_limit_kbps"),
+            ("upload_limit_kbps = 15".to_owned(), "upload_limit_kbps"),
             ("allowlist = ['.mkv']".to_owned(), "allowlist"),
             (
                 format!("quarantine_dir = 'q'\noutput_dir = '{root}'"),

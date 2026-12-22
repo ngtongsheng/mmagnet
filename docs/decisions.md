@@ -31,3 +31,23 @@ a detection in a changed or localised format can never be released as `unscanned
 - Moving uses a hard link plus delete, which never replaces an existing file. Across volumes it copies.
 - Extensions other than avi and ass must be listed by Magika for the detected type, so an extension Magika does not
   know is always held as `type-mismatch`.
+
+## 2026-12-22 · task 04 · how the worker is started and reached
+- Rust's `Command::spawn` lets a child inherit every inheritable handle, so a program that captures `rsmagnet`'s output
+  would hang until the worker exits (measured: 6 s for a 6 s child). `CommandExt::inherit_handles` is unstable and
+  `unsafe` is forbidden, so the worker is started with PowerShell's `Start-Process`, which costs about 0.3 s.
+- The pipe admits its owner and SYSTEM only. A worker started from an elevated terminal is therefore out of reach for
+  normal ones until it exits.
+- A lock file in the state folder decides which worker is the only one. A new worker waits 5 s for it, in case the old one
+  is just exiting.
+- The queue, DHT table and lock live in `%LOCALAPPDATA%\rsmagnet\state` (`Config::state_dir`, not a config key).
+
+## 2026-12-22 · task 04 · how jobs behave
+- A job downloads into `<quarantine>/<job id>/files/`. The id is random and never reuses an existing folder.
+- No listening port: outgoing connections only, so there is no firewall prompt and nothing to forward.
+- After a restart, files on disk are checked while the torrent is still paused. A complete one never goes online.
+- A job being checked cannot be cancelled, because files are already leaving quarantine one by one.
+- Unsafe torrents and torrents without an allowlisted file end `rejected`. A file position that does not exist, missing disk
+  space and a magnet link without an answer within 5 minutes end `failed`.
+- `clean` removes the ended jobs from the list too, held ones included. Folders the queue does not know are left alone.
+- `upload_limit_kbps` must be at least 16: librqbit drops a peer whose 16 KiB request does not fit into one second.

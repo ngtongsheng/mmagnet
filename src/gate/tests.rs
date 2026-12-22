@@ -66,6 +66,7 @@ impl Fixture {
         let config = Config {
             quarantine_dir: self.root.path().join("quarantine"),
             output_dir: self.output_dir(),
+            state_dir: self.root.path().join("state"),
             allowlist: Allowlist::default(),
             upload_limit_kbps: NonZeroU32::MIN,
             max_active: NonZeroUsize::MIN,

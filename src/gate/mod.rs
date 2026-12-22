@@ -13,6 +13,8 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 use crate::config::Config;
 use crate::safety::allowlist::{Allowlist, FileClass, classify};
 use crate::safety::paths::{Rejection, TorrentEntry, check_paths};
@@ -58,7 +60,8 @@ impl fmt::Display for JobError {
 
 impl std::error::Error for JobError {}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum HeldReason {
     NotAllowlisted,
     TypeMismatch,

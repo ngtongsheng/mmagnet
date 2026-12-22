@@ -1,0 +1,816 @@
+//! The background worker: one process per user that owns the queue and all downloads. The CLI and the
+//! TUI are clients of it.
+
+pub mod ipc;
+pub mod queue;
+pub mod spawn;
+mod torrent;
+
+use std::collections::HashMap;
+use std::fs::{self, File, TryLockError};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use anyhow::Context;
+use interprocess::local_socket::tokio::Listener;
+use interprocess::local_socket::traits::tokio::Listener as _;
+use tokio::sync::Notify;
+
+use crate::config::Config;
+use crate::gate::scanner::Scanner;
+use crate::gate::{self, FinishedJob, Gate, HeldReason, JobError, ReleaseError, Verdict};
+use crate::safety::allowlist::{FileClass, classify, default_selection};
+use crate::safety::paths::{EntryKind, check_paths};
+use ipc::{
+    Cleaned, Client, Connection, Failure, FailureKind, JobStatus, Preview, PreviewFile, Progress,
+    Reply, Request, Response, Source,
+};
+use queue::{FileState, Job, JobFile, JobState, NewJob, Queue, QueueError};
+pub use torrent::Network;
+use torrent::{Metadata, MetadataError, Torrents, parse_magnet};
+
+/// A preview keeps a person waiting; a job in the queue can be more patient.
+const PREVIEW_TIMEOUT: Duration = Duration::from_secs(60);
+const FETCH_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+#[cfg(windows)]
+const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long a new worker waits for one that is just exiting.
+const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
+
+pub struct Options<S> {
+    /// Makes the antivirus for one job.
+    pub scanner: fn() -> S,
+    pub network: Network,
+    /// The worker exits after this long without unfinished jobs and without clients.
+    pub idle_timeout: Duration,
+}
+
+/// Connects to the user's worker and starts it if needed.
+pub fn connect(config: &Config) -> io::Result<Client> {
+    Client::connect_or_start(config, || {
+        spawn::detached(&std::env::current_exe()?, &[]).map(|_| ())
+    })
+}
+
+/// Holds the reason if the last worker failed to start: it has no console to print it on.
+fn log_file(config: &Config) -> PathBuf {
+    config.state_dir.join("worker.log")
+}
+
+/// What the `worker` argument of the binary runs.
+#[cfg(windows)]
+pub fn main() -> anyhow::Result<()> {
+    let config = Config::load()?;
+    let log = log_file(&config);
+    let options = Options {
+        scanner: || gate::defender::Defender,
+        network: Network::Public,
+        idle_timeout: IDLE_TIMEOUT,
+    };
+    let result = tokio::runtime::Runtime::new()
+        .context("cannot start the async runtime")
+        .and_then(|runtime| runtime.block_on(run(config, options)));
+    if let Err(e) = &result {
+        fs::write(&log, format!("{e:#}\n")).with_context(|| format!("{e:#}; also not logged"))?;
+    }
+    result
+}
+
+#[cfg(not(windows))]
+pub fn main() -> anyhow::Result<()> {
+    anyhow::bail!("the background worker only runs on Windows so far")
+}
+
+/// Serves clients and works through the queue until idle. Returns at once if a worker already runs.
+pub async fn run<S: Scanner + 'static>(config: Config, options: Options<S>) -> anyhow::Result<()> {
+    let idle_timeout = options.idle_timeout;
+    let Some((worker, listener, _lock)) = open(config, options).await? else {
+        return Ok(());
+    };
+    worker.resume();
+    worker.serve(listener, idle_timeout).await;
+    worker.torrents.shut_down().await;
+    Ok(())
+}
+
+type Opened<S> = (Arc<Worker<S>>, Listener, File);
+
+async fn open<S: Scanner + 'static>(
+    config: Config,
+    options: Options<S>,
+) -> anyhow::Result<Option<Opened<S>>> {
+    fs::create_dir_all(&config.state_dir)
+        .with_context(|| format!("cannot create {}", config.state_dir.display()))?;
+    let Some(lock) = lock_single_instance(&config.state_dir).await? else {
+        return Ok(None);
+    };
+    let queue = Queue::open(&config.state_dir)
+        .with_context(|| format!("cannot read the queue in {}", config.state_dir.display()))?;
+    let listener = ipc::listen(&config).context("cannot listen for clients")?;
+    match fs::remove_file(log_file(&config)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => {
+            return Err(e).context("cannot delete the old log");
+        }
+        _ => {}
+    }
+    let worker = Arc::new(Worker {
+        torrents: Torrents::new(&config, options.network),
+        scanner: options.scanner,
+        queue: Mutex::new(queue),
+        transfers: Mutex::new(HashMap::new()),
+        transfer_ended: Notify::new(),
+        user_changes: tokio::sync::Mutex::new(()),
+        config,
+    });
+    Ok(Some((worker, listener, lock)))
+}
+
+/// The lock lasts as long as the returned file is open, so a crash releases it too.
+async fn lock_single_instance(state_dir: &Path) -> io::Result<Option<File>> {
+    let file = File::create(state_dir.join("worker.lock"))?;
+    let deadline = Instant::now() + LOCK_TIMEOUT;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(Some(file)),
+            Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Err(TryLockError::WouldBlock) => return Ok(None),
+            Err(TryLockError::Error(e)) => return Err(e),
+        }
+    }
+}
+
+/// A job that is being fetched or downloaded right now.
+#[derive(Default)]
+struct Transfer {
+    cancel: Arc<Notify>,
+    progress: Option<Progress>,
+}
+
+/// Why a job ended early.
+struct Ending {
+    state: JobState,
+    detail: String,
+}
+
+impl Ending {
+    fn rejected(reason: impl ToString) -> Self {
+        Self {
+            state: JobState::Rejected,
+            detail: reason.to_string(),
+        }
+    }
+
+    fn failed(reason: impl ToString) -> Self {
+        Self {
+            state: JobState::Failed,
+            detail: reason.to_string(),
+        }
+    }
+}
+
+impl From<MetadataError> for Ending {
+    fn from(error: MetadataError) -> Self {
+        match error {
+            MetadataError::Unsafe(_) => Self::rejected(error),
+            MetadataError::Unavailable(_) => Self::failed(error),
+        }
+    }
+}
+
+impl From<MetadataError> for Failure {
+    fn from(error: MetadataError) -> Self {
+        let kind = match error {
+            MetadataError::Unsafe(_) => FailureKind::Refused,
+            MetadataError::Unavailable(_) => FailureKind::Failed,
+        };
+        Self::new(kind, error)
+    }
+}
+
+impl From<QueueError> for Failure {
+    fn from(error: QueueError) -> Self {
+        let kind = match error {
+            QueueError::NoSuchJob(_) => FailureKind::NoSuchJob,
+            QueueError::Duplicate(_) | QueueError::NotAllowed { .. } | QueueError::Save(_) => {
+                FailureKind::Failed
+            }
+        };
+        Self::new(kind, error)
+    }
+}
+
+struct Worker<S> {
+    config: Config,
+    scanner: fn() -> S,
+    torrents: Torrents,
+    /// Lock order: `transfers` before `queue`.
+    queue: Mutex<Queue>,
+    transfers: Mutex<HashMap<String, Transfer>>,
+    transfer_ended: Notify,
+    /// Held while the user releases or cleans, so the two cannot touch the same files at once.
+    user_changes: tokio::sync::Mutex<()>,
+}
+
+/// Every change under these locks is complete before anything can panic.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl<S: Scanner + 'static> Worker<S> {
+    async fn serve(self: &Arc<Self>, listener: Listener, idle_timeout: Duration) {
+        // Every client task holds a clone, so the count tells how many are connected.
+        let clients = Arc::new(());
+        let mut tick = tokio::time::interval((idle_timeout / 4).min(Duration::from_secs(1)));
+        let mut busy_until = Instant::now();
+        loop {
+            tokio::select! {
+                accepted = listener.accept() => match accepted {
+                    Ok(stream) => {
+                        let connection = Connection::new(stream);
+                        tokio::spawn(self.clone().converse(connection, clients.clone()));
+                    }
+                    // The client is gone again. Pause, in case the error is permanent.
+                    Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+                },
+                _ = tick.tick() => {}
+            }
+            let unfinished = || lock(&self.queue).jobs().iter().any(|j| !j.state.is_final());
+            if Arc::strong_count(&clients) > 1 || unfinished() {
+                busy_until = Instant::now();
+            } else if busy_until.elapsed() >= idle_timeout {
+                return;
+            }
+        }
+    }
+
+    async fn converse(self: Arc<Self>, mut connection: Connection, _connected: Arc<()>) {
+        loop {
+            let received = ipc::receive(&mut connection).await;
+            // After a broken message nobody knows where the next one starts.
+            let broken = received.is_err();
+            let reply = match received {
+                Ok(Some(request)) => self.answer(request).await,
+                Ok(None) => return,
+                Err(e) => Err(invalid(e)),
+            };
+            if ipc::reply(&mut connection, &reply).await.is_err() || broken {
+                return;
+            }
+        }
+    }
+
+    async fn answer(self: &Arc<Self>, request: Request) -> Reply {
+        match request {
+            Request::Ping => Ok(Response::Pong),
+            Request::Preview { source } => self.preview(source).await.map(Response::Preview),
+            Request::Add { source, files } => {
+                self.add(source, files).map(|id| Response::Added { id })
+            }
+            Request::List => Ok(Response::Jobs(self.list())),
+            Request::Cancel { id } => self.cancel(&id).await.map(|()| Response::Cancelled),
+            Request::Release { id, file } => self
+                .release(id, file)
+                .await
+                .map(|path| Response::Released { path }),
+            Request::Clean => self.clean().await.map(Response::Cleaned),
+        }
+    }
+
+    async fn preview(&self, source: Source) -> Result<Preview, Failure> {
+        let metadata = match source {
+            Source::Torrent(torrent) => parse_added(torrent)??,
+            Source::Magnet(link) => {
+                parse_magnet(&link).map_err(invalid)?;
+                self.fetch(&link, PREVIEW_TIMEOUT).await?
+            }
+        };
+        let safe = check_paths(&metadata.name, &metadata.entries)
+            .map_err(|rejection| Failure::new(FailureKind::Refused, rejection))?;
+        let files = safe
+            .entries()
+            .iter()
+            .zip(&metadata.sizes)
+            .enumerate()
+            .filter(|(_, (entry, _))| entry.kind == EntryKind::File)
+            .map(|(index, (entry, &size))| PreviewFile {
+                index,
+                path: entry.path.clone(),
+                size,
+                allowlisted: entry.path.last().is_some_and(|name| {
+                    classify(name, &self.config.allowlist) == FileClass::Allowlisted
+                }),
+            })
+            .collect();
+        Ok(Preview {
+            name: metadata.name,
+            info_hash: metadata.info_hash,
+            files,
+        })
+    }
+
+    async fn fetch(&self, magnet: &str, timeout: Duration) -> Result<Metadata, MetadataError> {
+        tokio::time::timeout(timeout, self.torrents.fetch(magnet))
+            .await
+            .unwrap_or_else(|_| {
+                Err(MetadataError::Unavailable(format!(
+                    "no peer sent the torrent's file list within {} s",
+                    timeout.as_secs()
+                )))
+            })
+    }
+
+    fn add(
+        self: &Arc<Self>,
+        source: Source,
+        requested: Option<Vec<usize>>,
+    ) -> Result<String, Failure> {
+        if requested.as_ref().is_some_and(Vec::is_empty) {
+            return Err(invalid("no files picked"));
+        }
+        let new = match source {
+            Source::Magnet(link) => {
+                let (info_hash, name) = parse_magnet(&link).map_err(invalid)?;
+                NewJob {
+                    name,
+                    info_hash,
+                    magnet: Some(link),
+                    torrent: None,
+                    requested,
+                }
+            }
+            Source::Torrent(torrent) => {
+                // An unsafe torrent still becomes a job, so its rejection shows up in the queue.
+                let (info_hash, name) = match parse_added(torrent.clone())? {
+                    Ok(metadata) => (metadata.info_hash, Some(metadata.name)),
+                    Err(_) => (torrent::info_hash(&torrent).map_err(invalid)?, None),
+                };
+                NewJob {
+                    name,
+                    info_hash,
+                    magnet: None,
+                    torrent: Some(torrent),
+                    requested,
+                }
+            }
+        };
+        let id = lock(&self.queue).add(new, |id| {
+            // Unreadable counts as taken.
+            self.job_dir(id).try_exists().unwrap_or(true)
+        })?;
+        self.start_transfers();
+        Ok(id)
+    }
+
+    fn list(&self) -> Vec<JobStatus> {
+        let transfers = lock(&self.transfers);
+        lock(&self.queue)
+            .jobs()
+            .iter()
+            .map(|job| JobStatus {
+                job: job.clone(),
+                progress: transfers.get(&job.id).and_then(|t| t.progress),
+            })
+            .collect()
+    }
+
+    /// Returns once the download has stopped. Its data stays until the user cleans.
+    async fn cancel(&self, id: &str) -> Result<(), Failure> {
+        lock(&self.queue).change(id, |job| job.state = JobState::Cancelled)?;
+        if let Some(transfer) = lock(&self.transfers).get(id) {
+            transfer.cancel.notify_one();
+        }
+        loop {
+            let ended = self.transfer_ended.notified();
+            if !lock(&self.transfers).contains_key(id) {
+                return Ok(());
+            }
+            ended.await;
+        }
+    }
+
+    async fn release(self: &Arc<Self>, id: String, file: usize) -> Result<PathBuf, Failure> {
+        let _exclusive = self.user_changes.lock().await;
+        let worker = self.clone();
+        // Moving to another volume copies the whole file.
+        tokio::task::spawn_blocking(move || worker.release_blocking(&id, file))
+            .await
+            .map_err(|e| Failure::new(FailureKind::Failed, e))?
+    }
+
+    fn release_blocking(&self, id: &str, file: usize) -> Result<PathBuf, Failure> {
+        let failed = |problem: String| Failure::new(FailureKind::Failed, problem);
+        let job = lock(&self.queue).get(id)?.clone();
+        let state = job.files.iter().find(|f| f.index == file).map(|f| &f.state);
+        let Some(FileState::Held { reason, .. }) = state else {
+            return Err(invalid(format!("job {id} holds no file {file}")));
+        };
+        if job.state != JobState::Held {
+            return Err(failed(format!("job {id} is still {}", job.state)));
+        }
+        let metadata = self.saved_metadata(id).map_err(|e| failed(e.detail))?;
+        let files_dir = self.files_dir(id);
+        let finished = FinishedJob {
+            dir: &files_dir,
+            torrent_name: &metadata.name,
+            entries: &metadata.entries,
+        };
+        let path = gate::release(&finished, file, *reason, &self.config.output_dir).map_err(
+            |e| match e {
+                ReleaseError::Refused(_) | ReleaseError::Job(_) => {
+                    Failure::new(FailureKind::Refused, e)
+                }
+                ReleaseError::Move(_) => Failure::new(FailureKind::Failed, e),
+            },
+        )?;
+        let is_held = |f: &JobFile| matches!(f.state, FileState::Held { .. });
+        let last = job.files.iter().filter(|f| is_held(f)).count() == 1;
+        let leftovers = if last {
+            remove_folder(&self.job_dir(id)).err()
+        } else {
+            None
+        };
+        lock(&self.queue).change(id, |job| {
+            if let Some(released) = job.files.iter_mut().find(|f| f.index == file) {
+                released.state = FileState::Released { path: path.clone() };
+            }
+            if last {
+                job.state = JobState::Done;
+                job.detail = leftovers.map(leftovers_message);
+            }
+        })?;
+        Ok(path)
+    }
+
+    async fn clean(self: &Arc<Self>) -> Result<Cleaned, Failure> {
+        let _exclusive = self.user_changes.lock().await;
+        let worker = self.clone();
+        tokio::task::spawn_blocking(move || worker.clean_blocking())
+            .await
+            .map_err(|e| Failure::new(FailureKind::Failed, e))
+    }
+
+    fn clean_blocking(&self) -> Cleaned {
+        let ended: Vec<String> = {
+            // A cancelled job can still be closing its files.
+            let transfers = lock(&self.transfers);
+            lock(&self.queue)
+                .jobs()
+                .iter()
+                .filter(|job| job.state.is_final() && !transfers.contains_key(&job.id))
+                .map(|job| job.id.clone())
+                .collect()
+        };
+        let mut cleaned = Cleaned {
+            ids: Vec::new(),
+            problems: Vec::new(),
+        };
+        for id in ended {
+            let removed = remove_folder(&self.job_dir(&id))
+                .map_err(QueueError::Save)
+                .and_then(|()| lock(&self.queue).remove(&id));
+            match removed {
+                Ok(()) => cleaned.ids.push(id),
+                Err(QueueError::Save(e)) => cleaned.problems.push(format!("job {id}: {e}")),
+                Err(e) => cleaned.problems.push(e.to_string()),
+            }
+        }
+        cleaned
+    }
+
+    /// Continues after a restart. Jobs being checked are complete, so they go straight to the gate.
+    fn resume(self: &Arc<Self>) {
+        let complete: Vec<String> = lock(&self.queue)
+            .jobs()
+            .iter()
+            .filter(|job| job.state == JobState::Checking)
+            .map(|job| job.id.clone())
+            .collect();
+        for id in complete {
+            tokio::spawn(self.clone().check(id));
+        }
+        self.start_transfers();
+    }
+
+    /// Starts queued jobs, oldest first, while there is room.
+    fn start_transfers(self: &Arc<Self>) {
+        let mut transfers = lock(&self.transfers);
+        let queue = lock(&self.queue);
+        for job in queue.jobs() {
+            if transfers.len() >= self.config.max_active.get() {
+                return;
+            }
+            if job.state == JobState::Queued && !transfers.contains_key(&job.id) {
+                let transfer = Transfer::default();
+                let cancel = transfer.cancel.clone();
+                transfers.insert(job.id.clone(), transfer);
+                tokio::spawn(self.clone().transfer(job.clone(), cancel));
+            }
+        }
+    }
+
+    /// Takes one job from the queue to the gate.
+    async fn transfer(self: Arc<Self>, job: Job, cancel: Arc<Notify>) {
+        let mut result = tokio::select! {
+            result = self.download(&job) => result,
+            // The state is `Cancelled` already.
+            () = cancel.notified() => Ok(()),
+        };
+        // Before anything else: the gate needs files that nobody writes to, and nothing may seed.
+        if let Err(e) = self.torrents.stop(&job.info_hash).await {
+            result = Err(Ending::failed(format!("the download did not stop: {e:#}")));
+        }
+        let complete = result.is_ok();
+        let changed = match result {
+            Ok(()) => self.advance(&job.id, |job| job.state = JobState::Checking),
+            Err(ending) => self.end(&job.id, ending.state, Some(ending.detail)),
+        };
+        lock(&self.transfers).remove(&job.id);
+        self.transfer_ended.notify_waiters();
+        self.start_transfers();
+        if complete && changed {
+            self.check(job.id).await;
+        }
+    }
+
+    async fn download(&self, job: &Job) -> Result<(), Ending> {
+        let id = job.id.as_str();
+        // A failed change means the job was cancelled or cannot be saved; either way it has ended.
+        let ended = || Ending::failed("the job has already ended");
+        if !self.advance(id, |job| job.state = JobState::Fetching) {
+            return Err(ended());
+        }
+        let metadata = match (self.saved_torrent(id)?, &job.magnet) {
+            (Some(torrent), _) => Metadata::parse(torrent)?,
+            (None, Some(magnet)) => {
+                let metadata = self.fetch(magnet, FETCH_TIMEOUT).await?;
+                lock(&self.queue)
+                    .save_torrent(id, &metadata.torrent)
+                    .map_err(Ending::failed)?;
+                metadata
+            }
+            (None, None) => return Err(Ending::failed("the job's .torrent file is gone")),
+        };
+        let safe = check_paths(&metadata.name, &metadata.entries).map_err(Ending::rejected)?;
+        let selected = match &job.requested {
+            Some(requested) => {
+                let mut selected = requested.clone();
+                selected.sort_unstable();
+                selected.dedup();
+                selected
+            }
+            None => default_selection(safe, &self.config.allowlist),
+        };
+        if selected.is_empty() {
+            return Err(Ending::rejected("no file in it is on the allowlist"));
+        }
+        let files = selected
+            .iter()
+            .map(|&index| {
+                let entry = safe
+                    .entries()
+                    .get(index)
+                    .filter(|entry| entry.kind == EntryKind::File)
+                    .ok_or_else(|| Ending::failed(format!("the torrent has no file {index}")))?;
+                Ok(JobFile {
+                    index,
+                    path: entry.path.clone(),
+                    size: metadata.sizes[index],
+                    state: FileState::Pending,
+                })
+            })
+            .collect::<Result<Vec<_>, Ending>>()?;
+
+        let folder = self.files_dir(id);
+        self.prepare_folder(&folder, files.iter().map(|file| file.size))
+            .map_err(Ending::failed)?;
+        let started = self.advance(id, |job| {
+            job.name = Some(metadata.name.clone());
+            job.files = files;
+            job.state = JobState::Downloading;
+        });
+        if !started {
+            return Err(ended());
+        }
+        self.torrents
+            .download(&metadata, selected, &folder, |progress| {
+                if let Some(transfer) = lock(&self.transfers).get_mut(id) {
+                    transfer.progress = Some(progress);
+                }
+            })
+            .await
+            .map_err(|e| Ending::failed(format!("{e:#}")))
+    }
+
+    /// A folder that exists belongs to an interrupted download, which has claimed its space already.
+    fn prepare_folder(
+        &self,
+        folder: &Path,
+        sizes: impl Iterator<Item = u64>,
+    ) -> anyhow::Result<()> {
+        if folder.try_exists()? {
+            return Ok(());
+        }
+        let quarantine = &self.config.quarantine_dir;
+        fs::create_dir_all(quarantine)
+            .with_context(|| format!("cannot create {}", quarantine.display()))?;
+        let needed = sizes.fold(0, u64::saturating_add);
+        let free = fs4::available_space(quarantine).context("cannot read the free disk space")?;
+        if needed > free {
+            anyhow::bail!("not enough disk space: {needed} bytes needed, {free} free");
+        }
+        fs::create_dir_all(folder).context("cannot create the job's folder")
+    }
+
+    /// Runs the gate on a stopped, complete download.
+    async fn check(self: Arc<Self>, id: String) {
+        let worker = self.clone();
+        let job_id = id.clone();
+        let result = tokio::task::spawn_blocking(move || worker.check_blocking(&job_id)).await;
+        let (state, detail) = match result {
+            Ok(Ok(ending)) => ending,
+            Ok(Err(ending)) => (ending.state, Some(ending.detail)),
+            Err(e) => (JobState::Failed, Some(format!("the checks crashed: {e}"))),
+        };
+        self.end(&id, state, detail);
+    }
+
+    fn check_blocking(&self, id: &str) -> Result<(JobState, Option<String>), Ending> {
+        let metadata = self.saved_metadata(id)?;
+        check_paths(&metadata.name, &metadata.entries).map_err(Ending::rejected)?;
+        let files_dir = self.files_dir(id);
+        let finished = FinishedJob {
+            dir: &files_dir,
+            torrent_name: &metadata.name,
+            entries: &metadata.entries,
+        };
+        let mut gate = Gate::new(&self.config, (self.scanner)())
+            .map_err(|e| Ending::failed(format!("cannot load the file type model: {e}")))?;
+        let files = lock(&self.queue)
+            .get(id)
+            .map_err(Ending::failed)?
+            .files
+            .clone();
+        let mut held = Vec::new();
+        for file in files {
+            // One file at a time, so a restart repeats only the check that was interrupted.
+            let state = if file.state == FileState::Pending {
+                let verdicts = gate
+                    .process(&finished, &[file.index])
+                    .map_err(|e| match e {
+                        JobError::Unsafe(_) => Ending::rejected(e),
+                        JobError::NoSuchFile(_) => Ending::failed(e),
+                    })?;
+                let state = verdicts.into_iter().next().map_or_else(
+                    || FileState::Held {
+                        reason: HeldReason::Unscanned,
+                        detail: "the gate gave no verdict".to_owned(),
+                    },
+                    |verdict| match verdict {
+                        Verdict::Clean(path) => FileState::Clean { path },
+                        Verdict::Held(held) => FileState::Held {
+                            reason: held.reason,
+                            detail: held.detail,
+                        },
+                    },
+                );
+                lock(&self.queue)
+                    .change(id, |job| {
+                        if let Some(f) = job.files.iter_mut().find(|f| f.index == file.index) {
+                            f.state = state.clone();
+                        }
+                    })
+                    .map_err(Ending::failed)?;
+                state
+            } else {
+                file.state
+            };
+            if matches!(state, FileState::Held { .. }) {
+                held.push(file.index);
+            }
+        }
+        let (state, leftovers) = if held.is_empty() {
+            (JobState::Done, remove_folder(&self.job_dir(id)))
+        } else {
+            (JobState::Held, remove_all_but(&finished, &held))
+        };
+        Ok((state, leftovers.err().map(leftovers_message)))
+    }
+
+    /// Saves a change to a running job. If it returns false the job must not go on: it was
+    /// cancelled meanwhile, or the change could not be saved.
+    fn advance(&self, id: &str, edit: impl FnOnce(&mut Job)) -> bool {
+        let mut queue = lock(&self.queue);
+        match queue.change(id, edit) {
+            Ok(()) => true,
+            Err(e @ QueueError::Save(_)) => {
+                queue.fail_unsaved(id, &e);
+                false
+            }
+            Err(_) => false,
+        }
+    }
+
+    fn end(&self, id: &str, state: JobState, detail: Option<String>) -> bool {
+        self.advance(id, |job| {
+            job.state = state;
+            job.detail = detail;
+        })
+    }
+
+    fn saved_torrent(&self, id: &str) -> Result<Option<Vec<u8>>, Ending> {
+        lock(&self.queue)
+            .torrent(id)
+            .map_err(|e| Ending::failed(format!("cannot read the job's .torrent file: {e}")))
+    }
+
+    fn saved_metadata(&self, id: &str) -> Result<Metadata, Ending> {
+        let torrent = self
+            .saved_torrent(id)?
+            .ok_or_else(|| Ending::failed("the job's .torrent file is gone"))?;
+        Ok(Metadata::parse(torrent)?)
+    }
+
+    fn job_dir(&self, id: &str) -> PathBuf {
+        self.config.quarantine_dir.join(id)
+    }
+
+    /// The folder the torrent's paths are relative to.
+    fn files_dir(&self, id: &str) -> PathBuf {
+        self.job_dir(id).join("files")
+    }
+}
+
+fn invalid(problem: impl ToString) -> Failure {
+    Failure::new(FailureKind::Invalid, problem)
+}
+
+/// The outer error is for bytes that are no torrent at all, the inner one for an unsafe torrent.
+fn parse_added(torrent: Vec<u8>) -> Result<Result<Metadata, MetadataError>, Failure> {
+    if torrent.len() > ipc::MAX_TORRENT_BYTES {
+        return Err(invalid(".torrent file is too large"));
+    }
+    match Metadata::parse(torrent) {
+        Err(e @ MetadataError::Unavailable(_)) => Err(invalid(e)),
+        parsed => Ok(parsed),
+    }
+}
+
+fn remove_folder(folder: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(folder) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Deletes what librqbit wrote besides the held files: fragments of files the user did not pick, and
+/// folders that are empty now.
+fn remove_all_but(job: &FinishedJob<'_>, held: &[usize]) -> io::Result<()> {
+    let mut folders = Vec::new();
+    for (index, entry) in job.entries.iter().enumerate() {
+        let path: PathBuf = job
+            .dir
+            .iter()
+            .chain(entry.path.iter().map(AsRef::as_ref))
+            .collect();
+        folders.extend(
+            path.ancestors()
+                .skip(1)
+                .take(entry.path.len() - 1)
+                .map(Path::to_owned),
+        );
+        if entry.kind == EntryKind::File && !held.contains(&index) {
+            match fs::remove_file(&path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+    }
+    // Longest first, so a folder comes after everything inside it.
+    folders.sort_unstable_by_key(|folder| std::cmp::Reverse(folder.as_os_str().len()));
+    folders.dedup();
+    for folder in folders {
+        match fs::remove_dir(&folder) {
+            Err(e)
+                if !matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::DirectoryNotEmpty
+                ) =>
+            {
+                return Err(e);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn leftovers_message(error: io::Error) -> String {
+    format!("some leftovers are still in quarantine, clean up to retry: {error}")
+}
+
+#[cfg(test)]
+mod tests;
