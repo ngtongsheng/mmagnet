@@ -109,6 +109,7 @@ impl PersistentDht {
         cancellation_token: Option<CancellationToken>,
         bind_device: Option<&'a BindDevice>,
         outbound_policy: Option<librqbit_core::network_policy::OutboundPolicy>,
+        name_lookup: Option<librqbit_core::name_lookup::NameLookup>,
     ) -> BoxFuture<'a, anyhow::Result<Dht>> {
         async move {
             let config_filename = match persistence_config.config_filename {
@@ -170,6 +171,7 @@ impl PersistentDht {
                 cancellation_token,
                 bind_device,
                 outbound_policy,
+                name_lookup,
                 ..Default::default()
             };
             let dht = DhtState::with_config(dht_config).await?;

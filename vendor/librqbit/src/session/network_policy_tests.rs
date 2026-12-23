@@ -306,6 +306,7 @@ async fn restored_dht_preserves_outbound_policy() {
         None,
         None,
         None,
+        None,
     )
     .await
     .unwrap();
@@ -335,6 +336,7 @@ async fn restored_dht_preserves_outbound_policy() {
         Some(crate::OutboundPolicy::new(move |addr| {
             addr.port() != address.port()
         })),
+        None,
     )
     .await
     .unwrap();

@@ -968,6 +968,7 @@ struct DhtWorker {
     socket: UdpSocket,
     dht: Arc<DhtState>,
     outbound_policy: Option<librqbit_core::network_policy::OutboundPolicy>,
+    name_lookup: librqbit_core::name_lookup::NameLookup,
 }
 
 // Windows fails recv_from on a UDP socket with these for a single datagram, and the socket keeps
@@ -996,10 +997,11 @@ impl DhtWorker {
     }
 
     async fn bootstrap_hostname(&self, hostname: &str) -> crate::Result<()> {
-        let addrs = tokio::net::lookup_host(hostname)
+        let addrs = self
+            .name_lookup
+            .lookup_host_port(hostname)
             .await
-            .map_err(|err| Error::lookup(hostname, err))?
-            .collect::<Vec<_>>();
+            .map_err(|err| Error::lookup(hostname, err))?;
         let v4 = RecursiveRequest::find_node_for_routing_table(
             self.dht.clone(),
             self.dht.id,
@@ -1317,6 +1319,9 @@ pub struct DhtConfig<'a> {
     pub bind_device: Option<&'a BindDevice>,
     /// Checked before every datagram send, including replies and restored nodes.
     pub outbound_policy: Option<librqbit_core::network_policy::OutboundPolicy>,
+    /// Looks up the names in `bootstrap_addrs`. Without it the system resolver does, or nothing
+    /// if there is a `bind_device`.
+    pub name_lookup: Option<librqbit_core::name_lookup::NameLookup>,
 }
 
 impl DhtState {
@@ -1355,6 +1360,10 @@ impl DhtState {
                 .unwrap_or_else(|| crate::DHT_BOOTSTRAP.iter().map(|v| v.to_string()).collect());
 
             let token = config.cancellation_token.take().unwrap_or_default();
+            let name_lookup = librqbit_core::name_lookup::NameLookup::for_socket(
+                config.name_lookup.take(),
+                config.bind_device.is_some(),
+            );
 
             let (in_tx, in_rx) = unbounded_channel();
             let state = Arc::new(Self::new_internal(
@@ -1378,6 +1387,7 @@ impl DhtState {
                             socket,
                             dht: state,
                             outbound_policy: config.outbound_policy,
+                            name_lookup,
                         };
                         worker.start(in_rx, &bootstrap_addrs).await
                     }

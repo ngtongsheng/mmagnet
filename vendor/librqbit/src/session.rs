@@ -469,6 +469,11 @@ pub struct SessionOptions {
     /// This does not cover HTTP, incoming traffic, local discovery or UPnP.
     pub outbound_policy: Option<librqbit_core::network_policy::OutboundPolicy>,
 
+    /// Looks up the names of UDP trackers and DHT bootstrap nodes. Without it the system resolver
+    /// does, except in a session that is bound to a device: there every such name fails.
+    /// `http_client` has its own resolver.
+    pub name_lookup: Option<librqbit_core::name_lookup::NameLookup>,
+
     pub default_storage_factory: Option<BoxStorageFactory>,
 
     pub cancellation_token: Option<CancellationToken>,
@@ -525,6 +530,7 @@ impl Default for SessionOptions {
             connect: None,
             http_client: None,
             outbound_policy: None,
+            name_lookup: None,
             default_storage_factory: None,
             cancellation_token: None,
             concurrent_init_limit: None,
@@ -660,6 +666,7 @@ impl Session {
                         Some(token.clone()),
                         bind_device.as_ref(),
                         opts.outbound_policy.clone(),
+                        opts.name_lookup.clone(),
                     )
                     .await
                     .context("error initializing persistent DHT")?
@@ -671,6 +678,7 @@ impl Session {
                         cancellation_token: Some(token.child_token()),
                         bind_device: bind_device.as_ref(),
                         outbound_policy: opts.outbound_policy.clone(),
+                        name_lookup: opts.name_lookup.clone(),
                         ..Default::default()
                     })
                     .await
@@ -814,6 +822,7 @@ impl Session {
                 token.clone(),
                 bind_device.as_ref(),
                 opts.outbound_policy,
+                opts.name_lookup,
             )
             .await
             .context("error creating UDP tracker client")?;

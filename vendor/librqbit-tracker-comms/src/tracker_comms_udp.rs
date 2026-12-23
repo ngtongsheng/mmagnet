@@ -245,6 +245,7 @@ struct ClientLocked {
 struct ClientShared {
     sock: UdpSocket,
     outbound_policy: Option<librqbit_core::network_policy::OutboundPolicy>,
+    name_lookup: librqbit_core::name_lookup::NameLookup,
     locked: RwLock<ClientLocked>,
 }
 
@@ -270,14 +271,17 @@ impl UdpTrackerClient {
         cancel_token: CancellationToken,
         bind_device: Option<&BindDevice>,
     ) -> anyhow::Result<Self> {
-        Self::new_with_policy(cancel_token, bind_device, None).await
+        Self::new_with_policy(cancel_token, bind_device, None, None).await
     }
 
     /// The policy is re-evaluated for every request, including cached connections.
+    /// Without `name_lookup` the system resolver looks trackers up, or nothing if there is a
+    /// `bind_device`.
     pub async fn new_with_policy(
         cancel_token: CancellationToken,
         bind_device: Option<&BindDevice>,
         outbound_policy: Option<librqbit_core::network_policy::OutboundPolicy>,
+        name_lookup: Option<librqbit_core::name_lookup::NameLookup>,
     ) -> anyhow::Result<Self> {
         let addr = SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0);
         let sock = UdpSocket::bind_udp(
@@ -293,6 +297,10 @@ impl UdpTrackerClient {
             state: Arc::new(ClientShared {
                 sock,
                 outbound_policy,
+                name_lookup: librqbit_core::name_lookup::NameLookup::for_socket(
+                    name_lookup,
+                    bind_device.is_some(),
+                ),
                 locked: RwLock::new(Default::default()),
             }),
         };
@@ -303,6 +311,10 @@ impl UdpTrackerClient {
         });
 
         Ok(client)
+    }
+
+    pub(crate) fn name_lookup(&self) -> &librqbit_core::name_lookup::NameLookup {
+        &self.state.name_lookup
     }
 
     async fn run(self) -> anyhow::Result<()> {
@@ -533,6 +545,7 @@ mod policy_tests {
             cancel.clone(),
             None,
             Some(OutboundPolicy::new(move |_| state.load(Ordering::SeqCst))),
+            None,
         )
         .await
         .unwrap();
