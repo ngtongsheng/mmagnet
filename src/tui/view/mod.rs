@@ -6,6 +6,7 @@ mod job;
 mod picker;
 pub mod questions;
 mod queue;
+mod settings;
 
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
@@ -81,6 +82,7 @@ pub fn draw(frame: &mut Frame, app: &App, regions: &mut Regions) {
         paragraph(frame, message.inner(Margin::new(2, 0)), problem);
     }
     add::draw(frame, regions, app);
+    settings::draw(frame, regions, app);
     if let Some(dialog) = &app.dialog {
         modal(frame, regions, &dialog.modal, None);
     }

@@ -48,6 +48,12 @@ pub(super) fn draw(frame: &mut Frame, regions: &mut Regions, area: Rect, app: &A
         danger: false,
         action: Action::StartAdd,
     };
+    let settings = Button {
+        label: "Settings",
+        key: KeyCode::Char('s'),
+        danger: false,
+        action: Action::OpenSettings,
+    };
     let mut buttons = vec![add];
     // A blank row under the border and one above the message.
     let list = Rect {
@@ -58,6 +64,7 @@ pub(super) fn draw(frame: &mut Frame, regions: &mut Regions, area: Rect, app: &A
     if app.jobs.is_empty() {
         let empty = Paragraph::new("Nothing here yet. Press a to add a torrent.").fg(theme::DIM);
         frame.render_widget(empty, cell(list, 3, 1, list.width));
+        buttons.push(settings);
         return View { block, buttons };
     }
     buttons.push(Button {
@@ -72,6 +79,7 @@ pub(super) fn draw(frame: &mut Frame, regions: &mut Regions, area: Rect, app: &A
     if app.deletable().is_some() {
         buttons.push(delete_button());
     }
+    buttons.push(settings);
 
     let visible = usize::from((list.height + 1) / PITCH);
     let top = app

@@ -16,6 +16,7 @@ use super::super::input::handle;
 use super::*;
 
 mod add;
+mod settings;
 
 const HOSTILE: &str = "Sh\u{1b}[31mow\r\n\u{202E}\u{200B}";
 
@@ -145,7 +146,8 @@ fn a_small_window_drops_the_upload_speed_first() {
             "● downloading",
             "↓ 1.2 MiB/s │",
             "q quit",
-            "Add a     Open ⏎     Files f     Delete d",
+            // Five buttons leave no room for their key hints.
+            "  Add     Open     Files     Delete     Settings  ",
         ],
     );
     assert_eq!(screen.matches("50.0 KiB/s").count(), 1, "{screen}");

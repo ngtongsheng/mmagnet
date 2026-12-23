@@ -16,6 +16,7 @@ mod view;
 mod widgets;
 
 use std::io::{self, stdout};
+use std::mem;
 use std::panic;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
@@ -24,7 +25,8 @@ use std::time::{Duration, Instant};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event};
 use ratatui::crossterm::execute;
-use rsmagnet::config::{Config, downloads_dir};
+use rsmagnet::config::{Config, ConfigError, downloads_dir};
+use rsmagnet::settings::{Saved, SettingsChange};
 use rsmagnet::worker::ipc::{Request, Response};
 
 use app::App;
@@ -34,7 +36,11 @@ use clicks::Regions;
 const TICK: Duration = Duration::from_millis(100);
 const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 
-type Answer = (Request, Result<Response, String>);
+/// What a request's thread hands back.
+enum Answer {
+    Worker(Request, Result<Response, String>),
+    Settings(Result<Saved, ConfigError>),
+}
 
 /// Runs until the user quits. The terminal is restored on an error, and on a panic by the hooks that
 /// `open_terminal` installs.
@@ -68,14 +74,22 @@ fn event_loop(terminal: &mut DefaultTerminal, config: &Config) -> io::Result<()>
     let mut listing = false;
     let mut listed_at: Option<Instant> = None;
     while !app.quit {
-        for (request, reply) in received.try_iter() {
-            if request == Request::List {
-                listing = false;
-            } else {
-                // Show the effect of the action at once.
-                listed_at = None;
+        for answer in received.try_iter() {
+            // Show the effect of an action at once.
+            match answer {
+                Answer::Worker(Request::List, reply) => {
+                    listing = false;
+                    app.receive(&Request::List, reply);
+                }
+                Answer::Worker(request, reply) => {
+                    listed_at = None;
+                    app.receive(&request, reply);
+                }
+                Answer::Settings(saved) => {
+                    listed_at = None;
+                    app.settings_saved(saved);
+                }
             }
-            app.receive(&request, reply);
         }
         if !listing && listed_at.is_none_or(|at| at.elapsed() >= REFRESH_INTERVAL) {
             send(config, Request::List, &answers);
@@ -86,6 +100,10 @@ fn event_loop(terminal: &mut DefaultTerminal, config: &Config) -> io::Result<()>
         input::read(&mut app, &mut regions, TICK, next_event, |request| {
             send(config, request, &answers)
         })?;
+        if mem::take(&mut app.settings_wanted) {
+            // Anew each time: the file can be edited by hand or by `config set`.
+            app.show_settings(Config::load());
+        }
     }
     Ok(())
 }
@@ -96,12 +114,28 @@ fn send(config: &Config, request: Request, answers: &Sender<Answer>) {
     let config = config.clone();
     let answers = answers.clone();
     thread::spawn(move || {
-        let reply = rsmagnet::worker::connect(&config)
-            .and_then(|mut client| client.request(&request))
-            .map_err(|e| format!("no background worker: {e}"))
-            .and_then(|reply| reply.map_err(|failure| failure.message));
+        let answer = match request {
+            // Writes the file first, and never starts a worker.
+            Request::SetLimits {
+                upload_limit_kbps,
+                max_active,
+            } => {
+                let change = SettingsChange {
+                    upload_limit_kbps: Some(upload_limit_kbps.get()),
+                    max_active: u32::try_from(max_active.get()).ok(),
+                };
+                Answer::Settings(change.save())
+            }
+            request => {
+                let reply = rsmagnet::worker::connect(&config)
+                    .and_then(|mut client| client.request(&request))
+                    .map_err(|e| format!("no background worker: {e}"))
+                    .and_then(|reply| reply.map_err(|failure| failure.message));
+                Answer::Worker(request, reply)
+            }
+        };
         // Fails only if the interface has closed, and then nobody wants the answer.
-        let _ = answers.send((request, reply));
+        let _ = answers.send(answer);
     });
 }
 

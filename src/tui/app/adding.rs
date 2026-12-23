@@ -6,7 +6,6 @@ use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
 use rsmagnet::worker::ipc::{Request, Source};
 
-use super::super::field::{Caret, Field};
 use super::super::input::Action;
 use super::super::modal::{Button, Modal, Passage};
 use super::super::theme;
@@ -49,7 +48,7 @@ impl AddDialog {
     /// What the field names, if it is not blank.
     fn typed_path(&self) -> Option<&str> {
         // Explorer's "Copy as path" puts quotes around it.
-        let text = self.modal.field.as_ref()?.text().trim().trim_matches('"');
+        let text = self.modal.text(0)?.trim().trim_matches('"');
         (!text.trim().is_empty()).then_some(text)
     }
 
@@ -71,34 +70,10 @@ impl App {
         AddDialog::new(typed, found.unwrap_or_default())
     }
 
-    pub fn type_char(&mut self, c: char) {
-        if let Screen::Add(dialog) = &mut self.screen {
-            dialog.modal.type_char(c);
-        }
-    }
-
-    pub fn erase(&mut self) {
-        if let Screen::Add(dialog) = &mut self.screen {
-            dialog.modal.erase();
-        }
-    }
-
-    pub fn erase_ahead(&mut self) {
-        if let Screen::Add(dialog) = &mut self.screen {
-            dialog.modal.erase_ahead();
-        }
-    }
-
-    pub fn move_caret(&mut self, to: Caret) {
-        if let Screen::Add(dialog) = &mut self.screen {
-            dialog.modal.move_caret(to);
-        }
-    }
-
     /// What is in the field of the add dialog.
     pub fn typed(&self) -> Option<&str> {
         match &self.screen {
-            Screen::Add(dialog) => dialog.modal.field.as_ref().map(Field::text),
+            Screen::Add(dialog) => dialog.modal.text(0),
             _ => None,
         }
     }

@@ -174,9 +174,10 @@ pub fn list_modal(
     let problem = problem.map_or_else(Vec::new, |problem| {
         folded(&shown(problem), text_width, PROBLEM_ROWS)
     });
-    // A blank row and the tick boxes or the field itself.
-    let rows = modal.tick_boxes.len() + usize::from(modal.field.is_some());
-    let rows = u16::try_from(rows).unwrap_or(u16::MAX);
+    // A blank row and the tick boxes or the fields themselves.
+    let field_rows = field_rows(modal);
+    let ticks = u16::try_from(modal.tick_boxes.len()).unwrap_or(u16::MAX);
+    let rows = ticks.saturating_add(field_rows);
     let extra_height = if rows > 0 { rows + 1 } else { 0 };
     let problem_height = u16::try_from(problem.len()).unwrap_or(u16::MAX);
     let text_height = u16::try_from(lines.len()).unwrap_or(u16::MAX);
@@ -218,22 +219,10 @@ pub fn list_modal(
     .areas(area.inner(Margin::new(MODAL_EDGES / 2, 1)));
     frame.render_widget(Paragraph::new(lines), text);
     frame.render_widget(Paragraph::new(problem).fg(theme::BAD), below);
-    let row = Rect::new(extra.x, extra.bottom().saturating_sub(1), extra.width, 1);
-    let row = row.intersection(extra);
-    if let Some(field) = &modal.field {
-        let cursor = if modal.focused_button().is_none() {
-            "▏"
-        } else {
-            ""
-        };
-        let (before, after) = field.window(text_width.saturating_sub(3));
-        let style = Style::new().bg(theme::ON_FOCUS);
-        let line = Line::from(format!(" {before}{cursor}{after}"));
-        frame.render_widget(line.style(style), row);
-    }
+    fields(frame, regions, extra, modal, text_width);
     tick_boxes(frame, regions, extra, modal, text_width);
-    // In the field, the button that Enter presses is lit.
-    let in_field = modal.field.is_some().then_some(1);
+    // In a field, the button that Enter presses is lit.
+    let in_field = (!modal.fields.is_empty()).then_some(1);
     button_row(
         frame,
         regions,
@@ -246,6 +235,44 @@ pub fn list_modal(
         y: list.y.saturating_add(1),
         height: list.height.saturating_sub(1),
         ..list
+    }
+}
+
+/// A row per field, one per label and a blank one between two fields.
+fn field_rows(modal: &Modal) -> u16 {
+    let labels = modal.fields.iter().filter(|input| input.label.is_some());
+    let gaps = modal.fields.len().saturating_sub(1);
+    let rows = modal.fields.len() + labels.count() + gaps;
+    u16::try_from(rows).unwrap_or(u16::MAX)
+}
+
+/// The fields take the last rows of the area.
+fn fields(frame: &mut Frame, regions: &mut Regions, area: Rect, modal: &Modal, text_width: usize) {
+    let mut y = area.bottom().saturating_sub(field_rows(modal));
+    for (index, input) in modal.fields.iter().enumerate() {
+        let focused = modal.focused_field() == Some(index);
+        let top = y;
+        if let Some(label) = input.label {
+            let color = if focused { theme::ACCENT } else { theme::DIM };
+            let place = Rect::new(area.x, y, area.width, 1).intersection(area);
+            frame.render_widget(Line::from(label).fg(color), place);
+            y = y.saturating_add(1);
+        }
+        let row = Rect::new(area.x, y, area.width, 1).intersection(area);
+        let cursor = if focused { "▏" } else { "" };
+        let (before, after) = input.field.window(text_width.saturating_sub(3));
+        let style = Style::new().bg(theme::ON_FOCUS);
+        let line = Line::from(format!(" {before}{cursor}{after}"));
+        frame.render_widget(line.style(style), row);
+        // With one field there is nothing to choose.
+        if modal.fields.len() > 1 {
+            let label_and_field = Rect::new(area.x, top, area.width, row.bottom() - top);
+            regions.on_click(
+                label_and_field.intersection(area),
+                Action::FocusField(index),
+            );
+        }
+        y = y.saturating_add(2);
     }
 }
 

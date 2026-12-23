@@ -12,6 +12,7 @@ use super::super::view;
 use super::*;
 
 mod add;
+mod settings;
 
 fn send(app: &mut App, key: KeyEvent) -> Option<Request> {
     handle(app, &mut Regions::default(), &Event::Key(key))

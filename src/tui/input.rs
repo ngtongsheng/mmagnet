@@ -21,6 +21,10 @@ pub enum Action {
     ClickRow(usize),
     Open,
     StartAdd,
+    OpenSettings,
+    /// A click on a text field, or Up and Down between two of them.
+    FocusField(usize),
+    SaveSettings,
     Type(char),
     Erase,
     EraseAhead,
@@ -71,6 +75,10 @@ pub fn read(
         if let Some(request) = handle(app, regions, &event) {
             send(request);
         }
+        if app.settings_wanted {
+            // What follows belongs to the modal, which the caller has yet to open.
+            break;
+        }
         if app.asking() && !asked {
             // Keys and clicks from before a question is on screen must not answer it.
             while next(Duration::ZERO)?.is_some() {}
@@ -104,6 +112,9 @@ fn perform(app: &mut App, action: Action) -> Option<Request> {
         Action::ClickRow(row) => app.click_row(row),
         Action::Open => app.open_job(),
         Action::StartAdd => app.start_add(),
+        Action::OpenSettings => app.settings_wanted = true,
+        Action::FocusField(index) => app.focus_field(index),
+        Action::SaveSettings => return app.save_settings(),
         Action::Type(c) => app.type_char(c),
         Action::Erase => app.erase(),
         Action::EraseAhead => app.erase_ahead(),
@@ -154,6 +165,15 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
                 code => dialog.modal.action(code).filter(|_| !held),
             };
         }
+        Screen::Settings(dialog) => {
+            // A held Enter must not save what the first press did not.
+            let held = key.code == KeyCode::Enter && !pressed;
+            return match key.code {
+                KeyCode::Up => Some(Action::FocusField(0)),
+                KeyCode::Down => Some(Action::FocusField(1)),
+                code => dialog.modal.action(code).filter(|_| !held),
+            };
+        }
         Screen::Loading { .. } => {
             let leave = matches!(key.code, KeyCode::Enter | KeyCode::Esc);
             return (leave && pressed).then_some(Action::Back);
@@ -166,6 +186,7 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
 
         (Screen::Queue, KeyCode::Enter) => Action::Open,
         (Screen::Queue, KeyCode::Char('a')) => Action::StartAdd,
+        (Screen::Queue, KeyCode::Char('s')) => Action::OpenSettings,
         (Screen::Queue, KeyCode::Char('q')) => Action::Quit,
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('d')) => Action::AskDelete,
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('f')) => Action::ChangeFiles,

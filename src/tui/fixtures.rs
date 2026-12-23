@@ -1,10 +1,13 @@
 //! Jobs and torrents for the tests of the interface.
 
 use std::fs::{self, File};
+use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
+use rsmagnet::config::Config;
 use rsmagnet::gate::HeldReason;
+use rsmagnet::safety::allowlist::Allowlist;
 use rsmagnet::worker::ipc::{JobStatus, Preview, PreviewFile, Progress, Request, Response, Source};
 use rsmagnet::worker::queue::{FileState, Job, JobFile, JobState};
 
@@ -30,6 +33,18 @@ pub fn adding(downloads: &Path) -> App {
     app.downloads = Some(downloads.to_owned());
     app.start_add();
     app
+}
+
+/// A config with these two settings. No test touches its folders.
+pub fn config(upload_limit_kbps: u32, max_active: usize) -> Config {
+    Config {
+        quarantine_dir: "quarantine".into(),
+        output_dir: "output".into(),
+        state_dir: "state".into(),
+        allowlist: Allowlist::default(),
+        upload_limit_kbps: NonZeroU32::new(upload_limit_kbps).expect("nonzero"),
+        max_active: NonZeroUsize::new(max_active).expect("nonzero"),
+    }
 }
 
 pub fn held(index: usize, name: &str, reason: HeldReason, detail: &str) -> JobFile {

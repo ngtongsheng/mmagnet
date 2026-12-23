@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use rsmagnet::worker::ipc::{JobStatus, Request, Response, Source};
 use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
+use super::field::Caret;
 use super::file_tree::FileTree;
 use super::modal::{AlsoRemove, Modal};
 use super::view::questions;
@@ -14,9 +15,11 @@ use super::widgets::Scroll;
 
 mod adding;
 mod picking;
+mod settings;
 
 pub use adding::AddDialog;
 pub use picking::{Picker, Target};
+pub use settings::SettingsDialog;
 
 #[derive(Debug, Default)]
 pub enum Screen {
@@ -32,6 +35,8 @@ pub enum Screen {
         origin: Option<PathBuf>,
     },
     Picker(Picker),
+    /// The two settings that can be changed, in a modal over the queue.
+    Settings(SettingsDialog),
     /// One job and its files. `row` is the selected file.
     Job {
         id: String,
@@ -81,6 +86,8 @@ pub struct App {
     pub link_error: Option<String>,
     /// The folder whose `.torrent` files the add dialog lists.
     pub downloads: Option<PathBuf>,
+    /// Settings was asked for: the caller reads `config.toml` and calls `show_settings`.
+    pub settings_wanted: bool,
     pub quit: bool,
     pub queue_scroll: Scroll,
     /// Of the files in the job view.
@@ -127,11 +134,54 @@ impl App {
         self.dialog.is_some()
     }
 
+    /// The modal of a screen that has text fields.
+    fn form(&mut self) -> Option<&mut Modal> {
+        match &mut self.screen {
+            Screen::Add(dialog) => Some(&mut dialog.modal),
+            Screen::Settings(dialog) => Some(&mut dialog.modal),
+            _ => None,
+        }
+    }
+
     pub fn move_focus(&mut self, forward: bool) {
         if let Some(dialog) = &mut self.dialog {
             dialog.modal.move_focus(forward);
-        } else if let Screen::Add(dialog) = &mut self.screen {
-            dialog.modal.move_focus(forward);
+        } else if let Some(form) = self.form() {
+            form.move_focus(forward);
+        }
+    }
+
+    pub fn focus_field(&mut self, index: usize) {
+        if let Some(form) = self.form() {
+            form.focus_field(index);
+        }
+    }
+
+    pub fn type_char(&mut self, c: char) {
+        // The fields of Settings hold numbers.
+        if matches!(self.screen, Screen::Settings(_)) && !c.is_ascii_digit() {
+            return;
+        }
+        if let Some(form) = self.form() {
+            form.type_char(c);
+        }
+    }
+
+    pub fn erase(&mut self) {
+        if let Some(form) = self.form() {
+            form.erase();
+        }
+    }
+
+    pub fn erase_ahead(&mut self) {
+        if let Some(form) = self.form() {
+            form.erase_ahead();
+        }
+    }
+
+    pub fn move_caret(&mut self, to: Caret) {
+        if let Some(form) = self.form() {
+            form.move_caret(to);
         }
     }
 
