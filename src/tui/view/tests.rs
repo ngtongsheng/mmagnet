@@ -16,6 +16,7 @@ use super::super::input::handle;
 use super::*;
 
 mod add;
+mod pause;
 mod settings;
 mod vpn;
 

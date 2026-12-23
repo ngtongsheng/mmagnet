@@ -48,6 +48,8 @@ pub enum Action {
     ChangeFiles,
     AskRelease,
     AskDelete,
+    /// Pauses the job, or resumes a paused one.
+    TogglePause,
     FocusNext,
     FocusPrevious,
     /// Ticks or clears the tick box of a question, by its position.
@@ -136,6 +138,7 @@ fn perform(app: &mut App, action: Action) -> Option<Request> {
         Action::ChangeFiles => return app.change_files(),
         Action::AskRelease => app.ask_release(),
         Action::AskDelete => app.ask_delete(),
+        Action::TogglePause => return app.toggle_pause(),
         Action::FocusNext => app.move_focus(true),
         Action::FocusPrevious => app.move_focus(false),
         Action::ToggleTick(index) => app.toggle_tick(index),
@@ -210,6 +213,8 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('d')) => Action::AskDelete,
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('f')) => Action::ChangeFiles,
         (Screen::Job { .. }, KeyCode::Char('r')) => Action::AskRelease,
+        // A held key must not pause and resume over and over.
+        (Screen::Queue | Screen::Job { .. }, KeyCode::Char('p')) if pressed => Action::TogglePause,
 
         (Screen::Picker(_), KeyCode::Char(' ')) => Action::TogglePick,
         (Screen::Picker(_), KeyCode::Left) => Action::Fold(true),

@@ -12,6 +12,7 @@ use super::super::view;
 use super::*;
 
 mod add;
+mod pause;
 mod settings;
 mod vpn;
 

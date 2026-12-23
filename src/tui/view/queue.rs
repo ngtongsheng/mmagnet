@@ -13,10 +13,12 @@ use super::super::app::App;
 use super::super::clicks::Regions;
 use super::super::input::Action;
 use super::super::modal::Button;
-use super::super::text::{fit, folded, shown};
+use super::super::text::{fit, shown};
 use super::super::theme;
-use super::super::widgets::{highlight, panel, progress_bar};
-use super::{View, cell, delete_button, files_button, job_name, percent, speeds, vpn};
+use super::super::widgets::{buttons_fit, highlight, panel, progress_bar};
+use super::{
+    View, cell, delete_button, files_button, job_name, pause_button, percent, speeds, vpn,
+};
 
 /// Two lines and a blank one.
 const PITCH: u16 = 3;
@@ -77,6 +79,7 @@ pub(super) fn draw(frame: &mut Frame, regions: &mut Regions, area: Rect, app: &A
         danger: false,
         action: Action::Open,
     });
+    let after_open = buttons.len();
     if app.changeable().is_some() {
         buttons.push(files_button());
     }
@@ -84,6 +87,14 @@ pub(super) fn draw(frame: &mut Frame, regions: &mut Regions, area: Rect, app: &A
         buttons.push(delete_button());
     }
     buttons.push(settings);
+    if let Some(status) = app.pausable() {
+        buttons.insert(after_open, pause_button(status));
+        // The button row is a column narrower than the list on each side. In a window too narrow
+        // for one button more, the key works without it.
+        if !buttons_fit(&buttons, area.width.saturating_sub(2)) {
+            buttons.remove(after_open);
+        }
+    }
 
     let visible = usize::from((list.height + 1) / PITCH);
     let top = app
@@ -110,7 +121,7 @@ fn job(frame: &mut Frame, row: Rect, status: &JobStatus, selected: bool) {
         ..row
     };
     let width = inner.width;
-    let look = theme::job_look(status.job.state);
+    let look = theme::job_look(&status.job);
     let name_width = width.saturating_sub(STATE + 1);
     let mut name = Span::raw(fit(&job_name(status), usize::from(name_width)));
     if selected {
@@ -123,13 +134,17 @@ fn job(frame: &mut Frame, row: Rect, status: &JobStatus, selected: bool) {
     );
 
     let done = percent(status);
-    // Why it waits now says more than what went wrong before.
-    if let Some(problem) = status.waiting.as_ref().or(status.job.detail.as_ref())
-        && status.progress.is_none()
-    {
-        let problem = folded(&shown(problem), usize::from(width), 1);
-        let problem = Paragraph::new(problem).fg(theme::DIM);
-        frame.render_widget(problem, cell(inner, 0, 1, width));
+    // Why it waits now says more than what went wrong before. A download that has progress gives
+    // up its bar only for a reason to wait.
+    let earlier = status.job.detail.as_ref();
+    let earlier = earlier.filter(|_| status.progress.is_none());
+    if let Some(problem) = status.waiting.as_ref().or(earlier) {
+        let mut line = shown(problem);
+        if let Some(done) = status.progress.and(done) {
+            line = format!("{done}%  {line}");
+        }
+        let line = Line::from(fit(&line, usize::from(width))).fg(theme::DIM);
+        frame.render_widget(line, cell(inner, 0, 1, width));
         return;
     }
     let speed_width = if width >= SHORTEST_BAR + FIGURES + DOWN_AND_UP {

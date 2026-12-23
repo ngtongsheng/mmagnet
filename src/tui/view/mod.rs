@@ -143,6 +143,19 @@ fn files_button() -> Button {
     }
 }
 
+fn pause_button(status: &JobStatus) -> Button {
+    Button {
+        label: if status.job.paused.is_some() {
+            "Resume"
+        } else {
+            "Pause"
+        },
+        key: KeyCode::Char('p'),
+        danger: false,
+        action: Action::TogglePause,
+    }
+}
+
 fn delete_button() -> Button {
     Button {
         label: "Delete",

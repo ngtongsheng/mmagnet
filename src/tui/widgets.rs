@@ -113,6 +113,11 @@ fn row_width(buttons: &[Button], hints: bool) -> u16 {
     u16::try_from(width).unwrap_or(u16::MAX)
 }
 
+/// Whether a row of this width shows all buttons in full, with or without their key hints.
+pub fn buttons_fit(buttons: &[Button], width: u16) -> bool {
+    row_width(buttons, false) <= width
+}
+
 /// A row of buttons at one end of the area. The key hints go first if there is no room.
 pub fn button_row(
     frame: &mut Frame,

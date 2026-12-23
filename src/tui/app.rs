@@ -123,6 +123,31 @@ impl App {
         .filter(|status| status.job.state != JobState::Checking)
     }
 
+    /// The job that `p` would pause or resume. One that is being checked or has ended takes neither.
+    pub fn pausable(&self) -> Option<&JobStatus> {
+        match &self.screen {
+            Screen::Queue => self.jobs.get(self.selected),
+            Screen::Job { id, .. } => self.job(id),
+            _ => None,
+        }
+        .filter(|status| {
+            matches!(
+                status.job.state,
+                JobState::Queued | JobState::Fetching | JobState::Downloading
+            )
+        })
+    }
+
+    /// No question first: the other press undoes it.
+    pub fn toggle_pause(&self) -> Option<Request> {
+        let job = &self.pausable()?.job;
+        let id = job.id.clone();
+        Some(match job.paused {
+            None => Request::Pause { id },
+            Some(_) => Request::Resume { id },
+        })
+    }
+
     /// The file that `release` would ask about. A threat or a missing file is never offered.
     pub fn releasable(&self) -> Option<Release> {
         let Screen::Job { id, row } = &self.screen else {
@@ -318,6 +343,12 @@ impl App {
             (Request::Files { id }, reply) => self.opened(id, reply),
             (Request::Select { id, .. }, Ok(Response::Selected)) => {
                 self.notice = Some(format!("changed the files of job {id}"));
+            }
+            (Request::Pause { id }, Ok(Response::Paused)) => {
+                self.notice = Some(format!("paused job {id}"));
+            }
+            (Request::Resume { id }, Ok(Response::Resumed)) => {
+                self.notice = Some(format!("resumed job {id}"));
             }
             (_, Ok(Response::Added { id })) => {
                 self.notice = Some(format!("added job {id}"));

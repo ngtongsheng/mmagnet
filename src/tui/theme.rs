@@ -4,7 +4,7 @@
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use rsmagnet::gate::HeldReason;
-use rsmagnet::worker::queue::{FileState, JobState};
+use rsmagnet::worker::queue::{FileState, Job, JobState, PauseReason};
 
 pub const BACKGROUND: Color = Color::from_u32(0x000e_1718);
 pub const TEXT: Color = Color::from_u32(0x00db_e7e5);
@@ -50,8 +50,13 @@ impl Look {
     }
 }
 
-pub fn job_look(state: JobState) -> Look {
-    match state {
+pub fn job_look(job: &Job) -> Look {
+    match job.state {
+        // A paused job has no state of its own: it is a queued one that is not started.
+        JobState::Queued if job.paused == Some(PauseReason::DiskFull) => {
+            Look::new("‖", "paused", HELD)
+        }
+        JobState::Queued if job.paused.is_some() => Look::new("‖", "paused", DIM),
         JobState::Queued => Look::new("○", "queued", DIM),
         JobState::Fetching => Look::new("●", "fetching", ACCENT),
         JobState::Downloading => Look::new("●", "downloading", ACCENT),
