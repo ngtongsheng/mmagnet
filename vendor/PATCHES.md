@@ -40,6 +40,7 @@ Left out of the published crates because the build does not need them: `webui/`,
 | `librqbit/src/torrent_state/{mod,live/mod}.rs` | a panic in a task of a torrent puts the torrent into its error state | the task was gone and the download waited for ever | own patch, not sent |
 | `librqbit/src/torrent_state/live/peers/mod.rs` | a torrent remembers at most 50,000 peers | trackers could name new peers without end | own patch, not sent |
 | `librqbit-core/src/{lib,network_policy}.rs`, `librqbit-dht/src/{dht,dht/policy_tests,error,persistence}.rs`, `librqbit-tracker-comms/src/tracker_comms_udp.rs`, `librqbit/src/{error,lib,session,session/network_policy_tests,stream_connect}.rs` | the program can supply the HTTP client, a filter for tracker URLs, and a check of the address before every peer connection and every UDP tracker or DHT packet | a torrent could make the program contact this PC and the local network | pull request ikatson/rqbit#733 by Yancey, commit `719ac1dcc`, open; its change to the `rqbit` program is left out |
+| `librqbit-dualstack-sockets/{Cargo.toml,src/{adapters,bind_device,bind_device/windows,connect,error,lib}.rs}` | on Windows, `adapters` lists the network adapters and `BindDevice` keeps a socket on one of them; TCP is also bound to the adapter's address | `BindDevice` always failed on Windows, so traffic could not be held to a VPN | own patch, not sent |
 
 Code taken from an upstream pull request is credited in its row. Never copy code from GPL or AGPL projects.
 

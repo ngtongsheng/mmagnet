@@ -50,6 +50,10 @@ pub enum Error {
     BindDeviceInvalidError(std::io::Error),
     #[error("error setting bind device: {0:#}")]
     BindDeviceSetDeviceError(std::io::Error),
+    #[error("the network adapter has no address of the needed kind (IPv4 or IPv6)")]
+    BindDeviceNoAddress,
+    #[error("error listing network adapters: {0:#}")]
+    ListAdapters(std::io::Error),
     #[error("error connecting: {0:#}")]
     Connect(std::io::Error),
 }

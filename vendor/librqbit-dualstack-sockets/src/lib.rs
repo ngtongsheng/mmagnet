@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests;
 
+mod adapters;
 mod bind_device;
 mod connect;
 mod error;
@@ -15,6 +16,7 @@ pub mod socket;
 
 pub type TcpListener = MaybeDualstackSocket<tokio::net::TcpListener>;
 pub type UdpSocket = MaybeDualstackSocket<tokio::net::UdpSocket>;
+pub use adapters::{Adapter, adapters};
 pub use bind_device::BindDevice;
 pub use connect::{ConnectOpts, tcp_connect};
 pub use multicast::{MulticastOpts, MulticastUdpSocket};
