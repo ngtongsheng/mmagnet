@@ -577,13 +577,19 @@ impl Default for SessionOptions {
     }
 }
 
-fn torrent_file_from_info_bytes(info_bytes: &[u8], trackers: &[url::Url]) -> anyhow::Result<Bytes> {
+fn torrent_file_from_info_bytes(
+    info_bytes: &[u8],
+    trackers: &[url::Url],
+    web_seeds: &[String],
+) -> anyhow::Result<Bytes> {
     #[derive(Serialize)]
     struct Tmp<'a> {
         announce: &'a str,
         #[serde(rename = "announce-list")]
         announce_list: &'a [&'a [url::Url]],
         info: bencode::raw_value::RawValue<&'a [u8]>,
+        #[serde(rename = "url-list", skip_serializing_if = "<[_]>::is_empty")]
+        url_list: &'a [String],
     }
 
     let mut w = Vec::new();
@@ -591,6 +597,7 @@ fn torrent_file_from_info_bytes(info_bytes: &[u8], trackers: &[url::Url]) -> any
         info: bencode::raw_value::RawValue(info_bytes),
         announce: trackers.first().map(|s| s.as_str()).unwrap_or(""),
         announce_list: &[trackers],
+        url_list: web_seeds,
     };
     bencode_serialize_to_writer(&v, &mut w)?;
     Ok(w.into())
@@ -1362,7 +1369,13 @@ impl Session {
                         "no known way to resolve peers (no DHT, no trackers, no initial_peers)",
                     )?;
                     let resolved_magnet = self
-                        .resolve_magnet(info_hash, peer_rx, &trackers, opts.peer_opts)
+                        .resolve_magnet(
+                            info_hash,
+                            peer_rx,
+                            &trackers,
+                            &web_seeds,
+                            opts.peer_opts,
+                        )
                         .await?;
 
                     // Add back seen_peers into the peer stream, as we consumed some peers
@@ -1754,6 +1767,7 @@ impl Session {
         info_hash: Id20,
         peer_rx: PeerStream,
         trackers: &[url::Url],
+        web_seeds: &[String],
         peer_opts: Option<PeerConnectionOptions>,
     ) -> anyhow::Result<ResolveMagnetResult> {
         // The peers asked for the metadata are held to the blocklist and allowlist, as the
@@ -1793,7 +1807,7 @@ impl Session {
                 Ok(ResolveMagnetResult {
                     metadata: TorrentMetadata::new(
                         info,
-                        torrent_file_from_info_bytes(info_bytes.as_ref(), trackers)?,
+                        torrent_file_from_info_bytes(info_bytes.as_ref(), trackers, web_seeds)?,
                         info_bytes.0,
                     )?,
                     peer_rx: rx,
@@ -2021,12 +2035,18 @@ mod tests {
         let parsed = torrent_from_bytes(&orig_full_torrent[..]).unwrap();
         let parsed_trackers = get_trackers(&parsed);
 
-        let generated_torrent =
-            torrent_file_from_info_bytes(parsed.info.raw_bytes.as_ref(), &parsed_trackers).unwrap();
+        let web_seeds = ["http://a.example/d/".to_owned()];
+        let generated_torrent = torrent_file_from_info_bytes(
+            parsed.info.raw_bytes.as_ref(),
+            &parsed_trackers,
+            &web_seeds,
+        )
+        .unwrap();
         let generated_parsed = torrent_from_bytes(generated_torrent.as_ref()).unwrap();
         assert_eq!(parsed.info_hash, generated_parsed.info_hash);
         assert_eq!(parsed.info, generated_parsed.info);
         assert_eq!(parsed_trackers, get_trackers(&generated_parsed));
+        assert_eq!(generated_parsed.url_list, web_seeds);
     }
 }
 
