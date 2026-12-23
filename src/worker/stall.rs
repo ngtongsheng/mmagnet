@@ -1,0 +1,170 @@
+//! Why a job makes no progress, in words for the user.
+
+use std::time::Duration;
+
+use super::queue::PauseReason;
+
+/// A download that got no byte for this long is stalled.
+pub const LIMIT: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Peers {
+    pub seen: u32,
+    /// Connected now.
+    pub live: u32,
+    /// Connected and with a complete copy.
+    pub seeders: u32,
+}
+
+/// What a transfer is doing.
+#[derive(Debug, Clone, Copy)]
+pub enum Activity {
+    FetchingFileList,
+    CheckingFiles,
+    Online {
+        peers: Peers,
+        /// Since the last received byte.
+        silent: Duration,
+    },
+}
+
+/// What can keep one job from moving.
+#[derive(Debug, Default)]
+pub struct Conditions<'a> {
+    pub paused: Option<PauseReason>,
+    /// Why this job may not use the network.
+    pub held: Option<&'a str>,
+    /// `max_active`, if the job waits because that many others run.
+    pub no_slot: Option<usize>,
+    pub activity: Option<Activity>,
+}
+
+/// The first of the conditions that holds. `None` for a job that moves.
+pub fn reason(conditions: &Conditions<'_>, limit: Duration) -> Option<String> {
+    if let Some(paused) = conditions.paused {
+        return Some(paused.to_string());
+    }
+    if let Some(held) = conditions.held {
+        return Some(held.to_owned());
+    }
+    if let Some(max_active) = conditions.no_slot {
+        return Some(format!(
+            "waits until another download ends (max_active is {max_active})"
+        ));
+    }
+    match conditions.activity? {
+        Activity::FetchingFileList => Some("asking peers for the file list".to_owned()),
+        Activity::CheckingFiles => Some("checking the data on disk".to_owned()),
+        Activity::Online { peers, silent } => (silent >= limit).then(|| stalled(peers)),
+    }
+}
+
+fn stalled(
+    Peers {
+        seen,
+        live,
+        seeders,
+    }: Peers,
+) -> String {
+    let counted = |count| {
+        let noun = if count == 1 { "peer" } else { "peers" };
+        format!("{count} {noun}")
+    };
+    if seen == 0 {
+        "no peers found yet".to_owned()
+    } else if live == 0 {
+        format!("found {}, but none answers", counted(seen))
+    } else if seeders == 0 {
+        format!(
+            "connected to {}, but none has a complete copy",
+            counted(live)
+        )
+    } else {
+        let send = if live == 1 { "it sends" } else { "they send" };
+        format!("connected to {}, but {send} nothing", counted(live))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn online(seen: u32, live: u32, seeders: u32, silent: Duration) -> Conditions<'static> {
+        let peers = Peers {
+            seen,
+            live,
+            seeders,
+        };
+        Conditions {
+            activity: Some(Activity::Online { peers, silent }),
+            ..Default::default()
+        }
+    }
+
+    fn told(conditions: &Conditions<'_>) -> Option<String> {
+        reason(conditions, LIMIT)
+    }
+
+    #[test]
+    fn a_silent_download_says_what_it_knows_about_peers() {
+        for (seen, live, seeders, text) in [
+            (0, 0, 0, "no peers found yet"),
+            (1, 0, 0, "found 1 peer, but none answers"),
+            (7, 0, 0, "found 7 peers, but none answers"),
+            (
+                7,
+                2,
+                0,
+                "connected to 2 peers, but none has a complete copy",
+            ),
+            (7, 2, 1, "connected to 2 peers, but they send nothing"),
+            (1, 1, 1, "connected to 1 peer, but it sends nothing"),
+        ] {
+            let conditions = online(seen, live, seeders, LIMIT);
+            assert_eq!(told(&conditions).as_deref(), Some(text));
+        }
+    }
+
+    #[test]
+    fn a_download_is_stalled_after_30_seconds_without_a_byte() {
+        let just_under = Duration::from_millis(29_999);
+        assert_eq!(told(&online(0, 0, 0, Duration::ZERO)), None);
+        assert_eq!(told(&online(0, 0, 0, just_under)), None);
+        assert!(told(&online(0, 0, 0, Duration::from_secs(30))).is_some());
+    }
+
+    #[test]
+    fn the_work_before_the_download_is_named_at_once() {
+        for (activity, text) in [
+            (Activity::FetchingFileList, "asking peers for the file list"),
+            (Activity::CheckingFiles, "checking the data on disk"),
+        ] {
+            let conditions = Conditions {
+                activity: Some(activity),
+                ..Default::default()
+            };
+            assert_eq!(told(&conditions).as_deref(), Some(text));
+        }
+        assert_eq!(told(&Conditions::default()), None);
+    }
+
+    #[test]
+    fn the_first_unmet_condition_wins() {
+        let mut conditions = Conditions {
+            paused: Some(PauseReason::DiskFull),
+            held: Some("the VPN is off"),
+            no_slot: Some(2),
+            ..online(0, 0, 0, LIMIT)
+        };
+        assert_eq!(told(&conditions), Some(PauseReason::DiskFull.to_string()));
+        conditions.paused = Some(PauseReason::User);
+        assert_eq!(told(&conditions), Some(PauseReason::User.to_string()));
+        conditions.paused = None;
+        assert_eq!(told(&conditions).as_deref(), Some("the VPN is off"));
+        conditions.held = None;
+        let slot = "waits until another download ends (max_active is 2)";
+        assert_eq!(told(&conditions).as_deref(), Some(slot));
+        conditions.no_slot = None;
+        assert_eq!(told(&conditions).as_deref(), Some("no peers found yet"));
+    }
+}

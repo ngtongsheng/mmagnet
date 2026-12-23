@@ -12,6 +12,7 @@ pub mod queue;
 pub mod route;
 mod selection;
 pub mod spawn;
+mod stall;
 mod sweep;
 mod torrent;
 mod vpn;
@@ -40,6 +41,7 @@ use ipc::{
     Reply, Request, Response, Source,
 };
 use queue::{FileState, Job, JobFile, JobState, NewJob, Queue, QueueError};
+use stall::Activity;
 pub use torrent::Network;
 use torrent::{Line, Metadata, MetadataError, Torrents, parse_magnet};
 use vpn::Vpn;
@@ -184,6 +186,7 @@ async fn open<S: Scanner + 'static>(
         transfers: Mutex::new(HashMap::new()),
         transfer_ended: Notify::new(),
         max_active: AtomicUsize::new(config.max_active.get()),
+        stall_limit: stall::LIMIT,
         user_changes: tokio::sync::Mutex::new(()),
         selection: tokio::sync::Mutex::new(()),
         config,
@@ -212,6 +215,7 @@ async fn lock_single_instance(state_dir: &Path) -> io::Result<Option<File>> {
 struct Transfer {
     cancel: Arc<Notify>,
     progress: Option<Progress>,
+    activity: Option<Activity>,
 }
 
 impl Transfer {
@@ -279,6 +283,8 @@ struct Worker<S> {
     /// As read at the start. A client can change `upload_limit_kbps` and `max_active` since.
     config: Config,
     max_active: AtomicUsize,
+    /// Tests shorten it.
+    stall_limit: Duration,
     scanner: fn() -> S,
     scan_patience: Duration,
     trash: fn(&Path) -> io::Result<()>,
@@ -531,10 +537,20 @@ impl<S: Scanner + 'static> Worker<S> {
     fn list(&self) -> Vec<JobStatus> {
         let transfers = lock(&self.transfers);
         let line = self.torrents.line();
+        let max_active = self.max_active.load(Ordering::Relaxed);
         let waiting = |job: &Job| {
-            let held = line.held().filter(|_| job.state == JobState::Queued);
-            let paused = job.paused.map(|reason| reason.to_string());
-            paused.or_else(|| held.map(str::to_owned))
+            let queued = job.state == JobState::Queued;
+            let transfer = transfers.get(&job.id);
+            let no_slot = queued && transfer.is_none() && transfers.len() >= max_active;
+            // A job that is being checked or has ended can still have its transfer for a moment.
+            let moving = matches!(job.state, JobState::Fetching | JobState::Downloading);
+            let conditions = stall::Conditions {
+                paused: job.paused,
+                held: line.held().filter(|_| queued),
+                no_slot: no_slot.then_some(max_active),
+                activity: transfer.filter(|_| moving).and_then(|t| t.activity),
+            };
+            stall::reason(&conditions, self.stall_limit)
         };
         lock(&self.queue)
             .jobs()
@@ -751,7 +767,10 @@ impl<S: Scanner + 'static> Worker<S> {
         let complete = result.is_ok();
         let failed = matches!(&result, Err(ending) if ending.state == JobState::Failed);
         // A cancelled job stays `Cancelled`: the queue refuses to put it back in line.
-        let waits = stopped || (failed && self.has_lost_network(&line).await);
+        let waits = stopped
+            || (failed
+                && (self.pause_if_disk_full(&job.id, &result)
+                    || self.has_lost_network(&line).await));
         // Its session must be gone once no transfer is left.
         drop(line);
         let changed = match result {
@@ -786,6 +805,7 @@ impl<S: Scanner + 'static> Worker<S> {
         let metadata = match (self.saved_torrent(id)?, &job.magnet) {
             (Some(torrent), _) => Metadata::parse(torrent)?,
             (None, Some(magnet)) => {
+                self.report(id, None, Activity::FetchingFileList);
                 let metadata = self.fetch(line, magnet, FETCH_TIMEOUT).await?;
                 lock(&self.queue)
                     .save_torrent(id, &metadata.torrent)
@@ -819,13 +839,23 @@ impl<S: Scanner + 'static> Worker<S> {
         if !started {
             return Err(ended());
         }
-        line.download(&metadata, selected, &folder, &self.selection, |progress| {
-            if let Some(transfer) = lock(&self.transfers).get_mut(id) {
-                transfer.progress = Some(progress);
-            }
-        })
+        line.download(
+            &metadata,
+            selected,
+            &folder,
+            &self.selection,
+            |progress, activity| self.report(id, progress, activity),
+        )
         .await
         .map_err(|e| Ending::failed(format!("{e:#}")))
+    }
+
+    /// Keeps what a running transfer says about itself, for `list`.
+    fn report(&self, id: &str, progress: Option<Progress>, activity: Activity) {
+        if let Some(transfer) = lock(&self.transfers).get_mut(id) {
+            transfer.progress = progress.or(transfer.progress);
+            transfer.activity = Some(activity);
+        }
     }
 
     /// A folder that exists belongs to an interrupted download, which has claimed its space already.

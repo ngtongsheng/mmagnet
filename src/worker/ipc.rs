@@ -267,7 +267,8 @@ pub struct JobStatus {
     pub job: Job,
     /// Only while downloading.
     pub progress: Option<Progress>,
-    /// Why a job is paused or cannot start now. Missing from a worker that was started by an older version.
+    /// Why a job does not move: it is paused, cannot start now, or its download is stalled. Missing
+    /// from a worker that was started by an older version.
     #[serde(default)]
     pub waiting: Option<String>,
 }

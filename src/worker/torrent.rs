@@ -8,7 +8,7 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use librqbit::api::TorrentIdOrHash;
@@ -24,7 +24,9 @@ use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 
 use super::ipc::Progress;
+use super::pause::is_disk_full;
 use super::route::{Route, reachable};
+use super::stall::{Activity, Peers};
 use super::{http, lock};
 use crate::config::Config;
 use crate::safety::addresses::{AddressRule, allows, is_public};
@@ -196,6 +198,9 @@ struct Settings {
     upload_limit: std::sync::Mutex<NonZeroU32>,
     quarantine_dir: PathBuf,
     state_dir: PathBuf,
+    /// Tests put in what librqbit reports after a failed write.
+    #[cfg(test)]
+    write_error: std::sync::Mutex<Option<String>>,
 }
 
 impl Settings {
@@ -221,6 +226,8 @@ impl Torrents {
             upload_limit: bytes_per_second(config.upload_limit_kbps).into(),
             quarantine_dir: config.quarantine_dir.clone(),
             state_dir: config.state_dir.clone(),
+            #[cfg(test)]
+            write_error: Default::default(),
         });
         let line = Arc::new(Line::new(settings.clone(), access));
         Self {
@@ -265,6 +272,12 @@ impl Torrents {
         };
         let files: HashSet<usize> = files.iter().copied().collect();
         session.update_only_files(&torrent, &files).await
+    }
+
+    /// The running download stops as if a write had failed with this.
+    #[cfg(test)]
+    pub fn fail_write(&self, error: &str) {
+        *lock(&self.settings.write_error) = Some(error.to_owned());
     }
 
     /// The files that librqbit downloads.
@@ -489,7 +502,7 @@ impl Line {
         files: Vec<usize>,
         folder: &Path,
         selection: &'a Mutex<()>,
-        report: impl Fn(Progress),
+        report: impl Fn(Option<Progress>, Activity),
     ) -> anyhow::Result<MutexGuard<'a, ()>> {
         let folder = folder
             .to_str()
@@ -513,6 +526,7 @@ impl Line {
         else {
             bail!("the same torrent is still active");
         };
+        report(None, Activity::CheckingFiles);
         handle.wait_until_initialized().await?;
         if let Some(locked) = lock_if_finished(&handle, selection).await {
             return Ok(locked);
@@ -521,23 +535,44 @@ impl Line {
 
         let mut tick = tokio::time::interval(PROGRESS_INTERVAL);
         tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let (mut received, mut last_byte) = (0, Instant::now());
         loop {
             tokio::select! {
                 result = handle.wait_until_completed() => result?,
                 _ = tick.tick() => {
                     let stats = handle.stats();
-                    if let Some(error) = stats.error {
-                        bail!("download stopped: {}", error.lines().next().unwrap_or_default());
+                    let error = stats.error;
+                    #[cfg(test)]
+                    let error = lock(&self.settings.write_error).take().or(error);
+                    if let Some(error) = error {
+                        // The first line, but all of it for a full disk: the cause is at the end.
+                        let told = match error.lines().next() {
+                            Some(first) if !is_disk_full(&error) => first,
+                            _ => &error,
+                        };
+                        bail!("download stopped: {told}");
                     }
-                    let (download, upload) = stats.live.map_or((0, 0), |live| {
-                        (live.download_speed.as_bytes(), live.upload_speed.as_bytes())
+                    let live = stats.live.as_ref();
+                    let now = live.map_or(0, |live| live.snapshot.fetched_bytes);
+                    if now != received {
+                        (received, last_byte) = (now, Instant::now());
+                    }
+                    let peers = live.map_or_else(Peers::default, |live| {
+                        let counts = &live.snapshot.peer_stats;
+                        Peers {
+                            seen: counts.seen,
+                            live: counts.live,
+                            seeders: counts.live_seeders,
+                        }
                     });
-                    report(Progress {
+                    let progress = Progress {
                         done_bytes: stats.progress_bytes,
                         total_bytes: stats.total_bytes,
-                        bytes_per_second: download,
-                        upload_bytes_per_second: upload,
-                    });
+                        bytes_per_second: live.map_or(0, |live| live.download_speed.as_bytes()),
+                        upload_bytes_per_second: live.map_or(0, |live| live.upload_speed.as_bytes()),
+                    };
+                    let silent = last_byte.elapsed();
+                    report(Some(progress), Activity::Online { peers, silent });
                 }
             }
             // Also after a tick: librqbit does not announce that unpicking a file completed it.

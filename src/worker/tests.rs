@@ -22,6 +22,7 @@ mod pause;
 mod pinned_sockets;
 mod route;
 mod selection;
+mod stall;
 mod sweep;
 mod vpn;
 

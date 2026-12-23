@@ -11,7 +11,7 @@ impl Home {
         assert_eq!(paused, Ok(Response::Paused));
     }
 
-    async fn resume(&self, id: &str) {
+    pub(super) async fn resume(&self, id: &str) {
         let resumed = self.ask(Request::Resume { id: id.to_owned() }).await;
         assert_eq!(resumed, Ok(Response::Resumed));
     }
