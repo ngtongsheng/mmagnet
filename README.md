@@ -37,6 +37,8 @@ rsmagnet delete <job id> --downloads # also move its delivered files to the Recy
 rsmagnet delete <job id> --torrent   # also move the .torrent file it was added from to the Recycle Bin
 rsmagnet clean                       # delete ended jobs, held files included
 rsmagnet sweep                       # check downloads another install left in quarantine
+rsmagnet config                      # show the upload limit and the number of downloads at once
+rsmagnet config set <key> <value>    # change upload_limit_kbps or max_active
 rsmagnet autostart status            # enable, disable or show the logon sweep
 rsmagnet tui                         # terminal interface
 ```
@@ -53,7 +55,8 @@ reported if its content changed, another job was added from it, or it is a link.
 link, a job added by an older version, or a file that is already gone. A job that is being checked cannot be cancelled
 or deleted; try again shortly.
 
-Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker.
+Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker, or it did not take a
+saved setting.
 
 ### Terminal interface
 
@@ -68,15 +71,17 @@ Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no backgro
   (not ticked), and the .torrent file it was added from (ticked; clear it to keep the file). The second box only shows
   for a job with such a file.
 - Open a job to see each file and its verdict, and release a held one.
+- Change the upload limit and the number of downloads at once in Settings, from the queue.
 
 Every button can be clicked, and every button has a key:
 
 | Where | Keys |
 |---|---|
 | Everywhere | `↑` `↓` move, `Esc` back, `Ctrl+C` quit |
-| Queue | `a` add, `Enter` open, `f` files, `d` delete, `q` quit |
+| Queue | `a` add, `Enter` open, `f` files, `d` delete, `s` settings, `q` quit |
 | Add | `↑` `↓` choose a file, `Enter` open the typed text, or else the chosen file, `Tab` focus |
 | Add, text field | `←` `→` `Home` `End` move, `Backspace` `Delete` erase |
+| Settings | `↑` `↓` choose a field, type digits, `Backspace` erase, `Tab` focus, `Enter` save |
 | Job | `r` release the selected held file, `f` files, `d` delete |
 | File tree | `Space` tick, `←` `→` fold, `a` all, `n` none, `Enter` download or apply |
 | Question | `Tab` `←` `→` focus, `Enter` press the focused button, `y` yes, `Space` tick box; with two boxes, `Space` and `Enter` tick the focused one |
@@ -95,7 +100,21 @@ The config file is `%APPDATA%\rsmagnet\config.toml`. Every key is optional. An u
 | `output_dir` | `<Downloads>\rsmagnet` | Absolute. Passed files land in `<output_dir>\<torrent name>\`. Must not contain, or be inside, the quarantine. |
 | `allowlist` | `["mkv", "mp4", "avi", "srt", "ass"]` | Extensions without the dot. |
 | `upload_limit_kbps` | `100` | At least 16. |
-| `max_active` | `2` | Jobs downloading at once. |
+| `max_active` | `2` | Jobs downloading at once. At least 1. |
+
+`upload_limit_kbps` (KiB/s; there is no unlimited) and `max_active` can be changed from rsmagnet, in two ways:
+
+- the terminal interface: `s` or the Settings button in the queue, then Save;
+- the command line: `rsmagnet config set upload_limit_kbps 200` or `rsmagnet config set max_active 3`.
+
+Either way only that value changes in `config.toml`, comments and layout stay, and a running worker takes it at once,
+also for running downloads. A higher `max_active` starts queued jobs; a lower one stops none and only delays the next.
+A file that is invalid is not written to. If the file was saved but the running worker did not take the values, for
+example because it is from an older version, rsmagnet says so (exit code 5 on the command line).
+
+Edits by hand, to any key, apply when the background worker next starts. It exits 60 s after its last client if no job
+is unfinished; an open terminal interface is a client. Saving either of the two settings from rsmagnet also sends the
+running worker what the file holds for the other one.
 
 The worker's queue, DHT table and lock live in `%LOCALAPPDATA%\rsmagnet\state`. This is not a config key.
 

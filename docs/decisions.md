@@ -147,3 +147,21 @@ a detection in a changed or localised format can never be released as `unscanned
   worker now watches its own executable. Once that is replaced, it exits as soon as no job is unfinished and no client
   is connected, and the next request starts the new one.
 - Unfinished jobs still keep the old worker, so an update never interrupts a download or a check.
+
+## 2026-12-23 · loop 6 · changing settings
+- Only `upload_limit_kbps` and `max_active` can be changed from rsmagnet: plain numbers that are safe to change while
+  downloads run. Download limit, folders and allowlist stay hand edits.
+- Both the TUI (Settings, `s`) and the CLI (`config`, `config set`) change them. Keys are named as in `config.toml`.
+- A change applies at once, also to running downloads. Raising `max_active` starts queued jobs; lowering it stops
+  nothing and only delays the next job.
+- The upload limit is a whole number of KiB/s, at least 16. There is no unlimited and no off.
+- `toml_edit` changes only the edited value, so comments and layout stay; CRLF line ends and a byte order mark are kept.
+- The client writes the file, then sends the new values to a running worker. The worker handles hostile torrents, so it
+  never writes or rereads `config.toml`.
+- A `config.toml` that does not parse or validate is never written to. A value that was saved but not taken by a running
+  worker is reported as that (CLI exit 5), never as active. A worker of an older version takes it after it restarts.
+- Only a worker that already runs is told; none running is success. A worker that starts in the same instant can miss
+  the change.
+- The agent skill lets an assistant read the settings freely and change one only when the user asks for it.
+- In the Settings modal, Up and Down choose the field and a second Enter during a save is ignored. At 60 columns the
+  queue buttons drop their key hints, because five buttons do not fit with them.
