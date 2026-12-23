@@ -47,6 +47,7 @@ Left out of the published crates because the build does not need them: `webui/`,
 | `librqbit/src/webseed/worker.rs` | the URL of a file on a web seed is made for each request instead of for all files when the web seed is started | a torrent chooses the number of files, the length of the web seed's URL and of its own name; a .torrent file of a few MB could claim over 1 GB | own patch on pull request 739, not sent |
 | `librqbit/src/{lib,session,session/network_policy_tests,webseed/worker}.rs` | the session's URL filter, until now for trackers only, is asked before every request to a web seed; a web seed it refuses is disabled. `TrackerUrlFilter` and `tracker_url_filter` are now `UrlFilter` and `url_filter` | an IP address in a web seed's URL could make the program contact this PC or the local network, or go around the VPN lock | own patch on pull requests 733 and 739, not sent |
 | `librqbit/src/session.rs` | the .torrent file made from a magnet link carries its web seeds as `url-list` | the file is what a program saves and downloads from later, and the `ws=` addresses were lost in it | own patch on pull request 739, not sent |
+| `librqbit/src/webseed/worker.rs` | a web seed that waits after a failure, or finds no piece to ask for, gives up its slot, one of 4 per torrent, to the web seed that waits longest | 4 web seeds that keep failing blocked all others for ever | own patch on pull request 739, not sent |
 
 Code taken from an upstream pull request is credited in its row. Never copy code from GPL or AGPL projects.
 

@@ -1,10 +1,11 @@
 //! Downloading from web seeds.
 //!
-//! While a torrent is live, one manager task starts a worker for each web seed in use (at most
-//! [`MAX_ACTIVE_WEB_SEEDS`] at a time). A worker reserves a run of pieces through the piece
-//! tracker, like a peer does, fetches their bytes with HTTP range requests, one per file the
-//! run touches, and feeds them, one chunk at a time, through the write and verify path the
-//! peers' data takes. Dropping a worker (the torrent pauses or is deleted, the web seed is
+//! While a torrent is live, one manager task runs a worker for each web seed. At most
+//! [`MAX_ACTIVE_WEB_SEEDS`] of them have a slot at a time; one that fails or finds nothing to do
+//! gives its slot to the web seed that waits longest. A worker with a slot reserves a run of
+//! pieces through the piece tracker, like a peer does, fetches their bytes with HTTP range
+//! requests, one per file the run touches, and feeds them, one chunk at a time, through the
+//! write and verify path the peers' data takes. Dropping a worker (the torrent pauses or is deleted, the web seed is
 //! removed) drops its HTTP response, which closes the connection.
 
 use std::{sync::Arc, time::Duration};
@@ -24,6 +25,7 @@ use reqwest::{
     StatusCode,
     header::{CONTENT_LENGTH, CONTENT_RANGE, HeaderMap, RANGE, RETRY_AFTER},
 };
+use tokio::sync::Semaphore;
 use tracing::{debug, debug_span, trace, warn};
 
 use crate::{
@@ -76,9 +78,12 @@ pub(crate) fn spawn_web_seeds(state: &Arc<TorrentStateLive>) {
     );
 }
 
-/// Keeps a worker running for each usable web seed, up to [`MAX_ACTIVE_WEB_SEEDS`].
+/// Keeps a worker running for each usable web seed. They share [`MAX_ACTIVE_WEB_SEEDS`] slots.
 async fn manage(state: Arc<TorrentStateLive>) -> crate::Result<()> {
     let seeds = &state.shared.web_seeds;
+    // Hands slots out in the order they were asked for, so an untried web seed comes before one
+    // that asks again after a failure.
+    let slots = Semaphore::new(MAX_ACTIVE_WEB_SEEDS);
     let mut running: Vec<Arc<WebSeed>> = Vec::new();
     let mut workers = FuturesUnordered::new();
     loop {
@@ -87,9 +92,6 @@ async fn manage(state: Arc<TorrentStateLive>) -> crate::Result<()> {
         changed.as_mut().enable();
 
         for seed in seeds.snapshot() {
-            if running.len() >= MAX_ACTIVE_WEB_SEEDS {
-                break;
-            }
             if seed.state() == WebSeedState::Disabled
                 || seed.removed().is_cancelled()
                 || running.iter().any(|r| Arc::ptr_eq(r, &seed))
@@ -98,8 +100,9 @@ async fn manage(state: Arc<TorrentStateLive>) -> crate::Result<()> {
             }
             running.push(seed.clone());
             let state = state.clone();
+            let slots = &slots;
             workers.push(async move {
-                run_worker(&state, &seed).await;
+                run_worker(&state, &seed, slots).await;
                 seed
             });
         }
@@ -132,14 +135,14 @@ impl Drop for WorkerGuard<'_> {
     }
 }
 
-async fn run_worker(state: &TorrentStateLive, seed: &WebSeed) {
+async fn run_worker(state: &TorrentStateLive, seed: &WebSeed, slots: &Semaphore) {
     let _guard = WorkerGuard { state, seed };
     let Some(mut worker) = Worker::new(state, seed) else {
         return;
     };
     tokio::select! {
         _ = seed.removed().cancelled() => {}
-        r = worker.run() => {
+        r = worker.run(slots) => {
             if let Err(e) = r {
                 warn!(url = seed.url(), "web seed worker failed: {e:#}");
                 seed.set_error(WebSeedState::Disabled, format!("{e:#}"));
@@ -249,8 +252,12 @@ impl<'a> Worker<'a> {
             .any(|(info, unavailable)| is_requested(info) && !unavailable)
     }
 
-    async fn run(&mut self) -> anyhow::Result<()> {
+    async fn run(&mut self, slots: &Semaphore) -> anyhow::Result<()> {
+        let mut slot = None;
         loop {
+            if slot.is_none() {
+                slot = Some(slots.acquire().await?);
+            }
             let notified = self.state.new_pieces_notify().notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
@@ -263,6 +270,7 @@ impl<'a> Worker<'a> {
             )?;
             if run.is_empty() {
                 self.seed.set_state(WebSeedState::Idle);
+                slot = None;
                 tokio::select! {
                     _ = &mut notified => {}
                     _ = tokio::time::sleep(IDLE_RECHECK) => {}
@@ -286,6 +294,7 @@ impl<'a> Worker<'a> {
                     let delay = transient_delay(retry_after, self.transient_failures);
                     debug!(url = self.seed.url(), ?delay, "web seed failed: {error}");
                     self.seed.set_error(WebSeedState::BackingOff, error);
+                    slot = None;
                     tokio::time::sleep(delay).await;
                 }
                 Err(Failure::FileUnavailable { file, error }) => {
@@ -305,6 +314,7 @@ impl<'a> Worker<'a> {
                     self.file_misses = self.file_misses.saturating_add(1);
                     let delay = backoff(self.file_misses);
                     self.seed.set_error(WebSeedState::BackingOff, error);
+                    slot = None;
                     tokio::time::sleep(delay).await;
                 }
                 Err(Failure::Unusable(error)) => {
