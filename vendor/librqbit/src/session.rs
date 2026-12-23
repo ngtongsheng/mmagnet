@@ -437,6 +437,11 @@ pub struct SessionOptions {
     /// On OSX will use IP(V6)_BOUND_IF, on Linux will use SO_BINDTODEVICE.
     pub bind_device_name: Option<String>,
 
+    /// A ready device to bind to, instead of looking up `bind_device_name`. Giving both is an error.
+    /// On Windows a bound session needs `http_client` and takes no `connect.proxy_url`: the
+    /// session's own HTTP client and the proxy connection would use any network adapter.
+    pub bind_device: Option<BindDevice>,
+
     /// Disable tracker communication
     pub disable_trackers: bool,
 
@@ -511,6 +516,7 @@ impl Default for SessionOptions {
         Self {
             dht: Some(DhtSessionConfig::default()),
             bind_device_name: None,
+            bind_device: None,
             disable_trackers: false,
             fastresume: false,
             persistence: None,
@@ -608,13 +614,26 @@ impl Session {
                 warn!("uploading disabled");
             }
 
-            let bind_device = match opts.bind_device_name.as_ref() {
-                Some(name) => Some(
+            let bind_device = match (opts.bind_device.take(), opts.bind_device_name.as_ref()) {
+                (Some(_), Some(_)) => {
+                    bail!("bind_device and bind_device_name cannot be used together")
+                }
+                (Some(device), None) => Some(device),
+                (None, Some(name)) => Some(
                     BindDevice::new_from_name(name)
                         .with_context(|| format!("error creating bind device {name}"))?,
                 ),
-                None => None,
+                (None, None) => None,
             };
+            #[cfg(windows)]
+            if bind_device.is_some() {
+                if opts.http_client.is_none() {
+                    bail!("a session bound to a network adapter needs its own http_client");
+                }
+                if opts.connect.as_ref().is_some_and(|c| c.proxy_url.is_some()) {
+                    bail!("a session bound to a network adapter cannot use a proxy");
+                }
+            }
 
             let listen_result = if let Some(listen_opts) = opts.listen.take() {
                 Some(
@@ -744,8 +763,8 @@ impl Session {
                     #[allow(unused_mut)]
                     let mut b = reqwest::Client::builder();
                     #[cfg(not(windows))]
-                    if let Some(bd) = opts.bind_device_name.as_ref() {
-                        b = b.interface(bd);
+                    if let Some(bd) = bind_device.as_ref() {
+                        b = b.interface(bd.name());
                     }
                     b
                 };
