@@ -10,14 +10,14 @@ use super::addresses::SILENCE;
 use super::*;
 use ipc::{NetworkState, NetworkStatus};
 
-const VPN: &str = "Test VPN";
+pub(super) const VPN: &str = "Test VPN";
 
 /// The adapters of a PC, which a test can change.
 #[derive(Clone, Default)]
-struct Pc(Arc<Mutex<Vec<Adapter>>>);
+pub(super) struct Pc(Arc<Mutex<Vec<Adapter>>>);
 
 impl Pc {
-    fn sources(&self, chosen: Option<&str>) -> VpnSources {
+    pub(super) fn sources(&self, chosen: Option<&str>) -> VpnSources {
         let chosen = chosen.map(str::to_owned);
         VpnSources {
             chosen: Arc::new(move || Ok(chosen.clone())),
@@ -41,7 +41,7 @@ impl Pc {
 
 /// Stands between the worker and a peer, and counts.
 #[derive(Default)]
-struct Relay {
+pub(super) struct Relay {
     accepted: AtomicUsize,
     open: AtomicUsize,
     /// Sent to the worker.
@@ -91,30 +91,30 @@ impl Relay {
         }
     }
 
-    fn accepted(&self) -> usize {
+    pub(super) fn accepted(&self) -> usize {
         self.accepted.load(Ordering::SeqCst)
     }
 
-    fn open(&self) -> usize {
+    pub(super) fn open(&self) -> usize {
         self.open.load(Ordering::SeqCst)
     }
 
-    fn bytes(&self) -> u64 {
+    pub(super) fn bytes(&self) -> u64 {
         self.bytes.load(Ordering::SeqCst)
     }
 }
 
 /// A torrent that takes some seconds to download.
-struct Slow {
-    torrent: Torrent,
-    size: u64,
-    relay: Arc<Relay>,
-    address: SocketAddr,
+pub(super) struct Slow {
+    pub(super) torrent: Torrent,
+    pub(super) size: u64,
+    pub(super) relay: Arc<Relay>,
+    pub(super) address: SocketAddr,
     _seeder: Arc<Session>,
 }
 
 impl Slow {
-    async fn new(home: &Home) -> Self {
+    pub(super) async fn new(home: &Home) -> Self {
         let content = subtitles("slow").repeat(40_000);
         let torrent = home.torrent("Slow", &[("a.srt", &content)]).await;
         let (seeder, address) = peer(&[&torrent], NonZeroU32::new(512 << 10)).await;
@@ -129,7 +129,7 @@ impl Slow {
     }
 
     /// The worker had `done` verified bytes when `sent` bytes had been sent to it.
-    fn assert_not_fetched_again(&self, done: u64, sent: u64) {
+    pub(super) fn assert_not_fetched_again(&self, done: u64, sent: u64) {
         let fetched = self.relay.bytes() - sent;
         // Besides the pieces there are only short messages.
         let missing = self.size - done;
@@ -141,12 +141,12 @@ impl Slow {
 }
 
 impl Home {
-    async fn start_vpn(&self, peers: Vec<SocketAddr>, vpn: VpnSources) {
+    pub(super) async fn start_vpn(&self, peers: Vec<SocketAddr>, vpn: VpnSources) {
         let network = Network::Peers(peers);
         Self::serve(self.open_with(NO_THREAT, network, vpn).await);
     }
 
-    async fn status(&self, id: &str) -> JobStatus {
+    pub(super) async fn status(&self, id: &str) -> JobStatus {
         let Ok(Response::Jobs(jobs)) = self.ask(Request::List).await else {
             panic!("no list");
         };
@@ -154,7 +154,7 @@ impl Home {
         jobs.find(|status| status.job.id == id).expect("listed")
     }
 
-    async fn assert_waits(&self, id: &str, reason: &str) {
+    pub(super) async fn assert_waits(&self, id: &str, reason: &str) {
         let status = self.status(id).await;
         assert_eq!(status.job.state, JobState::Queued, "{status:?}");
         assert_eq!(status.job.detail, None);
@@ -163,7 +163,7 @@ impl Home {
     }
 
     /// Returns the verified bytes once there are at least this many.
-    async fn verified_at_least(&self, id: &str, wanted: u64) -> u64 {
+    pub(super) async fn verified_at_least(&self, id: &str, wanted: u64) -> u64 {
         loop {
             let status = self.status(id).await;
             assert!(!status.job.state.is_final(), "{status:?}");
@@ -175,7 +175,7 @@ impl Home {
         }
     }
 
-    async fn completes(&self, id: &str) {
+    pub(super) async fn completes(&self, id: &str) {
         let job = self.wait_for(id, JobState::is_final).await;
         // Files cannot leave quarantine on other systems yet.
         let finished = if cfg!(windows) {
@@ -194,7 +194,7 @@ impl Home {
         }
     }
 
-    async fn lock_to(&self, adapter: Option<&str>) -> NetworkStatus {
+    pub(super) async fn lock_to(&self, adapter: Option<&str>) -> NetworkStatus {
         let adapter = adapter.map(str::to_owned);
         self.network(Request::SetVpnLock { adapter }).await
     }
@@ -371,7 +371,7 @@ async fn a_magnet_preview_ends_with_the_reason_when_the_network_is_held() {
 }
 
 #[cfg(windows)]
-mod windows {
+pub(super) mod windows {
     use super::*;
     use crate::worker::route::Route;
 
@@ -379,7 +379,7 @@ mod windows {
     const REACTION: Duration = Duration::from_secs(3);
 
     impl Pc {
-        fn set(&self, adapters: Vec<Adapter>) {
+        pub(in crate::worker::tests) fn set(&self, adapters: Vec<Adapter>) {
             *lock(&self.0) = adapters;
         }
     }
@@ -393,7 +393,7 @@ mod windows {
     }
 
     /// The loopback adapter as a VPN with this address.
-    fn vpn_at(address: Ipv4Addr) -> Adapter {
+    pub(in crate::worker::tests) fn vpn_at(address: Ipv4Addr) -> Adapter {
         let mut adapters = librqbit_dualstack_sockets::adapters()
             .expect("adapters")
             .into_iter();

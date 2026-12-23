@@ -88,6 +88,23 @@ pub enum FileState {
     },
 }
 
+/// Why a job stays in line until the user resumes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PauseReason {
+    User,
+    DiskFull,
+}
+
+impl fmt::Display for PauseReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::User => "paused until you resume it",
+            Self::DiskFull => "paused because the disk is full, free some space and resume it",
+        })
+    }
+}
+
 /// A file the job downloads. Names come from strangers and may hold control characters.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobFile {
@@ -117,10 +134,21 @@ pub struct Job {
     #[serde(default)]
     pub imported: bool,
     pub state: JobState,
+    /// Set while the job is paused. It is `Queued` then, or on its way there while its transfer ends.
+    #[serde(default)]
+    pub paused: Option<PauseReason>,
     /// Why the job was rejected or failed, or what went wrong on the side.
     pub detail: Option<String>,
     /// The picked files. Empty until the file list is known.
     pub files: Vec<JobFile>,
+}
+
+impl Job {
+    /// Whether the worker has something to do for the job without a new request.
+    pub fn needs_worker(&self) -> bool {
+        let is_paused = self.state == JobState::Queued && self.paused.is_some();
+        !self.state.is_final() && !is_paused
+    }
 }
 
 pub struct NewJob {
@@ -222,6 +250,7 @@ impl Queue {
             requested: new.requested,
             imported: false,
             state: JobState::Queued,
+            paused: None,
             detail: None,
             files: Vec::new(),
         })?;
@@ -241,6 +270,7 @@ impl Queue {
     }
 
     /// Edits a job and saves it. Nothing changes if the new state is not allowed or saving fails.
+    /// A job that is complete or has ended is no longer paused.
     pub fn change(&mut self, id: &str, edit: impl FnOnce(&mut Job)) -> Result<(), QueueError> {
         let index = self.position(id)?;
         let mut job = self.jobs[index].clone();
@@ -249,6 +279,9 @@ impl Queue {
         let to = job.state;
         if from != to && !from.may_become(to) {
             return Err(QueueError::NotAllowed { from, to });
+        }
+        if to == JobState::Checking || to.is_final() {
+            job.paused = None;
         }
         let previous = std::mem::replace(&mut self.jobs[index], job);
         self.save().inspect_err(|_| self.jobs[index] = previous)
@@ -259,6 +292,7 @@ impl Queue {
     pub fn fail_unsaved(&mut self, id: &str, problem: &QueueError) {
         if let Ok(index) = self.position(id) {
             self.jobs[index].state = JobState::Failed;
+            self.jobs[index].paused = None;
             self.jobs[index].detail = Some(problem.to_string());
         }
     }
@@ -446,16 +480,37 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn jobs_saved_without_an_origin_still_load() {
+    fn jobs_saved_by_an_older_version_still_load() {
         let dir = tempfile::tempdir().expect("temp dir");
         plant(dir.path(), new_job("a"), JobState::Done, Vec::new());
         let saved = fs::read(jobs_file(dir.path())).expect("read");
         let mut jobs: serde_json::Value = serde_json::from_slice(&saved).expect("parse");
         let job = jobs[0].as_object_mut().expect("job");
         assert!(job.remove("origin").is_some());
+        assert!(job.remove("paused").is_some());
         fs::write(jobs_file(dir.path()), jobs.to_string()).expect("write");
         let queue = Queue::open(dir.path()).expect("open");
         assert_eq!(queue.jobs()[0].origin, None);
+        assert_eq!(queue.jobs()[0].paused, None);
+    }
+
+    #[test]
+    fn a_job_that_is_complete_or_ended_is_no_longer_paused() {
+        for to in ALL_STATES {
+            let dir = tempfile::tempdir().expect("temp dir");
+            let mut queue = Queue::open(dir.path()).expect("open");
+            let id = queue.add(new_job("a"), |_| false).expect("add");
+            queue.jobs[0].state = JobState::Downloading;
+            queue
+                .change(&id, |job| job.paused = Some(PauseReason::DiskFull))
+                .expect("pause");
+            if queue.change(&id, |job| job.state = to).is_ok() {
+                let stays = matches!(to, JobState::Queued | JobState::Downloading);
+                assert_eq!(queue.jobs[0].paused.is_some(), stays, "{to}");
+                let reopened = Queue::open(dir.path()).expect("reopen");
+                assert_eq!(reopened.jobs()[0].paused, queue.jobs[0].paused);
+            }
+        }
     }
 
     #[test]

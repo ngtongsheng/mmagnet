@@ -75,6 +75,7 @@ pub fn job(id: &str, name: &str, state: JobState, files: Vec<JobFile>) -> JobSta
             requested: None,
             imported: false,
             state,
+            paused: None,
             detail: None,
             files,
         },

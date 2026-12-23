@@ -7,6 +7,7 @@ pub mod ipc;
 mod leak_check;
 mod names;
 mod panic;
+mod pause;
 pub mod queue;
 pub mod route;
 mod selection;
@@ -213,6 +214,14 @@ struct Transfer {
     progress: Option<Progress>,
 }
 
+impl Transfer {
+    /// Returns what tells this transfer from a later one of the same job.
+    fn stop(&self) -> Arc<Notify> {
+        self.cancel.notify_one();
+        self.cancel.clone()
+    }
+}
+
 /// Why a job ended early.
 struct Ending {
     state: JobState,
@@ -330,7 +339,7 @@ impl<S: Scanner + 'static> Worker<S> {
                 },
                 _ = tick.tick() => {}
             }
-            let unfinished = || lock(&self.queue).jobs().iter().any(|j| !j.state.is_final());
+            let unfinished = || lock(&self.queue).jobs().iter().any(Job::needs_worker);
             if Arc::strong_count(&clients) > 1 || unfinished() {
                 busy_until = Instant::now();
             } else if busy_until.elapsed() >= idle_timeout || program.is_replaced() {
@@ -383,6 +392,8 @@ impl<S: Scanner + 'static> Worker<S> {
                 .map(|id| Response::Added { id }),
             Request::List => Ok(Response::Jobs(self.list())),
             Request::Cancel { id } => self.cancel(&id).await.map(|()| Response::Cancelled),
+            Request::Pause { id } => self.pause(&id).await.map(|()| Response::Paused),
+            Request::Resume { id } => self.resume_job(&id).map(|()| Response::Resumed),
             Request::Files { id } => self.files(&id),
             Request::Select { id, files } => {
                 self.select(&id, files).await.map(|()| Response::Selected)
@@ -521,8 +532,9 @@ impl<S: Scanner + 'static> Worker<S> {
         let transfers = lock(&self.transfers);
         let line = self.torrents.line();
         let waiting = |job: &Job| {
-            let reason = line.held().filter(|_| job.state == JobState::Queued);
-            reason.map(str::to_owned)
+            let held = line.held().filter(|_| job.state == JobState::Queued);
+            let paused = job.paused.map(|reason| reason.to_string());
+            paused.or_else(|| held.map(str::to_owned))
         };
         lock(&self.queue)
             .jobs()
@@ -544,12 +556,18 @@ impl<S: Scanner + 'static> Worker<S> {
 
     /// Stops the transfer of a job that has ended already, and waits until it is gone.
     async fn end_transfer(&self, id: &str) {
-        if let Some(transfer) = lock(&self.transfers).get(id) {
-            transfer.cancel.notify_one();
+        let stopping = lock(&self.transfers).get(id).map(Transfer::stop);
+        if let Some(stopping) = stopping {
+            self.transfer_gone(id, &stopping).await;
         }
+    }
+
+    /// Waits for this one transfer only: a resumed job may already have the next one.
+    async fn transfer_gone(&self, id: &str, stopping: &Arc<Notify>) {
         loop {
             let ended = self.transfer_ended.notified();
-            if !lock(&self.transfers).contains_key(id) {
+            let current = lock(&self.transfers).get(id).map(|t| t.cancel.clone());
+            if current.is_none_or(|current| !Arc::ptr_eq(&current, stopping)) {
                 return;
             }
             ended.await;
@@ -679,7 +697,7 @@ impl<S: Scanner + 'static> Worker<S> {
         Ok(())
     }
 
-    /// Starts queued jobs, oldest first, while there is room and a network to use.
+    /// Starts queued jobs that are not paused, oldest first, while there is room and a network to use.
     fn start_transfers(self: &Arc<Self>) {
         let mut transfers = lock(&self.transfers);
         let line = self.torrents.line();
@@ -691,7 +709,8 @@ impl<S: Scanner + 'static> Worker<S> {
             if transfers.len() >= self.max_active.load(Ordering::Relaxed) {
                 return;
             }
-            if job.state == JobState::Queued && !transfers.contains_key(&job.id) {
+            let is_ready = job.state == JobState::Queued && job.paused.is_none();
+            if is_ready && !transfers.contains_key(&job.id) {
                 let transfer = Transfer::default();
                 let cancel = transfer.cancel.clone();
                 transfers.insert(job.id.clone(), transfer);
@@ -700,29 +719,39 @@ impl<S: Scanner + 'static> Worker<S> {
         }
     }
 
-    /// Takes one job from the queue to the gate, or back in line if the network is lost.
+    /// Takes one job from the queue to the gate, or back in line if it is paused or the network is
+    /// lost.
     async fn transfer(self: Arc<Self>, job: Job, line: Arc<Line>, cancel: Arc<Notify>) {
+        let mut stopped = false;
         let mut result = tokio::select! {
             // First, so that a download that is complete already does not go back in line.
             biased;
             result = panic::contain(self.download(&line, &job)) => {
                 result.unwrap_or_else(|_| Err(Ending::failed(panic::FAILED_ON_TORRENT)))
             }
-            // The state is `Cancelled` already.
-            () = cancel.notified() => Ok(None),
+            // Never `Ok`: the download is incomplete and must not reach the gate.
+            () = cancel.notified() => {
+                stopped = true;
+                Err(Ending::failed("the download was stopped"))
+            }
             () = line.refused() => Err(Ending::failed("the network is gone")),
         };
         // Before anything else: the gate needs files that nobody writes to, and nothing may seed.
         match panic::contain(line.stop(&job.info_hash)).await {
             Ok(Ok(())) => {}
             Ok(Err(e)) => {
+                stopped = false;
                 result = Err(Ending::failed(format!("the download did not stop: {e:#}")));
             }
-            Err(_) => result = Err(Ending::failed(panic::FAILED_ON_TORRENT)),
+            Err(_) => {
+                stopped = false;
+                result = Err(Ending::failed(panic::FAILED_ON_TORRENT));
+            }
         }
         let complete = result.is_ok();
         let failed = matches!(&result, Err(ending) if ending.state == JobState::Failed);
-        let waits = failed && self.has_lost_network(&line).await;
+        // A cancelled job stays `Cancelled`: the queue refuses to put it back in line.
+        let waits = stopped || (failed && self.has_lost_network(&line).await);
         // Its session must be gone once no transfer is left.
         drop(line);
         let changed = match result {
@@ -747,7 +776,7 @@ impl<S: Scanner + 'static> Worker<S> {
         &self,
         line: &Line,
         job: &Job,
-    ) -> Result<Option<tokio::sync::MutexGuard<'_, ()>>, Ending> {
+    ) -> Result<tokio::sync::MutexGuard<'_, ()>, Ending> {
         let id = job.id.as_str();
         // A failed change means the job was cancelled or cannot be saved; either way it has ended.
         let ended = || Ending::failed("the job has already ended");
@@ -796,7 +825,6 @@ impl<S: Scanner + 'static> Worker<S> {
             }
         })
         .await
-        .map(Some)
         .map_err(|e| Ending::failed(format!("{e:#}")))
     }
 

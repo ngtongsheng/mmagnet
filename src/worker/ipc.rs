@@ -102,6 +102,15 @@ pub enum Request {
     Cancel {
         id: String,
     },
+    /// Stops a queued, fetching or downloading job until it is resumed. Its data stays. The answer
+    /// comes once the transfer has ended.
+    Pause {
+        id: String,
+    },
+    /// Puts a paused job back in line at its old place.
+    Resume {
+        id: String,
+    },
     /// Lists all files of a job and which of them are picked.
     Files {
         id: String,
@@ -157,6 +166,8 @@ pub enum Response {
     },
     Jobs(Vec<JobStatus>),
     Cancelled,
+    Paused,
+    Resumed,
     Files {
         preview: Preview,
         /// Positions of the picked files, in ascending order.
@@ -256,7 +267,7 @@ pub struct JobStatus {
     pub job: Job,
     /// Only while downloading.
     pub progress: Option<Progress>,
-    /// Why a queued job cannot start now. Missing from a worker that was started by an older version.
+    /// Why a job is paused or cannot start now. Missing from a worker that was started by an older version.
     #[serde(default)]
     pub waiting: Option<String>,
 }
@@ -529,6 +540,14 @@ mod tests {
                 r#"{"op":"set-vpn-lock","adapter":null}"#,
             ),
             (Request::LeakCheck, r#"{"op":"leak-check"}"#),
+            (
+                Request::Pause { id: "1".to_owned() },
+                r#"{"op":"pause","id":"1"}"#,
+            ),
+            (
+                Request::Resume { id: "1".to_owned() },
+                r#"{"op":"resume","id":"1"}"#,
+            ),
             (
                 Request::Add {
                     source: Source::Magnet("magnet:?x".to_owned()),

@@ -140,6 +140,7 @@ pub(super) fn ready_job(handoff: Handoff) -> Job {
         requested: None,
         imported: true,
         state: JobState::Checking,
+        paused: None,
         detail: None,
         files: files
             .map(|(index, file)| JobFile {
@@ -163,6 +164,7 @@ fn rejected_job(id: &str, problem: &HandoffError) -> Job {
         requested: None,
         imported: true,
         state: JobState::Rejected,
+        paused: None,
         detail: Some(problem.to_string()),
         files: Vec::new(),
     }

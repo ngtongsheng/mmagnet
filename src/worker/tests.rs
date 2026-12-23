@@ -18,6 +18,7 @@ mod delete;
 mod hostile;
 mod leak_check;
 mod limits;
+mod pause;
 mod pinned_sockets;
 mod route;
 mod selection;

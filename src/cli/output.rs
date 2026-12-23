@@ -508,6 +508,7 @@ mod tests {
                 requested: None,
                 imported: false,
                 state: JobState::Held,
+                paused: None,
                 detail: Some(HOSTILE.to_owned()),
                 files: vec![held(HeldReason::TypeMismatch)],
             },
