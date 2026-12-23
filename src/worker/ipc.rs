@@ -18,8 +18,8 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 use super::queue::Job;
 use crate::config::Config;
 
-/// Largest accepted .torrent file.
-pub const MAX_TORRENT_BYTES: usize = 10 << 20;
+/// Largest accepted .torrent file. Peers may send as much metadata for a magnet link.
+pub const MAX_TORRENT_BYTES: usize = 16 << 20;
 /// JSON spends up to four characters on each torrent byte.
 const MAX_MESSAGE_BYTES: u64 = 4 * MAX_TORRENT_BYTES as u64 + (64 << 10);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -279,7 +279,14 @@ pub(super) async fn receive(connection: &mut Connection) -> io::Result<Option<Re
 }
 
 pub(super) async fn reply(connection: &mut Connection, reply: &Reply) -> io::Result<()> {
-    connection.write_all(&encode(reply)?).await?;
+    // Without an answer the client would take the worker for dead.
+    let line = encode(reply).or_else(|e| {
+        encode(&Reply::Err(Failure::new(
+            FailureKind::Failed,
+            format!("cannot send the answer: {e}"),
+        )))
+    })?;
+    connection.write_all(&line).await?;
     connection.flush().await
 }
 

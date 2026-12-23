@@ -14,6 +14,7 @@ use crate::safety::allowlist::Allowlist;
 use queue::tests::{ALL_STATES, plant};
 
 mod delete;
+mod hostile;
 mod limits;
 mod selection;
 mod sweep;
@@ -69,15 +70,11 @@ impl Home {
     }
 
     /// A worker that has not begun its work yet.
-    async fn open(
-        &self,
-        scanner: fn() -> FakeScanner,
-        peers: Vec<SocketAddr>,
-    ) -> Opened<FakeScanner> {
+    async fn open(&self, scanner: fn() -> FakeScanner, network: Network) -> Opened<FakeScanner> {
         let options = Options {
             scanner,
             scan_patience: Duration::ZERO,
-            network: Network::Peers(peers),
+            network,
             trash: fake_trash,
             idle_timeout: NEVER_IDLE,
             program: PathBuf::new(),
@@ -94,7 +91,15 @@ impl Home {
         scanner: fn() -> FakeScanner,
         peers: Vec<SocketAddr>,
     ) -> Arc<Worker<FakeScanner>> {
-        let (worker, listener, lock) = self.open(scanner, peers).await;
+        self.start_on(scanner, Network::Peers(peers)).await
+    }
+
+    async fn start_on(
+        &self,
+        scanner: fn() -> FakeScanner,
+        network: Network,
+    ) -> Arc<Worker<FakeScanner>> {
+        let (worker, listener, lock) = self.open(scanner, network).await;
         worker.resume();
         let served = worker.clone();
         tokio::spawn(async move {
@@ -252,9 +257,11 @@ async fn bounded(test: impl Future<Output = ()>) {
 /// One file at `<path>`, each component given as raw bytes.
 fn raw_torrent(path: &[&str], length: u64, piece_length: u64) -> Vec<u8> {
     let path: String = path.iter().map(|c| format!("{}:{c}", c.len())).collect();
+    let hashes = "a".repeat(20 * usize::try_from(length.div_ceil(piece_length)).expect("pieces"));
+    let hashes = format!("{}:{hashes}", hashes.len());
     format!(
         "d4:infod5:filesld6:lengthi{length}e4:pathl{path}eee4:name4:evil\
-         12:piece lengthi{piece_length}e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"
+         12:piece lengthi{piece_length}e6:pieces{hashes}ee"
     )
     .into_bytes()
 }
@@ -332,7 +339,7 @@ async fn a_torrent_larger_than_the_disk_fails() {
     bounded(async {
         let home = Home::new();
         let worker = home.start(NO_THREAT, vec![]).await;
-        let torrent = raw_torrent(&["a.mkv"], 1 << 60, 1 << 30);
+        let torrent = raw_torrent(&["a.mkv"], 1 << 45, 1 << 31);
         let id = home.add(Source::Torrent(torrent), None).await;
         let job = home.wait_for(&id, JobState::is_final).await;
         assert_eq!(job.state, JobState::Failed);

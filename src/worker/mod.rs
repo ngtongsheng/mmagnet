@@ -3,6 +3,7 @@
 
 mod delete;
 pub mod ipc;
+mod panic;
 pub mod queue;
 mod selection;
 pub mod spawn;
@@ -311,7 +312,19 @@ impl<S: Scanner + 'static> Worker<S> {
             // After a broken message nobody knows where the next one starts.
             let broken = received.is_err();
             let reply = match received {
-                Ok(Some(request)) => self.answer(request).await,
+                Ok(Some(request)) => {
+                    let problem = match &request {
+                        Request::Ping
+                        | Request::List
+                        | Request::Clean
+                        | Request::Sweep
+                        | Request::SetLimits { .. } => panic::FAILED_ON_REQUEST,
+                        _ => panic::FAILED_ON_TORRENT,
+                    };
+                    panic::contain(self.answer(request))
+                        .await
+                        .unwrap_or_else(|_| Err(Failure::new(FailureKind::Failed, problem)))
+                }
                 Ok(None) => return,
                 Err(e) => Err(invalid(e)),
             };
@@ -633,13 +646,19 @@ impl<S: Scanner + 'static> Worker<S> {
     /// Takes one job from the queue to the gate.
     async fn transfer(self: Arc<Self>, job: Job, cancel: Arc<Notify>) {
         let mut result = tokio::select! {
-            result = self.download(&job) => result,
+            result = panic::contain(self.download(&job)) => {
+                result.unwrap_or_else(|_| Err(Ending::failed(panic::FAILED_ON_TORRENT)))
+            }
             // The state is `Cancelled` already.
             () = cancel.notified() => Ok(None),
         };
         // Before anything else: the gate needs files that nobody writes to, and nothing may seed.
-        if let Err(e) = self.torrents.stop(&job.info_hash).await {
-            result = Err(Ending::failed(format!("the download did not stop: {e:#}")));
+        match panic::contain(self.torrents.stop(&job.info_hash)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                result = Err(Ending::failed(format!("the download did not stop: {e:#}")));
+            }
+            Err(_) => result = Err(Ending::failed(panic::FAILED_ON_TORRENT)),
         }
         let complete = result.is_ok();
         let changed = match result {

@@ -18,6 +18,7 @@ use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, Magnet, ManagedTorrent,
     Session, SessionOptions, ValidatedTorrentMetaV1Info, torrent_from_bytes,
 };
+use librqbit_core::torrent_metainfo::{MAX_FILES, torrent_outline};
 use tokio::sync::{Mutex, MutexGuard, OnceCell};
 use tokio::time::MissedTickBehavior;
 
@@ -36,6 +37,9 @@ pub enum Network {
     Public,
     /// These addresses only: no DHT, no trackers. For tests.
     Peers(Vec<SocketAddr>),
+    /// Panics as soon as it is asked for peers.
+    #[cfg(test)]
+    Broken,
 }
 
 #[derive(Debug)]
@@ -70,8 +74,13 @@ pub struct Metadata {
 
 impl Metadata {
     pub fn parse(torrent: Vec<u8>) -> Result<Self, MetadataError> {
-        let parsed = torrent_from_bytes(&torrent)
-            .map_err(|e| MetadataError::Unavailable(format!("not a valid .torrent file: {e}")))?;
+        let invalid = |e| MetadataError::Unavailable(format!("not a valid .torrent file: {e}"));
+        // Before the whole file list is built in memory.
+        if torrent_outline(&torrent).map_err(invalid)?.file_count > MAX_FILES {
+            let problem = librqbit_core::Error::BadTorrentTooManyFiles;
+            return Err(MetadataError::Unsafe(problem.to_string()));
+        }
+        let parsed = torrent_from_bytes(&torrent).map_err(invalid)?;
         let info_hash = parsed.info_hash;
         let info = parsed
             .info
@@ -96,8 +105,8 @@ fn bytes_per_second(kibibytes: NonZeroU32) -> NonZeroU32 {
 
 /// Works for unsafe torrents too.
 pub fn info_hash(torrent: &[u8]) -> anyhow::Result<String> {
-    let parsed = torrent_from_bytes(torrent).context("not a valid .torrent file")?;
-    Ok(parsed.info_hash.as_string())
+    let outline = torrent_outline(torrent).context("not a valid .torrent file")?;
+    Ok(outline.info_hash.as_string())
 }
 
 fn describe<B: AsRef<[u8]>>(
@@ -215,6 +224,8 @@ impl Torrents {
         match &self.network {
             Network::Public => Vec::new(),
             Network::Peers(peers) => peers.clone(),
+            #[cfg(test)]
+            Network::Broken => panic!("broken network"),
         }
     }
 

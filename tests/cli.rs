@@ -5,6 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+use rsmagnet::worker::ipc::MAX_TORRENT_BYTES;
 use serde_json::{Value, json};
 
 /// A separate install in a temp folder. Stops its worker when dropped, also if the test fails.
@@ -74,7 +75,7 @@ fn error_of(code: i32, document: &Value) -> (i32, String) {
 #[test]
 fn usage_errors_are_exit_2_without_a_worker() {
     let home = Home::new();
-    let large = home.file("large.torrent", &vec![b'd'; (10 << 20) + 1]);
+    let large = home.file("large.torrent", &vec![b'd'; MAX_TORRENT_BYTES + 1]);
     let missing = home.0.path().join("missing.torrent");
     let missing = missing.to_str().expect("unicode path");
     let cases: [&[&str]; 8] = [
@@ -291,6 +292,29 @@ mod with_a_worker {
             "{settings}"
         );
         assert!(home.worker().is_ok());
+    }
+
+    #[test]
+    fn a_piece_length_of_zero_is_exit_4_and_ends_as_a_rejected_job() {
+        let home = Home::new();
+        let torrent = "d4:infod5:filesld6:lengthi5e4:pathl5:a.mkveee4:name4:test\
+                       12:piece lengthi0e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
+        let source = home.file("t.torrent", torrent.as_bytes());
+        let (code, refused) = home.json(&["ls", &source]);
+        assert_eq!(error_of(code, &refused), (4, "refused".to_owned()));
+        let message = refused["error"]["message"].as_str().expect("message");
+        assert!(message.contains("piece length"), "{message}");
+
+        assert_eq!(home.json(&["add", &source]).0, 0);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let job = loop {
+            let job = home.json(&["status"]).1["jobs"][0]["job"].clone();
+            if job["state"] == "rejected" || Instant::now() > deadline {
+                break job;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        assert_eq!(job["state"], "rejected", "{job}");
     }
 
     #[test]

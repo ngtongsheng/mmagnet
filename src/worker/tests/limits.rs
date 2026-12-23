@@ -120,7 +120,9 @@ async fn a_cap_set_before_the_session_opens_is_used() {
         home.config.upload_limit_kbps = kibibytes(HIGH);
         let swarm = Swarm::new(&home).await;
         let id = plant_half_done(&home, &swarm);
-        let (worker, _listener, _lock) = home.open(NO_THREAT, swarm.peers.clone()).await;
+        let (worker, _listener, _lock) = home
+            .open(NO_THREAT, Network::Peers(swarm.peers.clone()))
+            .await;
         assert_eq!(
             worker.torrents.uploads(),
             None,
