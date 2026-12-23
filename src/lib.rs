@@ -6,6 +6,7 @@ pub mod config;
 pub mod gate;
 pub mod handoff;
 pub mod safety;
+pub mod settings;
 pub mod text;
 pub mod worker;
 

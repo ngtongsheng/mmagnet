@@ -39,6 +39,7 @@ pub enum ConfigError {
         key: &'static str,
         problem: String,
     },
+    Write(PathBuf, io::Error),
     /// The OS reports no such folder, so the key has no default.
     NoDefaultFolder(&'static str),
 }
@@ -49,6 +50,7 @@ impl fmt::Display for ConfigError {
             Self::Read(path, e) => write!(f, "cannot read {}: {e}", path.display()),
             Self::Parse(path, e) => write!(f, "{}: {e}", path.display()),
             Self::BadValue { key, problem } => write!(f, "config key `{key}`: {problem}"),
+            Self::Write(path, e) => write!(f, "cannot write {}: {e}", path.display()),
             Self::NoDefaultFolder(what) => write!(f, "the system reports no {what} folder"),
         }
     }
@@ -56,7 +58,7 @@ impl fmt::Display for ConfigError {
 
 impl std::error::Error for ConfigError {}
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ConfigFile {
     quarantine_dir: Option<PathBuf>,
@@ -70,24 +72,17 @@ impl Config {
     /// Reads `config.toml` from the user's config folder. `RSMAGNET_HOME` moves the config file and
     /// all other folders into one folder, for tests.
     pub fn load() -> Result<Self, ConfigError> {
-        let home = std::env::var_os(HOME_OVERRIDE).map(PathBuf::from);
-        let config_dir = match &home {
-            Some(home) => home.clone(),
-            None => dirs::config_dir()
-                .ok_or(ConfigError::NoDefaultFolder("config"))?
-                .join(APP_DIR),
-        };
-        Self::load_from(&config_dir.join("config.toml"), home.as_deref())
+        let location = Location::find()?;
+        Self::load_from(&location.file, location.home.as_deref())
     }
 
     fn load_from(path: &Path, home: Option<&Path>) -> Result<Self, ConfigError> {
-        let file = match fs::read_to_string(path) {
-            Ok(text) => {
-                toml::from_str(&text).map_err(|e| ConfigError::Parse(path.to_owned(), e))?
-            }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => ConfigFile::default(),
-            Err(e) => return Err(ConfigError::Read(path.to_owned(), e)),
-        };
+        Self::parse(&read_text(path)?, path, home)
+    }
+
+    /// What `text` means as the content of the file at `path`.
+    pub(crate) fn parse(text: &str, path: &Path, home: Option<&Path>) -> Result<Self, ConfigError> {
+        let file = toml::from_str(text).map_err(|e| ConfigError::Parse(path.to_owned(), e))?;
         Self::resolve(file, home)
     }
 
@@ -150,6 +145,37 @@ impl Config {
             upload_limit_kbps: file.upload_limit_kbps.unwrap_or(DEFAULT_UPLOAD_LIMIT_KBPS),
             max_active: file.max_active.unwrap_or(DEFAULT_MAX_ACTIVE),
         })
+    }
+}
+
+/// Where `config.toml` is, and the folder that `RSMAGNET_HOME` moves everything into.
+pub(crate) struct Location {
+    pub(crate) file: PathBuf,
+    pub(crate) home: Option<PathBuf>,
+}
+
+impl Location {
+    pub(crate) fn find() -> Result<Self, ConfigError> {
+        let home = std::env::var_os(HOME_OVERRIDE).map(PathBuf::from);
+        let config_dir = match &home {
+            Some(home) => home.clone(),
+            None => dirs::config_dir()
+                .ok_or(ConfigError::NoDefaultFolder("config"))?
+                .join(APP_DIR),
+        };
+        Ok(Self {
+            file: config_dir.join("config.toml"),
+            home,
+        })
+    }
+}
+
+/// A file that does not exist reads as empty: every key is optional.
+pub(crate) fn read_text(path: &Path) -> Result<String, ConfigError> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(ConfigError::Read(path.to_owned(), e)),
     }
 }
 

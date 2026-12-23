@@ -31,6 +31,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "sync", "time"] }
 toml = "1"
+toml_edit = "0.25.22"
 
 [target.'cfg(windows)'.dependencies]
 # Releases before 5.4.1 delete a file permanently when the Recycle Bin cannot take it.
