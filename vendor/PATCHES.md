@@ -1,0 +1,31 @@
+# Vendored rqbit crates
+
+rsmagnet builds against this copy through `[patch.crates-io]` in `Cargo.toml`.
+
+| | |
+|---|---|
+| Origin | crates published on crates.io from `ikatson/rqbit` |
+| Version | 9.1.0 |
+| Upstream commit | `4309d38769ef93f6ee4f01a1ab147009a197fa8f` |
+| Licence | Apache-2.0, `LICENSE` is upstream's notice at that commit; full text in `../LICENSE-APACHE` |
+| Crates | `librqbit`, `librqbit-core`, `librqbit-dht`, `librqbit-tracker-comms` |
+
+Left out of the published crates because the build does not need them: `webui/`, `examples/`, `Cargo.toml.orig`,
+`Cargo.lock`, `.cargo-ok`. The `webui` and `http-api` features of `librqbit` therefore do not build.
+
+## Patches
+
+| File | Change | Why | Upstream state |
+|---|---|---|---|
+| `librqbit/Cargo.toml` | removed the `[[example]]` entries `custom_storage`, `simulate_traffic`, `ubuntu` | `examples/` is left out | not for upstream |
+| `librqbit-dht/Cargo.toml` | removed the `[[example]]` entry `dht` | `examples/` is left out | not for upstream |
+
+Code taken from an upstream pull request is credited in its row. Never copy code from GPL or AGPL projects.
+
+## Updating
+
+1. In a commit of its own, replace the four crates with the new published version, leaving out the same files. Update
+   the version and commit above, and take `LICENSE` again.
+2. Re-apply each patch commit, one commit per patch.
+3. Drop the patches that upstream now has, together with their rows.
+4. Look for security advisories on rqbit by hand: a path dependency may not be matched by the dependency audit.

@@ -33,6 +33,13 @@ tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "sy
 toml = "1"
 toml_edit = "0.25.22"
 
+# Our own copy of the engine, so it can be patched. See vendor/PATCHES.md.
+[patch.crates-io]
+librqbit = { path = "vendor/librqbit" }
+librqbit-core = { path = "vendor/librqbit-core" }
+librqbit-dht = { path = "vendor/librqbit-dht" }
+librqbit-tracker-comms = { path = "vendor/librqbit-tracker-comms" }
+
 [target.'cfg(windows)'.dependencies]
 # Releases before 5.4.1 delete a file permanently when the Recycle Bin cannot take it.
 trash = "5.4.2"

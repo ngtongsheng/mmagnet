@@ -17,6 +17,7 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `src/handoff.rs` | manifest of a download that another install left in the quarantine |
 | `src/autostart.rs` | the logon entry (Windows) |
 | `src/main.rs` | the `rsmagnet` binary; `rsmagnet worker` runs the background worker |
+| `vendor/` | patched copy of four rqbit crates; origin, patches and update steps in `vendor/PATCHES.md` |
 | `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs |
 | `skills/rsmagnet/SKILL.md` | agent skill: how an assistant drives the CLI with `--json` and what it must never do |
 | `README.md` | install, use, configuration, threat model, licence |
@@ -25,6 +26,7 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 ## Rules
 - `bash scripts/check.sh` before every commit. Rust is pinned by `rust-toolchain.toml` only, never in `mise.toml`.
 - CI runs on Windows and Linux. Windows-only code stays inside `cfg(windows)` modules.
+- Every change under `vendor/` gets a `vendor/PATCHES.md` row and its own commit. Never format or lint that code.
 - `unsafe` is forbidden crate-wide. Fix lint causes; never silence lints to pass.
 - Public repo: no machine-specific paths, user names or drive ids in code, tests or docs. Dependencies
   stay permissive.

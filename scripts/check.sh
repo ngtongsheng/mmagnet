@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-cargo fmt --all --check
-cargo clippy --all-targets --locked -- -D warnings
+# No --all and --no-deps: both would reach into vendor/, which stays as published plus its patches.
+cargo fmt --check
+cargo clippy --all-targets --locked --no-deps -- -D warnings
 cargo test --locked
