@@ -205,3 +205,47 @@ a detection in a changed or localised format can never be released as `unscanned
 ## 2026-12-23 · loop 7 · no worker with fewer rights yet
 - A split into a normal worker and an AppContainer engine worked in a spike (`docs/findings.md`), but needed 872 added
   lines against a limit of about 500. Not built; the risk is in `docs/debt.md`.
+
+## 2026-12-23 · loop 8 · one adapter or nothing
+- Off by default. The config key is `vpn_adapter`, the adapter name as Windows shows it: readable, and it survives a
+  reconnect, but a VPN that names its adapter per server needs a new choice.
+- While on, all traffic leaves through that adapter or not at all. An adapter that is missing or without an address holds
+  everything, also at start. There is no fallback to another connection, and no built-in VPN or proxy.
+- Both the TUI and the CLI change it. The agent skill lets an assistant change it only when the user asks in that chat.
+- Every socket gets `IP_UNICAST_IF` / `IPV6_UNICAST_IF`, and TCP is also bound to the adapter's address: each alone kept
+  the traffic on the adapter in a spike, and two locks are better than one. Both limit sending only (`docs/debt.md`).
+- The Windows calls are in the vendored `librqbit-dualstack-sockets`, because `unsafe` stays forbidden here and its
+  `BindDevice` always failed on Windows.
+- An adapter with weak host send is not accepted: Windows could then send HTTP through another adapter.
+- Linux compiles, but a lock set there holds everything as not supported.
+
+## 2026-12-23 · loop 8 · HTTP and names on the route
+- The HTTP client uses one IP family, IPv4 if the adapter has it, else IPv6, and addresses of the other family are dropped
+  before connecting. reqwest pins one local address, and hyper-util 0.1.22 connects the other family unpinned, which
+  would leak.
+- The routed HTTPS client trusts only the built-in Mozilla roots: the Windows certificate checks could ask through any
+  adapter.
+- Names are asked with `hickory-resolver` at the DNS servers Windows lists for the adapter. None listed: names do not
+  resolve and the status says so. No public resolver is put in, because no third party is contacted unasked.
+- `localhost` is refused on a route: the resolver would answer it with 127.0.0.1 itself.
+
+## 2026-12-23 · loop 8 · the worker and the lock
+- The worker looks at the adapters every second. A changed index, address or DNS server, or a first address of the other
+  IP family, closes the session and opens a new one. Sockets are pinned, so nothing leaks between two looks.
+- A waiting job goes back to `queued` and says why, then continues from the data on disk after a recheck, as after a
+  restart. There is no new job state.
+- Turning the lock on answers only after the unlocked session is closed, and a starting worker reads `vpn_adapter` again
+  after it listens: a missed lock is a leak, not a delay. This replaces the race that loop 6 accepts for limits.
+- A `vpn_adapter` that cannot be read holds everything and is read again each second.
+- The locked session has its own DHT file: a shared DHT id and port would link the VPN address to the normal one.
+- Plain `status` prints why a job waits. Against a worker from before the lock, `unlock` exits 0, because it already uses
+  the normal connection, and `lock` exits 5.
+- While the lock is on, the bottom warning says that peers see your IP if the adapter is no VPN: the lock cannot tell.
+
+## 2026-12-23 · loop 8 · leak check
+- Only on request, from a TUI button and `vpn check`. The worker asks `https://api.ipify.org` (`api6.ipify.org` for an
+  adapter with IPv6 only) with the session's own kind of HTTP client, so it tests the path that is used.
+- It compares with the normal connection: the connected adapter with a gateway and the lowest metric, other than the
+  locked one. The default route would show the VPN address twice behind a full-tunnel VPN. Adapters without the locked
+  IP family or with weak host send are skipped. A network change during a check gives `no-connection`.
+- This one question is all that ever leaves past the lock.

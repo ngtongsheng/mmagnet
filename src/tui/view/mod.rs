@@ -19,7 +19,7 @@ use rsmagnet::text::size;
 use rsmagnet::worker::ipc::{JobStatus, Progress};
 use rsmagnet::worker::queue::JobState;
 
-use super::app::{App, Screen};
+use super::app::{App, Network, Screen};
 use super::clicks::Regions;
 use super::input::Action;
 use super::modal::Button;
@@ -31,6 +31,8 @@ use super::widgets::{button_row, modal};
 const MIN_WIDTH: u16 = 60;
 const MIN_HEIGHT: u16 = 20;
 const VPN_WARNING: &str = "no VPN: your IP is visible to peers";
+/// The warning under a lock. The lock cannot tell whether its adapter is a VPN.
+const LOCK_WARNING: &str = "peers see your IP if the adapter is no VPN";
 
 /// What one screen puts around its content.
 struct View {
@@ -46,7 +48,7 @@ pub fn draw(frame: &mut Frame, app: &App, regions: &mut Regions) {
     let base = Style::new().fg(theme::TEXT).bg(theme::BACKGROUND);
     frame.buffer_mut().set_style(screen, base);
     if screen.width < MIN_WIDTH || screen.height < MIN_HEIGHT {
-        too_small(frame, regions);
+        too_small(frame, regions, warning_text(app.network.as_ref()));
         return;
     }
     let [content, message, buttons, _] = Layout::vertical([
@@ -65,7 +67,7 @@ pub fn draw(frame: &mut Frame, app: &App, regions: &mut Regions) {
         },
         _ => queue::draw(frame, regions, content, app),
     };
-    let warning = Line::from(format!(" ! {VPN_WARNING} ")).bold();
+    let warning = Line::from(format!(" ! {} ", warning_text(app.network.as_ref()))).bold();
     let warning_width = u16::try_from(warning.width()).unwrap_or(u16::MAX);
     let hint_room = screen.width.saturating_sub(warning_width.saturating_add(2));
     let hints = Line::from(border_hints(app, hint_room)).fg(theme::DIM);
@@ -97,11 +99,19 @@ pub fn draw(frame: &mut Frame, app: &App, regions: &mut Regions) {
     frame.render_widget(warning.style(Style::new().fg(theme::TEXT)), place);
 }
 
-fn too_small(frame: &mut Frame, regions: &mut Regions) {
+/// A worker that says nothing may have no lock, so only a known one changes the warning.
+fn warning_text(network: Option<&Network>) -> &'static str {
+    match network {
+        Some(Network::Known(status)) if status.vpn_adapter.is_some() => LOCK_WARNING,
+        _ => VPN_WARNING,
+    }
+}
+
+fn too_small(frame: &mut Frame, regions: &mut Regions, warning: &'static str) {
     regions.blind();
     let lines = vec![
         Line::from(format!("Enlarge the window to {MIN_WIDTH}x{MIN_HEIGHT}.")),
-        Line::from(VPN_WARNING).bold(),
+        Line::from(warning).bold(),
     ];
     let request = Paragraph::new(lines).wrap(Wrap { trim: false });
     frame.render_widget(request, frame.area());

@@ -38,7 +38,8 @@ fn sized(app: &App, width: u16, height: u16) -> String {
         .map(|row| row.iter().map(|cell| cell.symbol()).collect())
         .collect();
     let screen = rows.join("\n");
-    assert!(screen.contains(VPN_WARNING), "{screen}");
+    let warning = warning_text(app.network.as_ref());
+    assert!(screen.contains(warning), "{screen}");
     assert!(
         !screen.contains(['\u{1b}', '\u{202E}', '\u{200B}']),
         "{screen:?}"

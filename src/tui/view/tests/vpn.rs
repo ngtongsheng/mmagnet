@@ -85,6 +85,33 @@ fn a_long_adapter_name_is_cut_in_the_title_and_the_totals_give_way() {
 }
 
 #[test]
+fn a_lock_keeps_a_warning_that_does_not_claim_there_is_no_vpn() {
+    let locked = "! peers see your IP if the adapter is no VPN";
+    let unlocked = "! no VPN: your IP is visible to peers";
+    let mut app = queued();
+    shows(&screen(&app), &[unlocked]);
+
+    network(&mut app, Some("Tunnel"), NetworkState::Locked { dns: true });
+    for width in [60, 100] {
+        let screen = sized(&app, width, 20);
+        shows(&screen, &[locked]);
+        hides(&screen, &["no VPN:"]);
+    }
+    shows(
+        &sized(&app, 59, 20),
+        &["peers see your IP if the adapter is no VPN"],
+    );
+    held_by(&mut app, "Tunnel");
+    shows(&screen(&app), &[locked]);
+
+    // A worker that cannot be asked may not keep to a lock.
+    app.receive(&Request::Network, Err("unknown request".to_owned()));
+    shows(&screen(&app), &[unlocked]);
+    network(&mut app, None, NetworkState::Open);
+    shows(&screen(&app), &[unlocked]);
+}
+
+#[test]
 fn a_held_job_says_why_it_waits() {
     let mut waiting = job("1", "Show", JobState::Queued, files(1));
     waiting.waiting = Some("the VPN adapter \"Tunnel\" is not connected".to_owned());

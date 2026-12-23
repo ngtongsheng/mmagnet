@@ -40,6 +40,11 @@ rsmagnet sweep                       # check downloads another install left in q
 rsmagnet config                      # show the upload limit and the number of downloads at once
 rsmagnet config set <key> <value>    # change upload_limit_kbps or max_active
 rsmagnet autostart status            # enable, disable or show the logon sweep
+rsmagnet vpn                         # show the VPN lock
+rsmagnet vpn list                    # network adapters it can name
+rsmagnet vpn lock "<name>"           # all traffic through that adapter, or none
+rsmagnet vpn unlock                  # use the normal connection again
+rsmagnet vpn check                   # ask a public service which address it sees
 rsmagnet tui                         # terminal interface
 ```
 
@@ -56,7 +61,7 @@ link, a job added by an older version, or a file that is already gone. A job tha
 or deleted; try again shortly.
 
 Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker, or it did not take a
-saved setting.
+saved setting. `vpn check` exits 1 for every verdict other than `hidden`.
 
 ### Terminal interface
 
@@ -72,16 +77,18 @@ saved setting.
   for a job with such a file.
 - Open a job to see each file and its verdict, and release a held one.
 - Change the upload limit and the number of downloads at once in Settings, from the queue.
+- Choose, remove and check the VPN lock, from the queue or from Settings. The top border names the adapter.
 
 Every button can be clicked, and every button has a key:
 
 | Where | Keys |
 |---|---|
 | Everywhere | `↑` `↓` move, `Esc` back, `Ctrl+C` quit |
-| Queue | `a` add, `Enter` open, `f` files, `d` delete, `s` settings, `q` quit |
+| Queue | `a` add, `Enter` open, `f` files, `d` delete, `s` settings, `v` VPN lock, `q` quit |
 | Add | `↑` `↓` choose a file, `Enter` open the typed text, or else the chosen file, `Tab` focus |
 | Add, text field | `←` `→` `Home` `End` move, `Backspace` `Delete` erase |
-| Settings | `↑` `↓` choose a field, type digits, `Backspace` erase, `Tab` focus, `Enter` save |
+| Settings | `↑` `↓` choose a field, type digits, `Backspace` erase, `Tab` focus, `Enter` save, `v` VPN lock |
+| VPN lock | `↑` `↓` choose an adapter or Off, `Enter` save, `c` check, `Tab` focus, `Esc` cancel |
 | Job | `r` release the selected held file, `f` files, `d` delete |
 | File tree | `Space` tick, `←` `→` fold, `a` all, `n` none, `Enter` download or apply |
 | Question | `Tab` `←` `→` focus, `Enter` press the focused button, `y` yes, `Space` tick box; with two boxes, `Space` and `Enter` tick the focused one |
@@ -89,6 +96,47 @@ Every button can be clicked, and every button has a key:
 A click selects a job and a second click opens it. A click on a row of the file tree ticks it, a click on `▸` or `▾`
 folds. A click on a file in the add dialog opens it. The wheel moves the selection. A question opens with the safe button focused, and input that was waiting when
 it opened is thrown away. To select text, hold `Shift` while dragging.
+
+## VPN lock
+
+While the lock is on, all rsmagnet traffic (peers, metadata, DHT, trackers and DNS) leaves through one network adapter
+or not at all. It is off by default and works on Windows only. Connect your VPN, then pick its adapter in the terminal
+interface (`v`) or on the command line:
+
+```
+rsmagnet vpn list
+rsmagnet vpn lock "<name>"
+rsmagnet vpn check
+```
+
+Both take effect at once, also for running downloads. Turning the lock off asks first in the terminal interface.
+
+How downloads wait:
+
+- While the adapter is missing, has no address or cannot be used, jobs stay queued and say why, and the file list of a
+  magnet link cannot be fetched. Jobs continue by themselves when the adapter is back, after a check of the data on
+  disk. There is no fallback to another connection.
+- Names are looked up at the DNS servers that Windows lists for the adapter. If it lists none, no name resolves and
+  rsmagnet says so.
+- IPv6 is used only if the adapter has an IPv6 address. HTTP trackers are asked over IPv4 if the adapter has it, else
+  over IPv6.
+- An adapter with "weak host send" turned on is refused.
+
+What the lock does not do:
+
+- It cannot tell whether the adapter is a VPN. Locked to your normal adapter, it hides nothing.
+- A VPN that is connected but passes no traffic only makes downloads stall. Run the check to see that.
+- A VPN that gives its adapter another name, for example per server, needs a new choice.
+- It limits what rsmagnet sends. Incoming UDP is not limited (`docs/debt.md`).
+- It covers rsmagnet's own traffic only, not Windows, Defender or your browser.
+- A change of `config.toml` by hand applies when the background worker next starts.
+- A background worker from before an update does not know the lock: `vpn lock` says so and exits 5.
+
+The check runs only when you ask. It sends one request to `api.ipify.org` (`api6.ipify.org` for an adapter with IPv6
+only) through the lock, and one over your normal connection to compare, which shows that service your normal address.
+The normal connection is the other connected adapter with a gateway and the lowest metric. Verdicts: `hidden` (two
+different addresses), `exposed` (the same one), `unknown` (no other adapter to compare with, or no answer there),
+`no-connection` (nothing came through the lock) and `off`.
 
 ## Configuration
 
@@ -101,6 +149,7 @@ The config file is `%APPDATA%\rsmagnet\config.toml`. Every key is optional. An u
 | `allowlist` | `["mkv", "mp4", "avi", "srt", "ass"]` | Extensions without the dot. |
 | `upload_limit_kbps` | `100` | At least 16. |
 | `max_active` | `2` | Jobs downloading at once. At least 1. |
+| `vpn_adapter` | absent: no lock | The adapter's name exactly as Windows shows it. See VPN lock. |
 
 `upload_limit_kbps` (KiB/s; there is no unlimited) and `max_active` can be changed from rsmagnet, in two ways:
 
@@ -138,14 +187,16 @@ What a hostile torrent, peer, tracker or DHT node can do is limited:
 - Metadata for a magnet link stops at 16 MiB per peer and 64 MiB per lookup. A tracker reply stops at 2 MiB and 20 s. A
   torrent asks at most 200 trackers and remembers at most 50,000 peers.
 - Trackers, redirects, peers and DHT nodes at addresses that are not public are never contacted: this PC, your local
-  network and other special ranges. There is no setting for it.
+  network and other special ranges. There is no setting for it. Under the VPN lock the DNS servers of its adapter are
+  asked, private ones too: Windows names them, not a torrent.
 - No port is opened, so nothing can connect to rsmagnet from outside.
 - A crash inside the BitTorrent code fails that torrent or request, not the background worker.
 
 What it does not protect against:
-- Your IP address is visible to the peers and trackers you connect to. There is no VPN binding and no anonymity.
-- Your router's public address, and home devices with public IPv6 addresses, count as public. Tracker names are looked
-  up by your system's DNS resolver.
+- Your IP address is visible to the peers and trackers you connect to, unless you lock rsmagnet to a working VPN. The
+  lock is not a VPN itself and gives no anonymity (see VPN lock for its limits).
+- Your router's public address, and home devices with public IPv6 addresses, count as public. Without the VPN lock,
+  tracker names are looked up by your system's DNS resolver.
 - The background worker runs with your full rights, the BitTorrent code included. A bug there that lets a peer run code
   could read and change your files (`docs/debt.md`).
 - A file that passes every check can still be a valid video or subtitle that exploits a bug in the player that opens it.
