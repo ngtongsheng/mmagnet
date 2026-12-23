@@ -329,3 +329,52 @@ test above allowed 16). Every piece still passes the same hash check, and reques
 
 The three scenarios ran one after the other in separate calls of the script, because another program's build disturbed the
 first call after `fast`. Three runs of qBittorrent in `distant` were thrown away for it and the scenario was run again.
+
+# Loop 10-speed task 06: the hash check
+
+Run 2026-12-23 on the same PC. The largest cause left in `fast` was the hash check. Where its time goes: SHA-1 alone, over
+64 KiB blocks in memory, reached 0.8 GiB/s for each thread with the system's CryptoAPI, which the engine used on Windows,
+and 3.2 GiB/s with `aws-lc-rs` (2.6 with 4 threads), which uses the processor's SHA instructions. The rest is reading the
+piece back.
+
+Variants alternating, 5 rounds, `fast`, rsmagnet only, median seconds, lowest and highest in brackets:
+
+| Change | Series 1 | Series 2 |
+|---|---|---|
+| none | 2.78 (2.78-2.83) | - |
+| 1. pieces hashed with `aws-lc-rs` | **2.53 (2.48-2.68)** | 2.53 (2.53-2.59) |
+| 1, and pieces hashed in a task of their own (fix 2 of task 05) | 2.53 (2.53-2.55) | - |
+| 1, reading back 256 KiB at a time, not 64 | - | **2.43 (2.38-2.48)** |
+| 1, reading back 16 KiB at a time | - | 3.03 (3.03-3.04) |
+
+- A task of its own for hashing gains nothing once hashing is fast, so it was not built.
+- 1 MiB at a time was tried in a third series that other programs disturbed (single runs up to 3.4 s). It showed no clear
+  gain over 256 KiB, and it takes four times the memory.
+
+## Fix
+
+`vendor/librqbit/src/piece_hash.rs`: pieces on disk are hashed with `aws-lc-rs`, and a completed piece is read back 256 KiB at a
+time. `aws-lc-rs` was already in the program, for HTTPS. Every piece is still read back from disk and checked before it
+counts. The read buffers take at most 2 MiB together: 8 blocking threads with 256 KiB each.
+
+## Final table
+
+`scripts/benchmark.ps1`, 5 rounds, settings of task 04, one call for each scenario. No run was thrown away. "Before" is the
+table of task 05.
+
+| Scenario | Program | Time s before | Time s after | Private MiB after | CPU s after |
+|---|---|---|---|---|---|
+| `fast` | rsmagnet | 2.83 (2.83-2.98) | **2.43 (2.38-2.48)** | 7.6 (7.3-7.8) | 7.60 (7.40-8.22) |
+| `fast` | qBittorrent | 2.29 (2.24-2.34) | 2.44 (2.38-2.51) | 45.5 (31.5-79.4) | 2.89 (2.73-3.19) |
+| `distant` | rsmagnet | 25.40 (25.39-25.40) | 25.36 (25.35-25.39) | 9.7 (9.1-11.6) | 3.58 (2.31-4.12) |
+| `distant` | qBittorrent | 28.00 (27.93-28.05) | 27.93 (27.91-27.95) | 28.9 (27.4-29.2) | 1.91 (1.45-2.12) |
+| `web` | rsmagnet | 2.78 (2.53-2.79) | **1.88 (1.73-1.93)** | 8.3 (7.0-8.6) | 1.86 (1.76-2.13) |
+| `web` | qBittorrent | 3.60 (3.26-3.92) | 3.17 (3.15-3.28) | 45.7 (43.1-48.3) | 1.08 (0.86-1.41) |
+
+- `fast`: target met. rsmagnet took as long as qBittorrent (0 %) and used 38 MiB less memory. qBittorrent was slower than
+  in the earlier calls; against its fastest median, 2.21 s in task 04, rsmagnet is 10 % slower, just at the limit.
+- `distant`: target met. rsmagnet took 9 % less time and used 19 MiB less memory.
+- `web`: target met. rsmagnet took 41 % less time and used 37 MiB less memory.
+
+What is left is in `docs/debt.md`: writing in 16 KiB blocks. rsmagnet still uses 2.6 times the CPU time of qBittorrent in
+`fast`.
