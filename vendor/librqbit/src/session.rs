@@ -129,6 +129,7 @@ pub struct Session {
     disable_trackers: bool,
     disable_web_seeds: bool,
     pub(crate) url_filter: Option<UrlFilter>,
+    pub(crate) web_seed_read_ahead: crate::webseed::ReadAhead,
 
     // Lifecycle management
     cancellation_token: CancellationToken,
@@ -906,6 +907,7 @@ impl Session {
                 disable_trackers: opts.disable_trackers,
                 disable_web_seeds: opts.disable_web_seeds,
                 url_filter: opts.url_filter,
+                web_seed_read_ahead: Default::default(),
                 peer_limit: opts.peer_limit,
                 client_name_and_version,
 

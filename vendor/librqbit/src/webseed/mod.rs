@@ -5,6 +5,7 @@
 //! lives as long as the torrent, across pause / resume. The workers that download from them
 //! live in [`worker`], one per web seed in use, while the torrent is live.
 
+mod body;
 mod worker;
 
 use std::{
@@ -25,6 +26,7 @@ use serde::Serialize;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) use body::ReadAhead;
 pub(crate) use worker::spawn_web_seeds;
 
 /// A piece completed by a peer or a web seed failed the hash check. The piece is back in the

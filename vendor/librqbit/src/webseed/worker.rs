@@ -37,7 +37,7 @@ use crate::{
     type_aliases::BF,
 };
 
-use super::{PieceHashFailed, WebSeed, WebSeedState};
+use super::{PieceHashFailed, WebSeed, WebSeedState, body::{Body, ReadAhead}};
 
 /// How many web seeds of a torrent are downloaded from at the same time.
 pub(crate) const MAX_ACTIVE_WEB_SEEDS: usize = 4;
@@ -153,7 +153,7 @@ async fn run_worker(state: &TorrentStateLive, seed: &WebSeed, slots: &Semaphore)
 
 /// Why fetching a run of pieces stopped early.
 #[derive(Debug)]
-enum Failure {
+pub(super) enum Failure {
     /// May pass: timeout, connection error, 5xx, 429. `retry_after` is the server's wish.
     Transient {
         error: String,
@@ -173,7 +173,7 @@ enum Failure {
 }
 
 impl Failure {
-    fn transient(error: impl Into<String>) -> Self {
+    pub(super) fn transient(error: impl Into<String>) -> Self {
         Self::Transient {
             error: error.into(),
             retry_after: None,
@@ -187,6 +187,7 @@ struct Worker<'a> {
     client: reqwest::Client,
     /// Asked before every request: the host's policy may change while the torrent is live.
     url_filter: Option<UrlFilter>,
+    read_ahead: ReadAhead,
     /// Files this web seed answered "not found" (or alike) for.
     unavailable: Vec<bool>,
     /// Pieces with bytes in an unavailable file: the picker asks about every queued piece
@@ -210,6 +211,7 @@ impl<'a> Worker<'a> {
             seed,
             client: session.reqwest_client.clone(),
             url_filter: session.url_filter.clone(),
+            read_ahead: session.web_seed_read_ahead.clone(),
             unavailable: vec![false; state.file_infos().len()],
             unservable: BitVec::<u8, Msb0>::repeat(
                 false,
@@ -424,7 +426,7 @@ impl<'a> Worker<'a> {
             .client
             .get(parsed)
             .header(RANGE, format!("bytes={}-{}", offset, offset + len - 1));
-        let mut response = match tokio::time::timeout(self.timeout, request.send()).await {
+        let response = match tokio::time::timeout(self.timeout, request.send()).await {
             Err(_) => return Err(Failure::transient(format!("{url}: no response in time"))),
             Ok(Err(e)) => return Err(Failure::transient(format!("{url}: {e:#}"))),
             Ok(Ok(r)) => r,
@@ -441,27 +443,12 @@ impl<'a> Worker<'a> {
 
         // A whole-file answer starts at offset 0 (see check_response): its first `len` bytes
         // are the ones asked for, like with a range answer.
+        let mut body = Body::read(response, len, self.timeout, self.read_ahead.clone());
         let mut remaining = len;
         while remaining > 0 {
-            let bytes = match tokio::time::timeout(self.timeout, response.chunk()).await {
-                Err(_) => {
-                    return Err(Failure::transient(format!(
-                        "{url}: no data in time, {remaining} bytes missing"
-                    )));
-                }
-                Ok(Err(e)) => return Err(Failure::transient(format!("{url}: {e:#}"))),
-                Ok(Ok(None)) => {
-                    return Err(Failure::Unusable(format!(
-                        "{url}: the body ended {remaining} bytes early"
-                    )));
-                }
-                Ok(Ok(Some(bytes))) => bytes,
-            };
-            let take = usize::try_from(remaining)
-                .unwrap_or(usize::MAX)
-                .min(bytes.len());
-            feeder.feed(&bytes[..take]).await?;
-            remaining -= take as u64;
+            let part = body.next().await.map_err(|f| with_url(f, url))?;
+            feeder.feed(&part.bytes).await?;
+            remaining -= part.bytes.len() as u64;
         }
         Ok(())
     }
@@ -716,7 +703,7 @@ impl Feeder<'_> {
 
     async fn complete(&self, chunk: &ChunkInfo) -> Result<(), Failure> {
         let received = self.received_in_buf;
-        // Waiting here holds the body unread, so the server is slowed down too.
+        // Waiting here slows the server down too, once enough of the body is read ahead.
         self.state
             .wait_for_web_seed_download_rate(received)
             .await
