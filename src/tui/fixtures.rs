@@ -8,7 +8,11 @@ use std::time::{Duration, SystemTime};
 use rsmagnet::config::Config;
 use rsmagnet::gate::HeldReason;
 use rsmagnet::safety::allowlist::Allowlist;
-use rsmagnet::worker::ipc::{JobStatus, Preview, PreviewFile, Progress, Request, Response, Source};
+use rsmagnet::settings::AdapterChoice;
+use rsmagnet::worker::ipc::{
+    JobStatus, NetworkState, NetworkStatus, Preview, PreviewFile, Progress, Request, Response,
+    Source,
+};
 use rsmagnet::worker::queue::{FileState, Job, JobFile, JobState};
 
 use super::app::{App, Screen};
@@ -89,6 +93,24 @@ pub fn listing(jobs: Vec<JobStatus>) -> App {
     let mut app = App::default();
     app.receive(&Request::List, Ok(Response::Jobs(jobs)));
     app
+}
+
+/// An adapter that is connected, or listed as not connected.
+pub fn adapter(name: &str, connected: bool) -> AdapterChoice {
+    AdapterChoice {
+        name: name.to_owned(),
+        connected,
+        problem: (!connected).then(|| "not connected".to_owned()),
+    }
+}
+
+/// Takes in what the worker says about the lock.
+pub fn network(app: &mut App, vpn_adapter: Option<&str>, state: NetworkState) {
+    let status = NetworkStatus {
+        vpn_adapter: vpn_adapter.map(str::to_owned),
+        state,
+    };
+    app.receive(&Request::Network, Ok(Response::Network(status)));
 }
 
 /// The interface showing the file picker for these files.

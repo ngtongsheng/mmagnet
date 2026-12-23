@@ -1,4 +1,5 @@
-//! The Settings modal: the two values of `config.toml` that rsmagnet changes itself.
+//! The Settings modal: the two numbers of `config.toml` that rsmagnet changes itself, and the way to
+//! the VPN lock.
 
 use std::num::{NonZeroU32, NonZeroUsize};
 
@@ -39,7 +40,13 @@ impl SettingsDialog {
             danger: false,
             action: Action::SaveSettings,
         };
-        let modal = Modal::new("Settings", passages, Vec::new(), "Cancel", vec![save])
+        let vpn = Button {
+            label: "VPN lock",
+            key: KeyCode::Char('v'),
+            danger: false,
+            action: Action::OpenVpn,
+        };
+        let modal = Modal::new("Settings", passages, Vec::new(), "Cancel", vec![save, vpn])
             .with_labelled_field(
                 "Upload limit (KiB/s, at least 16)",
                 config.upload_limit_kbps.to_string(),

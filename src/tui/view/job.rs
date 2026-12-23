@@ -65,7 +65,8 @@ pub(super) fn draw(
     }
 
     let speed_rows = u16::from(status.progress.is_some());
-    let reason_rows = if job.detail.is_some() { 2 } else { 0 };
+    let problem = status.waiting.as_ref().or(job.detail.as_ref());
+    let reason_rows = if problem.is_some() { 2 } else { 0 };
     let [_, bar, speed, reason, _, list, _, selected] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
@@ -91,7 +92,7 @@ pub(super) fn draw(
         let line = Line::from(format!("{down}  {up}")).fg(theme::DIM);
         frame.render_widget(line, cell(speed, 2, 0, text_width));
     }
-    if let Some(problem) = &job.detail {
+    if let Some(problem) = problem {
         let lines = folded(&shown(problem), usize::from(text_width), 2);
         let place = Rect {
             x: reason.x + 2,

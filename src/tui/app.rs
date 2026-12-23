@@ -16,10 +16,12 @@ use super::widgets::Scroll;
 mod adding;
 mod picking;
 mod settings;
+mod vpn;
 
 pub use adding::AddDialog;
 pub use picking::{Picker, Target};
 pub use settings::SettingsDialog;
+pub use vpn::{Network, VpnDialog};
 
 #[derive(Debug, Default)]
 pub enum Screen {
@@ -37,6 +39,8 @@ pub enum Screen {
     Picker(Picker),
     /// The two settings that can be changed, in a modal over the queue.
     Settings(SettingsDialog),
+    /// The adapter of the VPN lock, in a modal over the queue.
+    Vpn(VpnDialog),
     /// One job and its files. `row` is the selected file.
     Job {
         id: String,
@@ -55,6 +59,8 @@ pub struct Dialog {
 pub enum Question {
     Release(Release),
     Delete(Delete),
+    /// Whether to turn the VPN lock off.
+    Unlock,
 }
 
 /// The job the user is asked about, as it was when the question opened.
@@ -88,6 +94,10 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Settings was asked for: the caller reads `config.toml` and calls `show_settings`.
     pub settings_wanted: bool,
+    /// The VPN lock was opened: the caller reads the adapters and calls `show_adapters`.
+    pub vpn_wanted: bool,
+    /// What the worker said last about the VPN lock. None before it was asked.
+    pub network: Option<Network>,
     pub quit: bool,
     pub queue_scroll: Scroll,
     /// Of the files in the job view.
@@ -139,6 +149,7 @@ impl App {
         match &mut self.screen {
             Screen::Add(dialog) => Some(&mut dialog.modal),
             Screen::Settings(dialog) => Some(&mut dialog.modal),
+            Screen::Vpn(dialog) => Some(&mut dialog.modal),
             _ => None,
         }
     }
@@ -195,6 +206,10 @@ impl App {
         let (row, rows) = match &mut self.screen {
             Screen::Queue => (&mut self.selected, self.jobs.len()),
             Screen::Add(dialog) => (&mut dialog.row, dialog.found.len()),
+            Screen::Vpn(dialog) => {
+                let rows = dialog.rows();
+                (&mut dialog.row, rows)
+            }
             Screen::Picker(picker) => (&mut picker.row, picker.tree.len()),
             Screen::Job { id, row } => {
                 let files = self.jobs.iter().find(|status| status.job.id == *id);
@@ -212,6 +227,7 @@ impl App {
             Screen::Queue if clicked == self.selected => self.open_job(),
             Screen::Queue => self.selected = clicked,
             Screen::Job { row, .. } => *row = clicked,
+            Screen::Vpn(dialog) => dialog.row = clicked,
             Screen::Picker(picker) => {
                 picker.row = clicked;
                 picker.tree.toggle(clicked);
@@ -256,6 +272,7 @@ impl App {
     pub fn confirm(&mut self) -> Option<Request> {
         let Dialog { modal, question } = self.dialog.take()?;
         Some(match question {
+            Question::Unlock => return self.send_lock(None),
             Question::Release(release) => Request::Release {
                 id: release.id,
                 file: release.file.index,
@@ -287,7 +304,16 @@ impl App {
                 self.link_error = None;
                 self.refresh(jobs);
             }
-            (Request::List, Err(problem)) => self.link_error = Some(problem),
+            (Request::List, Err(problem)) => {
+                self.link_error = Some(problem);
+                // What was said before may no longer hold.
+                self.network = Some(Network::Unknown);
+            }
+            (Request::Network, Ok(Response::Network(status))) => {
+                self.network = Some(Network::Known(status));
+            }
+            (Request::Network, _) => self.network = Some(Network::Unknown),
+            (Request::LeakCheck, reply) => self.leak_checked(reply),
             (Request::Preview { source }, reply) => self.previewed(source, reply),
             (Request::Files { id }, reply) => self.opened(id, reply),
             (Request::Select { id, .. }, Ok(Response::Selected)) => {
@@ -361,6 +387,7 @@ impl App {
             Some(Question::Delete(delete)) => self.job(&delete.id).is_some_and(|status| {
                 status.job.state == delete.state && status.job.files == delete.files
             }),
+            Some(Question::Unlock) => matches!(self.screen, Screen::Vpn(_)),
             None => true,
         };
         if !applies {

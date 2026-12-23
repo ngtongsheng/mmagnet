@@ -25,6 +25,10 @@ pub enum Action {
     /// A click on a text field, or Up and Down between two of them.
     FocusField(usize),
     SaveSettings,
+    OpenVpn,
+    SaveVpn,
+    /// Asks which address outsiders see.
+    CheckVpn,
     Type(char),
     Erase,
     EraseAhead,
@@ -75,8 +79,8 @@ pub fn read(
         if let Some(request) = handle(app, regions, &event) {
             send(request);
         }
-        if app.settings_wanted {
-            // What follows belongs to the modal, which the caller has yet to open.
+        if app.settings_wanted || app.vpn_wanted {
+            // What follows belongs to the modal, which the caller has yet to fill.
             break;
         }
         if app.asking() && !asked {
@@ -115,6 +119,9 @@ fn perform(app: &mut App, action: Action) -> Option<Request> {
         Action::OpenSettings => app.settings_wanted = true,
         Action::FocusField(index) => app.focus_field(index),
         Action::SaveSettings => return app.save_settings(),
+        Action::OpenVpn => app.open_vpn(),
+        Action::SaveVpn => return app.save_vpn(),
+        Action::CheckVpn => return app.check_vpn(),
         Action::Type(c) => app.type_char(c),
         Action::Erase => app.erase(),
         Action::EraseAhead => app.erase_ahead(),
@@ -171,6 +178,17 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
             return match key.code {
                 KeyCode::Up => Some(Action::FocusField(0)),
                 KeyCode::Down => Some(Action::FocusField(1)),
+                // The fields take only digits, so the letter is free for its button.
+                KeyCode::Char('v') => Some(Action::OpenVpn),
+                code => dialog.modal.action(code).filter(|_| !held),
+            };
+        }
+        Screen::Vpn(dialog) => {
+            // A held Enter must not answer what the first press asked.
+            let held = key.code == KeyCode::Enter && !pressed;
+            return match key.code {
+                KeyCode::Up => Some(Action::Move(-1)),
+                KeyCode::Down => Some(Action::Move(1)),
                 code => dialog.modal.action(code).filter(|_| !held),
             };
         }
@@ -187,6 +205,7 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
         (Screen::Queue, KeyCode::Enter) => Action::Open,
         (Screen::Queue, KeyCode::Char('a')) => Action::StartAdd,
         (Screen::Queue, KeyCode::Char('s')) => Action::OpenSettings,
+        (Screen::Queue, KeyCode::Char('v')) => Action::OpenVpn,
         (Screen::Queue, KeyCode::Char('q')) => Action::Quit,
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('d')) => Action::AskDelete,
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('f')) => Action::ChangeFiles,

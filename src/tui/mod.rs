@@ -26,7 +26,9 @@ use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event};
 use ratatui::crossterm::execute;
 use rsmagnet::config::{Config, ConfigError, downloads_dir};
-use rsmagnet::settings::{Saved, SettingsChange};
+use rsmagnet::settings::{
+    AdapterChoice, Saved, SavedLock, SettingsChange, adapter_choices, save_vpn_lock,
+};
 use rsmagnet::worker::ipc::{Request, Response};
 
 use app::App;
@@ -40,6 +42,9 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 enum Answer {
     Worker(Request, Result<Response, String>),
     Settings(Result<Saved, ConfigError>),
+    /// The adapters of this PC and the one that `config.toml` names.
+    Adapters(Result<Vec<AdapterChoice>, String>, Option<String>),
+    Lock(Result<SavedLock, ConfigError>),
 }
 
 /// Runs until the user quits. The terminal is restored on an error, and on a panic by the hooks that
@@ -79,7 +84,15 @@ fn event_loop(terminal: &mut DefaultTerminal, config: &Config) -> io::Result<()>
             match answer {
                 Answer::Worker(Request::List, reply) => {
                     listing = false;
+                    // Only a worker that just answered is asked, so none is started twice.
+                    if reply.is_ok() {
+                        send(config, Request::Network, &answers);
+                    }
                     app.receive(&Request::List, reply);
+                }
+                // Asked with every list, so it is no reason to list again.
+                Answer::Worker(Request::Network, reply) => {
+                    app.receive(&Request::Network, reply);
                 }
                 Answer::Worker(request, reply) => {
                     listed_at = None;
@@ -88,6 +101,11 @@ fn event_loop(terminal: &mut DefaultTerminal, config: &Config) -> io::Result<()>
                 Answer::Settings(saved) => {
                     listed_at = None;
                     app.settings_saved(saved);
+                }
+                Answer::Adapters(adapters, saved) => app.show_adapters(adapters, saved),
+                Answer::Lock(saved) => {
+                    listed_at = None;
+                    app.lock_saved(saved);
                 }
             }
         }
@@ -104,8 +122,23 @@ fn event_loop(terminal: &mut DefaultTerminal, config: &Config) -> io::Result<()>
             // Anew each time: the file can be edited by hand or by `config set`.
             app.show_settings(Config::load());
         }
+        if mem::take(&mut app.vpn_wanted) {
+            read_adapters(&answers);
+        }
     }
     Ok(())
+}
+
+/// Windows may take a while to list them, so this has a thread of its own.
+fn read_adapters(answers: &Sender<Answer>) {
+    let answers = answers.clone();
+    thread::spawn(move || {
+        let adapters = adapter_choices().map_err(|e| format!("{e:#}"));
+        // A file that cannot be read names none; a Save then says what is wrong with it.
+        let saved = Config::load().ok().and_then(|config| config.vpn_adapter);
+        // Fails only if the interface has closed, and then nobody wants the answer.
+        let _ = answers.send(Answer::Adapters(adapters, saved));
+    });
 }
 
 /// Each request has its own thread and connection, because one can take a minute (the file list of a
@@ -126,6 +159,8 @@ fn send(config: &Config, request: Request, answers: &Sender<Answer>) {
                 };
                 Answer::Settings(change.save())
             }
+            // The same: `config.toml` first, then a worker that runs.
+            Request::SetVpnLock { adapter } => Answer::Lock(save_vpn_lock(adapter.as_deref())),
             request => {
                 let reply = rsmagnet::worker::connect(&config)
                     .and_then(|mut client| client.request(&request))

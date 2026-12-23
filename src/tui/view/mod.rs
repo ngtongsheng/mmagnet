@@ -7,6 +7,7 @@ mod picker;
 pub mod questions;
 mod queue;
 mod settings;
+mod vpn;
 
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
@@ -83,6 +84,7 @@ pub fn draw(frame: &mut Frame, app: &App, regions: &mut Regions) {
     }
     add::draw(frame, regions, app);
     settings::draw(frame, regions, app);
+    vpn::draw(frame, regions, app);
     if let Some(dialog) = &app.dialog {
         modal(frame, regions, &dialog.modal, None);
     }
@@ -109,7 +111,7 @@ fn too_small(frame: &mut Frame, regions: &mut Regions) {
 fn border_hints(app: &App, room: u16) -> String {
     let mut hints: Vec<&str> = match app.screen {
         Screen::Picker(_) => vec!["↑↓ move", "←→ fold", "Space tick"],
-        Screen::Queue => vec!["q quit"],
+        Screen::Queue => vec!["v VPN lock", "q quit"],
         _ => Vec::new(),
     };
     while !hints.is_empty() {

@@ -13,6 +13,7 @@ use super::*;
 
 mod add;
 mod settings;
+mod vpn;
 
 fn send(app: &mut App, key: KeyEvent) -> Option<Request> {
     handle(app, &mut Regions::default(), &Event::Key(key))

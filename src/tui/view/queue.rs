@@ -16,7 +16,7 @@ use super::super::modal::Button;
 use super::super::text::{fit, folded, shown};
 use super::super::theme;
 use super::super::widgets::{highlight, panel, progress_bar};
-use super::{View, cell, delete_button, files_button, job_name, percent, speeds};
+use super::{View, cell, delete_button, files_button, job_name, percent, speeds, vpn};
 
 /// Two lines and a blank one.
 const PITCH: u16 = 3;
@@ -39,8 +39,12 @@ pub(super) fn draw(frame: &mut Frame, regions: &mut Regions, area: Rect, app: &A
         )
     });
     let [down, up] = speeds(down, up);
-    let totals = Line::from(format!(" {down}  {up} ")).fg(theme::ACCENT);
-    let block = panel("rsmagnet").title_top(totals.right_aligned());
+    let block = vpn::titled(
+        panel("rsmagnet"),
+        app.network.as_ref(),
+        [down, up],
+        area.width,
+    );
 
     let add = Button {
         label: "Add",
@@ -119,7 +123,8 @@ fn job(frame: &mut Frame, row: Rect, status: &JobStatus, selected: bool) {
     );
 
     let done = percent(status);
-    if let Some(problem) = &status.job.detail
+    // Why it waits now says more than what went wrong before.
+    if let Some(problem) = status.waiting.as_ref().or(status.job.detail.as_ref())
         && status.progress.is_none()
     {
         let problem = folded(&shown(problem), usize::from(width), 1);

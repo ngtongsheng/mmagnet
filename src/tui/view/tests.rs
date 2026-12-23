@@ -17,6 +17,7 @@ use super::*;
 
 mod add;
 mod settings;
+mod vpn;
 
 const HOSTILE: &str = "Sh\u{1b}[31mow\r\n\u{202E}\u{200B}";
 
