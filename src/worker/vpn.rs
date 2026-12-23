@@ -121,17 +121,29 @@ fn pick(name: &str, adapters: Vec<Adapter>) -> Result<Adapter, String> {
     let adapter = adapters
         .into_iter()
         .find(|adapter| adapter.name == name && adapter.connected)
-        .ok_or_else(|| format!("the VPN adapter {name:?} is not connected"))?;
-    if adapter.addresses.is_empty() {
-        return Err(format!("the VPN adapter {name:?} has no address"));
+        .ok_or_else(|| not_connected(name))?;
+    unusable(&adapter).map_or(Ok(adapter), Err)
+}
+
+/// Why traffic cannot be held to this adapter now.
+pub(crate) fn unusable(adapter: &Adapter) -> Option<String> {
+    let name = &adapter.name;
+    if !adapter.connected {
+        return Some(not_connected(name));
     }
-    if adapter.weak_host_send {
-        return Err(format!(
+    if adapter.addresses.is_empty() {
+        return Some(format!("the VPN adapter {name:?} has no address"));
+    }
+    adapter.weak_host_send.then(|| {
+        format!(
             "the VPN adapter {name:?} cannot be used: with \"weak host send\" turned on, Windows \
              may send its traffic through another adapter"
-        ));
-    }
-    Ok(adapter)
+        )
+    })
+}
+
+fn not_connected(name: &str) -> String {
+    format!("the VPN adapter {name:?} is not connected")
 }
 
 fn access(adapter: Option<Adapter>) -> Access {

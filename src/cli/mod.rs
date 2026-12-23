@@ -1,8 +1,9 @@
 //! The command line: a client of the background worker. Nothing here asks a question, and nothing
 //! releases a held file or widens the allowlist; only the TUI does that. `config set` reaches the two
-//! settings that no safety check depends on, and nothing else in `config.toml`.
+//! settings that no safety check depends on, `vpn` the VPN lock, and nothing else in `config.toml`.
 
 mod output;
+mod vpn;
 
 use std::ffi::OsString;
 use std::io::{self, IsTerminal};
@@ -21,6 +22,7 @@ use rsmagnet::worker::ipc::{
 
 use crate::tui;
 use output::Output;
+use vpn::VpnAction;
 
 /// How often a waiting command looks at its jobs.
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
@@ -78,6 +80,11 @@ enum Command {
     Config {
         #[command(subcommand)]
         action: Option<ConfigAction>,
+    },
+    /// Show the VPN lock; `vpn lock` sends all traffic through one adapter, or none
+    Vpn {
+        #[command(subcommand)]
+        action: Option<VpnAction>,
     },
     /// Sweep automatically at every logon
     #[cfg(windows)]
@@ -256,6 +263,7 @@ fn execute(command: Command) -> Result<Output, CliError> {
         Command::Clean => clean(),
         Command::Sweep => sweep(),
         Command::Config { action } => config(action),
+        Command::Vpn { action } => vpn::run(action),
         #[cfg(windows)]
         Command::Autostart { action } => autostart(&action),
         Command::Tui | Command::Worker => unreachable!("handled by the caller"),
@@ -439,6 +447,7 @@ fn config(action: Option<ConfigAction>) -> Result<Output, CliError> {
     Ok(Output::Settings {
         upload_limit_kbps: config.upload_limit_kbps,
         max_active: config.max_active,
+        vpn_adapter: config.vpn_adapter,
         file,
     })
 }
@@ -449,14 +458,16 @@ fn save_setting(key: Setting, value: u32) -> Result<Config, CliError> {
         Setting::UploadLimitKbps => change.upload_limit_kbps = Some(value),
         Setting::MaxActive => change.max_active = Some(value),
     }
-    let saved = change.save().map_err(|e| {
-        let code = match e {
-            ConfigError::BadValue { .. } => ErrorCode::Usage,
-            _ => ErrorCode::Failed,
-        };
-        CliError::new(code, e)
-    })?;
-    in_use(saved)
+    in_use(change.save().map_err(save_failed)?)
+}
+
+/// The file was valid before, so a bad value is the new one.
+fn save_failed(error: ConfigError) -> CliError {
+    let code = match error {
+        ConfigError::BadValue { .. } => ErrorCode::Usage,
+        _ => ErrorCode::Failed,
+    };
+    CliError::new(code, error)
 }
 
 /// A value that a running worker does not use must not look like success.

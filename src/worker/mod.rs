@@ -43,6 +43,7 @@ pub use torrent::Network;
 use torrent::{Line, Metadata, MetadataError, Torrents, parse_magnet};
 use vpn::Vpn;
 pub use vpn::VpnSources;
+pub(crate) use vpn::unusable as unusable_adapter;
 
 /// A preview keeps a person waiting; a job in the queue can be more patient.
 const PREVIEW_TIMEOUT: Duration = Duration::from_secs(60);

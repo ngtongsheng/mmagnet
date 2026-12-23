@@ -6,12 +6,23 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use rsmagnet::settings::AdapterChoice;
 use rsmagnet::text::{printable, size};
-use rsmagnet::worker::ipc::{JobStatus, Preview};
+use rsmagnet::worker::ipc::{JobStatus, LeakReport, LeakVerdict, NetworkState, Preview, Sighting};
 use rsmagnet::worker::queue::{FileState, JobFile, JobState};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::{CliError, ErrorCode};
+
+/// The VPN lock as `vpn`, `vpn lock` and `vpn unlock` report it.
+#[derive(Serialize)]
+pub struct VpnReport {
+    pub vpn_adapter: Option<String>,
+    /// None without a running worker.
+    pub state: Option<NetworkState>,
+    pub note: Option<String>,
+}
 
 pub enum Output {
     Preview(Preview),
@@ -40,24 +51,40 @@ pub enum Output {
     Settings {
         upload_limit_kbps: NonZeroU32,
         max_active: NonZeroUsize,
+        vpn_adapter: Option<String>,
         file: PathBuf,
     },
+    Vpn(VpnReport),
+    Adapters(Vec<AdapterChoice>),
+    LeakCheck(LeakReport),
     #[cfg(windows)]
     Autostart {
         enabled: bool,
     },
 }
 
+impl Output {
+    /// A leak check succeeds only if the lock hides the normal address.
+    fn exit_code(&self) -> ExitCode {
+        match self {
+            Self::LeakCheck(report) if report.verdict != LeakVerdict::Hidden => {
+                ExitCode::from(ErrorCode::Failed.exit_code())
+            }
+            _ => ExitCode::SUCCESS,
+        }
+    }
+}
+
 pub fn finish(result: Result<Output, CliError>, json: bool) -> ExitCode {
     let result = result.and_then(|output| {
         if !json {
-            return Ok(human(&output));
+            return Ok((human(&output), output.exit_code()));
         }
         let document = document(&output).map_err(|e| CliError::new(ErrorCode::Failed, e))?;
-        Ok(format!("{document}\n"))
+        Ok((format!("{document}\n"), output.exit_code()))
     });
     match result {
-        Ok(text) => print(&text, ExitCode::SUCCESS),
+        Ok((text, code)) => print(&text, code),
         Err(error) => fail(&error, json),
     }
 }
@@ -130,12 +157,23 @@ fn document(output: &Output) -> serde_json::Result<Value> {
         Output::Settings {
             upload_limit_kbps,
             max_active,
+            vpn_adapter,
             file,
         } => json!({
             "upload_limit_kbps": upload_limit_kbps,
             "max_active": max_active,
+            "vpn_adapter": vpn_adapter,
             "file": file,
         }),
+        Output::Vpn(report) => serde_json::to_value(report)?,
+        Output::Adapters(adapters) => {
+            let adapters: Vec<_> = adapters
+                .iter()
+                .map(|a| json!({ "name": a.name, "connected": a.connected }))
+                .collect();
+            json!({ "adapters": adapters })
+        }
+        Output::LeakCheck(report) => serde_json::to_value(report)?,
         #[cfg(windows)]
         Output::Autostart { enabled } => json!({ "enabled": enabled }),
     })
@@ -162,7 +200,11 @@ fn human(output: &Output) -> String {
             upload_limit_kbps,
             max_active,
             file,
+            ..
         } => settings(*upload_limit_kbps, *max_active, file),
+        Output::Vpn(report) => vpn(report),
+        Output::Adapters(adapters) => adapter_list(adapters),
+        Output::LeakCheck(report) => leak_check(report),
         #[cfg(windows)]
         Output::Autostart { enabled: true } => "autostart is enabled\n".to_owned(),
         #[cfg(windows)]
@@ -210,6 +252,81 @@ fn settings(upload_limit_kbps: NonZeroU32, max_active: NonZeroUsize, file: &Path
     )
 }
 
+fn vpn(report: &VpnReport) -> String {
+    let lock = report.vpn_adapter.as_deref().map_or_else(
+        || "off".to_owned(),
+        |name| format!("\"{}\"", printable(name)),
+    );
+    let state = match &report.state {
+        None => "no worker runs; the next one starts with this setting".to_owned(),
+        Some(NetworkState::Open) => "open: downloads use the normal connection".to_owned(),
+        Some(NetworkState::Locked { dns: true }) => {
+            "locked: all traffic uses the adapter".to_owned()
+        }
+        Some(NetworkState::Locked { dns: false }) => {
+            "locked: all traffic uses the adapter, but it has no DNS server, so no name resolves"
+                .to_owned()
+        }
+        Some(NetworkState::Held { reason }) => {
+            format!(
+                "held: nothing goes out and all jobs wait: {}",
+                printable(reason)
+            )
+        }
+    };
+    let mut text = format!("VPN lock: {lock}\nstate: {state}\n");
+    if let Some(note) = &report.note {
+        let _ = writeln!(text, "note: {}", printable(note));
+    }
+    text
+}
+
+fn adapter_list(adapters: &[AdapterChoice]) -> String {
+    if adapters.is_empty() {
+        return "no network adapters\n".to_owned();
+    }
+    let mut text = String::new();
+    for adapter in adapters {
+        let state = if adapter.connected {
+            "connected"
+        } else {
+            "not connected"
+        };
+        let _ = writeln!(text, "{state:<13}  {}", printable(&adapter.name));
+    }
+    text
+}
+
+fn leak_check(report: &LeakReport) -> String {
+    let seen = |sighting: &Sighting| match sighting {
+        Sighting::Seen(address) => address.to_string(),
+        Sighting::Unknown(reason) => format!("unknown ({})", printable(reason)),
+    };
+    let mut text = format!("asked: {}\n", printable(&report.service));
+    if let Some(locked) = &report.locked {
+        let adapter = report.vpn_adapter.as_deref().map_or_else(
+            || "the VPN lock".to_owned(),
+            |name| format!("the VPN adapter \"{}\"", printable(name)),
+        );
+        let _ = writeln!(text, "address through {adapter}: {}", seen(locked));
+    }
+    let verdict = match report.verdict {
+        LeakVerdict::Hidden => "hidden: through the lock, outsiders see another address",
+        LeakVerdict::Exposed => "exposed: both addresses are the same, so the lock hides nothing",
+        LeakVerdict::Unknown => {
+            "unknown: the lock works, but there is no normal address to compare with"
+        }
+        LeakVerdict::NoConnection => "no connection: nothing came through the lock",
+        LeakVerdict::Off => "off: there is no VPN lock, outsiders see the normal address",
+    };
+    let _ = writeln!(
+        text,
+        "address over the normal connection: {}\nverdict: {verdict}",
+        seen(&report.normal)
+    );
+    text
+}
+
 /// Files are listed only where something is left for the user to decide.
 fn summary(jobs: &[JobStatus], problems: &[String]) -> String {
     if jobs.is_empty() && problems.is_empty() {
@@ -244,6 +361,9 @@ fn job(status: &JobStatus, with_files: bool) -> String {
     let _ = writeln!(text, "  {name}");
     if let Some(detail) = &job.detail {
         let _ = writeln!(text, "  {}", printable(detail));
+    }
+    if let Some(reason) = &status.waiting {
+        let _ = writeln!(text, "  waiting: {}", printable(reason));
     }
     if with_files {
         for file in &job.files {
@@ -299,6 +419,71 @@ mod tests {
         assert_eq!(
             document(&deleted).expect("json"),
             json!({ "deleted": "1", "trashed": [HOSTILE], "problems": [HOSTILE] })
+        );
+    }
+
+    #[test]
+    fn a_leak_check_names_both_addresses_and_succeeds_only_when_hidden() {
+        let address = |text: &str| Sighting::Seen(text.parse().expect("address"));
+        let report = |verdict| {
+            Output::LeakCheck(LeakReport {
+                service: "api.ipify.org".to_owned(),
+                vpn_adapter: Some("My VPN".to_owned()),
+                locked: Some(address("192.0.2.1")),
+                normal: Sighting::Unknown("no reply".to_owned()),
+                verdict,
+            })
+        };
+        let hidden = report(LeakVerdict::Hidden);
+        assert_eq!(hidden.exit_code(), ExitCode::SUCCESS);
+        assert_eq!(
+            human(&hidden),
+            "asked: api.ipify.org\naddress through the VPN adapter \"My VPN\": 192.0.2.1\n\
+             address over the normal connection: unknown (no reply)\n\
+             verdict: hidden: through the lock, outsiders see another address\n"
+        );
+        assert_eq!(
+            document(&hidden).expect("json"),
+            json!({
+                "service": "api.ipify.org",
+                "vpn_adapter": "My VPN",
+                "locked": { "seen": "192.0.2.1" },
+                "normal": { "unknown": "no reply" },
+                "verdict": "hidden",
+            })
+        );
+        for verdict in [
+            LeakVerdict::Exposed,
+            LeakVerdict::Unknown,
+            LeakVerdict::NoConnection,
+            LeakVerdict::Off,
+        ] {
+            assert_eq!(
+                report(verdict).exit_code(),
+                ExitCode::from(1),
+                "{verdict:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_held_lock_is_shown_with_its_reason() {
+        let held = Output::Vpn(VpnReport {
+            vpn_adapter: Some(HOSTILE.to_owned()),
+            state: Some(NetworkState::Held {
+                reason: "away".to_owned(),
+            }),
+            note: None,
+        });
+        assert_eq!(
+            human(&held),
+            format!(
+                "VPN lock: \"{HARMLESS}\"\nstate: held: nothing goes out and all jobs wait: away\n"
+            )
+        );
+        assert_eq!(
+            document(&held).expect("json"),
+            json!({ "vpn_adapter": HOSTILE, "state": { "held": { "reason": "away" } }, "note": null })
         );
     }
 

@@ -129,7 +129,7 @@ fn the_tui_is_exit_4_without_a_terminal() {
 fn settings_are_shown_and_changed_without_a_worker() {
     let home = Home::new();
     let path = home.0.path().join("config.toml");
-    let json = |upload: u32, active: u32| json!({ "upload_limit_kbps": upload, "max_active": active, "file": path });
+    let json = |upload: u32, active: u32| json!({ "upload_limit_kbps": upload, "max_active": active, "vpn_adapter": null, "file": path });
     let text = |upload: u32, active: u32| {
         format!(
             "upload_limit_kbps: {upload} KiB/s\nmax_active: {active}\nfile: {}\n",
@@ -147,6 +147,94 @@ fn settings_are_shown_and_changed_without_a_worker() {
     assert_eq!(home.json(&["config"]), (0, json(250, 4)));
     assert_eq!(home.run(&["config"]).stdout, text(250, 4));
     assert!(!home.0.path().join("state").exists());
+}
+
+const LOCKED_BY_HAND: &str = "# mine\nmax_active = 3 # three\n# the lock\n\
+                              vpn_adapter = 'rsmagnet test adapter'\n# end\n";
+
+#[test]
+fn a_lock_is_shown_and_removed_without_a_worker() {
+    let home = Home::new();
+    let path = home.0.path().join("config.toml");
+    fs::write(&path, LOCKED_BY_HAND).expect("write");
+    let locked = json!({ "vpn_adapter": "rsmagnet test adapter", "state": null, "note": null });
+    assert_eq!(home.json(&["vpn"]), (0, locked));
+    assert_eq!(
+        home.json(&["config"]).1["vpn_adapter"],
+        "rsmagnet test adapter"
+    );
+
+    let (code, unlocked) = home.json(&["vpn", "unlock"]);
+    assert_eq!(code, 0, "{unlocked}");
+    assert_eq!(unlocked["vpn_adapter"], Value::Null);
+    let note = unlocked["note"].as_str().expect("note");
+    assert!(note.contains("normal connection"), "{note}");
+    assert_eq!(
+        fs::read_to_string(&path).expect("read"),
+        "# mine\nmax_active = 3 # three\n# the lock\n# end\n"
+    );
+    assert_eq!(
+        home.run(&["vpn"]).stdout,
+        "VPN lock: off\nstate: no worker runs; the next one starts with this setting\n"
+    );
+    assert!(!home.0.path().join("state").exists());
+}
+
+/// The names of this PC's adapters, as `vpn list` gives them.
+#[cfg(windows)]
+fn adapters(home: &Home) -> Vec<String> {
+    let (code, listed) = home.json(&["vpn", "list"]);
+    assert_eq!(code, 0, "{listed}");
+    let adapters = listed["adapters"].as_array().expect("adapters");
+    adapters
+        .iter()
+        .map(|adapter| {
+            assert!(adapter["connected"].is_boolean(), "{listed}");
+            adapter["name"].as_str().expect("name").to_owned()
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+#[test]
+fn a_listed_adapter_can_be_locked_and_unlocked_without_a_worker() {
+    let home = Home::new();
+    let path = home.0.path().join("config.toml");
+    let before = "# mine\nmax_active = 3 # three\n# end\n";
+    fs::write(&path, before).expect("write");
+    let names = adapters(&home);
+    assert!(!names.iter().any(|name| name.starts_with("Loopback")));
+    let name = names.first().expect("a network adapter");
+
+    let (code, locked) = home.json(&["vpn", "lock", name]);
+    assert_eq!(code, 0, "{locked}");
+    assert_eq!(locked["vpn_adapter"], name.as_str());
+    assert_eq!(locked["state"], Value::Null);
+    let after = fs::read_to_string(&path).expect("read");
+    let added = after
+        .strip_prefix(before)
+        .expect("comments and layout kept");
+    assert!(added.starts_with("vpn_adapter = "), "{added}");
+    assert_eq!(home.json(&["config"]).1["vpn_adapter"], name.as_str());
+
+    assert_eq!(home.json(&["vpn", "unlock"]).0, 0);
+    assert_eq!(fs::read_to_string(&path).expect("read"), before);
+    assert!(!home.0.path().join("state").exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn an_unknown_adapter_is_exit_2_and_names_those_there_are() {
+    let home = Home::new();
+    let names = adapters(&home);
+    let (code, refused) = home.json(&["vpn", "lock", "rsmagnet test adapter"]);
+    let message = refused["error"]["message"].as_str().expect("message");
+    assert_eq!(error_of(code, &refused), (2, "usage".to_owned()));
+    assert!(message.contains("Connect the VPN first"), "{message}");
+    for name in names {
+        assert!(message.contains(&name), "{name}: {message}");
+    }
+    assert!(!home.0.path().join("config.toml").exists());
 }
 
 #[test]
@@ -293,6 +381,39 @@ mod with_a_worker {
             "{settings}"
         );
         assert!(home.worker().is_ok());
+    }
+
+    /// The lock names no adapter of this PC, so the worker starts held and stays off the network.
+    #[test]
+    fn a_running_worker_shows_its_lock_and_takes_the_unlock() {
+        let home = Home::new();
+        let path = home.0.path().join("config.toml");
+        fs::write(&path, LOCKED_BY_HAND).expect("write");
+        assert_eq!(home.run(&["status"]).code, 0);
+
+        let (code, shown) = home.json(&["vpn"]);
+        assert_eq!(code, 0, "{shown}");
+        assert_eq!(shown["vpn_adapter"], "rsmagnet test adapter");
+        assert!(shown["state"]["held"]["reason"].is_string(), "{shown}");
+        assert_eq!(shown["note"], Value::Null);
+
+        // A change by hand does not reach the worker.
+        fs::write(&path, "").expect("write");
+        let (code, shown) = home.json(&["vpn"]);
+        assert_eq!(
+            (code, &shown["vpn_adapter"]),
+            (0, &json!("rsmagnet test adapter"))
+        );
+        let note = shown["note"].as_str().expect("note");
+        assert!(note.contains("config.toml says no lock"), "{note}");
+
+        let (code, unlocked) = home.json(&["vpn", "unlock"]);
+        assert_eq!(
+            (code, &unlocked["state"]),
+            (0, &json!("open")),
+            "{unlocked}"
+        );
+        assert_eq!(home.json(&["vpn"]).1["vpn_adapter"], Value::Null);
     }
 
     #[test]

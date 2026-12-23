@@ -5,11 +5,13 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use toml_edit::{DocumentMut, Item, Value};
+use librqbit_dualstack_sockets::Adapter;
+use toml_edit::{DocumentMut, Item, RawString, Value};
 
 use crate::config::{Config, ConfigError, Location, read_text};
-use crate::worker::ipc::{Client, FailureKind, Request, Response};
+use crate::worker::ipc::{Client, FailureKind, NetworkStatus, Request, Response};
 use crate::worker::queue::write_atomically;
+use crate::worker::{VpnSources, unusable_adapter};
 
 /// New values for `config.toml`; `None` leaves a setting as it is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -37,6 +39,88 @@ pub enum WorkerUpdate {
     NotTaken(String),
 }
 
+/// A VPN lock, or its end, that is in `config.toml` now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedLock {
+    /// The settings that the file holds.
+    pub config: Config,
+    pub worker: LockUpdate,
+}
+
+/// What became of the saved `vpn_adapter` in the background worker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LockUpdate {
+    /// The running worker follows it; this is its network now.
+    Active(NetworkStatus),
+    /// No worker runs. The next one reads the file.
+    NoWorker,
+    /// The running worker was started by a version without the lock: it uses the normal connection.
+    OlderWorker,
+    /// The running worker did not take it, for this reason.
+    NotTaken(String),
+}
+
+/// A network adapter that `vpn_adapter` can name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdapterChoice {
+    pub name: String,
+    pub connected: bool,
+    /// Why a lock to it would hold all downloads now.
+    pub problem: Option<String>,
+}
+
+/// The adapters of this PC without loopback, usable ones first.
+pub fn adapter_choices() -> anyhow::Result<Vec<AdapterChoice>> {
+    (VpnSources::this_pc().adapters)().map(choices)
+}
+
+fn choices(adapters: Vec<Adapter>) -> Vec<AdapterChoice> {
+    let mut choices: Vec<_> = adapters
+        .into_iter()
+        .filter(|adapter| !adapter.loopback)
+        .map(|adapter| AdapterChoice {
+            problem: unusable_adapter(&adapter),
+            connected: adapter.connected,
+            name: adapter.name,
+        })
+        .collect();
+    choices.sort_by_key(|choice| choice.problem.is_some());
+    choices
+}
+
+/// Writes `vpn_adapter`, or removes it with `None`, then tells a running worker. An error means
+/// that nothing was saved. Blocks until the worker has let go of its old network.
+pub fn save_vpn_lock(adapter: Option<&str>) -> Result<SavedLock, ConfigError> {
+    let location = Location::find()?;
+    let config = lock_to(&location.file, location.home.as_deref(), adapter)?;
+    let worker = tell_worker_lock(&config);
+    Ok(SavedLock { config, worker })
+}
+
+fn lock_to(path: &Path, home: Option<&Path>, adapter: Option<&str>) -> Result<Config, ConfigError> {
+    rewrite(path, home, |document| match adapter {
+        Some(name) => set(document, "vpn_adapter", name.into()),
+        None => remove(document, "vpn_adapter"),
+    })
+}
+
+/// Connects to the worker if one runs. Never starts one.
+pub fn running_worker(config: &Config) -> io::Result<Option<Client>> {
+    match Client::connect(config) {
+        Ok(client) => Ok(Some(client)),
+        // The same two errors make `Client::connect_or_start` start a worker.
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 impl SettingsChange {
     /// Writes the change into the file that [`Config::load`] reads, then tells a running worker.
     /// An error means that nothing was saved: a file that is invalid, or would become so, is not
@@ -49,46 +133,48 @@ impl SettingsChange {
     }
 
     fn save_to(&self, path: &Path, home: Option<&Path>) -> Result<Config, ConfigError> {
-        let text = read_text(path)?;
-        Config::parse(&text, path, home)?;
-        let changed = self
-            .edit(&text)
-            .map_err(|e| ConfigError::Write(path.to_owned(), io::Error::other(e)))?;
-        let config = Config::parse(&changed, path, home)?;
-        path.parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| write_atomically(path, changed.as_bytes()))
-            .map_err(|e| ConfigError::Write(path.to_owned(), e))?;
-        Ok(config)
-    }
-
-    fn edit(&self, text: &str) -> Result<String, toml_edit::TomlError> {
-        let mut document: DocumentMut = text.parse()?;
-        for (key, new) in [
-            ("upload_limit_kbps", self.upload_limit_kbps),
-            ("max_active", self.max_active),
-        ] {
-            if let Some(new) = new {
-                set(&mut document, key, i64::from(new).into());
+        rewrite(path, home, |document| {
+            for (key, new) in [
+                ("upload_limit_kbps", self.upload_limit_kbps),
+                ("max_active", self.max_active),
+            ] {
+                if let Some(new) = new {
+                    set(document, key, i64::from(new).into());
+                }
             }
-        }
-        Ok(as_written_before(text, document.to_string()))
+        })
     }
+}
+
+/// Changes a valid file into a valid file, or leaves it as it is.
+fn rewrite(
+    path: &Path,
+    home: Option<&Path>,
+    edit: impl FnOnce(&mut DocumentMut),
+) -> Result<Config, ConfigError> {
+    let text = read_text(path)?;
+    let before = Config::parse(&text, path, home)?;
+    let mut document: DocumentMut = text
+        .parse()
+        .map_err(|e| ConfigError::Write(path.to_owned(), io::Error::other(e)))?;
+    edit(&mut document);
+    let changed = as_written_before(&text, document.to_string());
+    if changed == text {
+        return Ok(before);
+    }
+    let config = Config::parse(&changed, path, home)?;
+    path.parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| write_atomically(path, changed.as_bytes()))
+        .map_err(|e| ConfigError::Write(path.to_owned(), e))?;
+    Ok(config)
 }
 
 /// Sends both values to the worker if one runs. Never starts one.
 pub(crate) fn tell_worker(config: &Config) -> WorkerUpdate {
-    let mut client = match Client::connect(config) {
-        Ok(client) => client,
-        // The same two errors make `Client::connect_or_start` start a worker.
-        Err(e)
-            if matches!(
-                e.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-            ) =>
-        {
-            return WorkerUpdate::NoWorker;
-        }
+    let mut client = match running_worker(config) {
+        Ok(Some(client)) => client,
+        Ok(None) => return WorkerUpdate::NoWorker,
         Err(e) => return WorkerUpdate::NotTaken(e.to_string()),
     };
     let request = Request::SetLimits {
@@ -107,6 +193,26 @@ pub(crate) fn tell_worker(config: &Config) -> WorkerUpdate {
         Err(e) => e.to_string(),
     };
     WorkerUpdate::NotTaken(problem)
+}
+
+fn tell_worker_lock(config: &Config) -> LockUpdate {
+    let mut client = match running_worker(config) {
+        Ok(Some(client)) => client,
+        Ok(None) => return LockUpdate::NoWorker,
+        Err(e) => return LockUpdate::NotTaken(e.to_string()),
+    };
+    let request = Request::SetVpnLock {
+        adapter: config.vpn_adapter.clone(),
+    };
+    let problem = match client.request(&request) {
+        Ok(Ok(Response::Network(status))) => return LockUpdate::Active(status),
+        Ok(Ok(_)) => "the worker gave an unexpected answer".to_owned(),
+        // The name is valid, so only a worker that does not know the request calls it that.
+        Ok(Err(failure)) if failure.kind == FailureKind::Invalid => return LockUpdate::OlderWorker,
+        Ok(Err(failure)) => failure.message,
+        Err(e) => e.to_string(),
+    };
+    LockUpdate::NotTaken(problem)
 }
 
 /// toml_edit drops a byte order mark and ends lines with a bare `\n`. Windows editors write both.
@@ -136,6 +242,40 @@ fn set(document: &mut DocumentMut, key: &str, mut new: Value) {
     document.insert(key, Item::Value(new));
     if let Some(mut added) = document.key_mut(key) {
         added.leaf_decor_mut().set_prefix(above);
+    }
+}
+
+/// The text of a comment or blank area that toml_edit keeps around a key or value.
+fn text(raw: Option<&RawString>) -> &str {
+    raw.and_then(RawString::as_str).unwrap_or_default()
+}
+
+/// Removes the line of `key` and keeps the comments above and behind it.
+fn remove(document: &mut DocumentMut, key: &str) {
+    let next = document
+        .iter()
+        .map(|(name, _)| name)
+        .skip_while(|name| *name != key)
+        .nth(1)
+        .map(str::to_owned);
+    let Some((removed, item)) = document.remove_entry(key) else {
+        return;
+    };
+    let mut kept = text(removed.leaf_decor().prefix()).to_owned();
+    let behind = text(item.as_value().and_then(|value| value.decor().suffix())).trim();
+    if !behind.is_empty() {
+        kept.push_str(behind);
+        kept.push('\n');
+    }
+    match next.and_then(|next| document.key_mut(&next)) {
+        Some(mut next) => {
+            kept.push_str(text(next.leaf_decor().prefix()));
+            next.leaf_decor_mut().set_prefix(kept);
+        }
+        None => {
+            kept.push_str(document.trailing().as_str().unwrap_or_default());
+            document.set_trailing(kept);
+        }
     }
 }
 
@@ -216,6 +356,73 @@ mod tests {
     fn a_value_equal_to_the_default_is_still_written() {
         assert_eq!(saved("", upload(100)), "upload_limit_kbps = 100\n");
         assert_eq!(saved("", active(2)), "max_active = 2\n");
+    }
+
+    /// The file's content after the lock was set to `adapter` over `before`.
+    fn locked(before: &str, adapter: Option<&str>) -> String {
+        let home = tempfile::tempdir().expect("temp dir");
+        let path = home.path().join("config.toml");
+        fs::write(&path, before).expect("write config");
+        let config = lock_to(&path, Some(home.path()), adapter).expect("save");
+        assert_eq!(config.vpn_adapter.as_deref(), adapter);
+        fs::read_to_string(&path).expect("read config")
+    }
+
+    #[test]
+    fn a_lock_is_added_replaced_and_removed_without_losing_comments() {
+        let before = "# mine\nmax_active = 3 # three\n# end\n";
+        let added = locked(before, Some("My VPN"));
+        assert_eq!(added, format!("{before}vpn_adapter = \"My VPN\"\n"));
+        assert_eq!(locked(&added, None), before);
+        assert_eq!(
+            locked("vpn_adapter = 'a' # work\n", Some("b")),
+            "vpn_adapter = \"b\" # work\n"
+        );
+        assert_eq!(
+            locked(
+                "# top\n\n# vpn\nvpn_adapter = 'a' # work\n# next\nmax_active = 3\n",
+                None
+            ),
+            "# top\n\n# vpn\n# work\n# next\nmax_active = 3\n"
+        );
+        assert_eq!(
+            locked("\u{feff}# vpn\r\nvpn_adapter = 'a'\r\n# end\r\n", None),
+            "\u{feff}# vpn\r\n# end\r\n"
+        );
+    }
+
+    #[test]
+    fn removing_a_lock_that_is_not_there_writes_nothing() {
+        let home = tempfile::tempdir().expect("temp dir");
+        let path = home.path().join("config.toml");
+        lock_to(&path, Some(home.path()), None).expect("nothing to remove");
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn choices_leave_out_loopback_and_put_usable_adapters_first() {
+        let adapter = |name: &str, connected, loopback| Adapter {
+            name: name.to_owned(),
+            index_v4: None,
+            index_v6: None,
+            connected,
+            addresses: vec!["10.8.0.2".parse().expect("address")],
+            dns_servers: Vec::new(),
+            has_gateway: false,
+            metric: 0,
+            loopback,
+            weak_host_send: false,
+        };
+        let listed = choices(vec![
+            adapter("away", false, false),
+            adapter("loop", true, true),
+            adapter("up", true, false),
+        ]);
+        let named: Vec<_> = listed
+            .iter()
+            .map(|c| (c.name.as_str(), c.connected, c.problem.is_some()))
+            .collect();
+        assert_eq!(named, [("up", true, false), ("away", false, true)]);
     }
 
     #[test]
