@@ -268,3 +268,64 @@ part of the target.
 - The seeders run rsmagnet's engine. Loopback only: no real network, and both programs write through the file cache.
   Defender's real-time protection scans what both programs write.
 - One PC, which also ran other programs (an idle local AI server among them).
+
+# Loop 10-speed task 05: causes of the gap
+
+Run 2026-12-23 on the same PC. Each cause was tried alone against the unchanged engine, the variants alternating:
+3 rounds in the first table, 4 (`web`) and 5 (`fast`) in the second. rsmagnet only, median seconds, lowest and highest
+in brackets. A cause counts when the median moves by more than the spread.
+
+| Change, for the test only | `web` | `fast` | Cause? |
+|---|---|---|---|
+| none | 4.76 (4.10-5.76) | 3.03 (2.98-3.34) | |
+| no hash check | 2.72 (2.09-2.94) | 2.24 (2.23-2.74) | **yes, both** |
+| no hash check and no writing | 0.93 (0.82-1.03) | 1.63 (1.63-1.63) | **yes, both** |
+| 500 requests in flight per peer, not 128 | - | 3.04 (2.88-3.99) | no |
+| `acquire_piece` without the list of all queued pieces | 4.55 (4.30-5.72) | 3.04 (2.89-3.04) | no |
+| 20 blocking threads, not 8 | 4.66 (4.25-4.91) | 2.98 (2.93-3.08) | no |
+| 8 MiB per web seed request, not 2 | 8.79 (8.54-8.79) | - | no, slower |
+
+| Possible fix | `web` | `fast` |
+|---|---|---|
+| none | 4.63 (4.15-5.05) | 2.94 (2.88-3.03) |
+| 1. the body of a web seed's answer is read ahead by its own task | **2.65 (2.59-2.69)** | not affected |
+| 2. pieces are hashed in a task of their own, up to 4 per source | 3.90 (3.75-4.70) | 2.73 (2.69-3.29) |
+| 1 and 2 | 1.23 (1.17-1.28) | - |
+
+- One task per connection receives, writes and hashes in turn. In a `web` run of 3.8 s it waited 1.8 s for data, checked
+  for 1.3 s and wrote for 0.4 s. Without writing and hashing the same data arrived with 0.3 s of waiting, so most of
+  the waiting comes from the pauses: a connection that is not read for a while stands still.
+- Order by size: this standstill of web seeds (about 2.0 s of 4.6 s in `web`), then the hash check in line with
+  receiving (0.7 s in `web`, at most 0.8 s of 3.0 s in `fast`), then writing in 16 KiB blocks in the same task (the
+  other 0.6 s in `fast` that go away without writing).
+- Fix 2 gives `fast` 0.2 s of those 0.8 s, which is within the spread and not enough for the target.
+- Round trips per web seed request are not a cause here: all 513 answers together took 0.13 s to begin. Loopback has
+  no distance, so this says nothing about a far web server.
+- Memory was not a cause: rsmagnet was below qBittorrent everywhere.
+
+## Fix
+
+Fix 1, in `vendor/librqbit/src/webseed/body.rs`. At most 8 MiB are read ahead for all web seeds of a session together (the
+test above allowed 16). Every piece still passes the same hash check, and requests, redirects and addresses are as before.
+
+## Before and after
+
+`scripts/benchmark.ps1`, 5 rounds, settings of task 04. "Before" is the table of task 04.
+
+| Scenario | Program | Time s before | Time s after | Private MiB after | CPU s after |
+|---|---|---|---|---|---|
+| `fast` | rsmagnet | 2.83 (2.83-2.93) | 2.83 (2.83-2.98) | 7.8 (7.3-23.4) | 9.41 (9.03-9.70) |
+| `fast` | qBittorrent | 2.21 (2.16-2.25) | 2.29 (2.24-2.34) | 60.4 (36.6-81.4) | 2.81 (2.70-2.86) |
+| `distant` | rsmagnet | 25.39 (25.36-25.40) | 25.40 (25.39-25.40) | 9.6 (9.2-10.2) | 4.10 (2.90-5.14) |
+| `distant` | qBittorrent | 27.93 (27.89-28.04) | 28.00 (27.93-28.05) | 29.1 (28.7-29.4) | 1.97 (1.78-2.23) |
+| `web` | rsmagnet | 4.85 (4.60-5.16) | **2.78 (2.53-2.79)** | 8.6 (8.5-9.4) | 2.69 (2.55-3.01) |
+| `web` | qBittorrent | 3.05 (3.03-3.37) | 3.60 (3.26-3.92) | 43.7 (42.4-44.1) | 1.31 (0.98-1.80) |
+
+| Scenario | Time against qBittorrent | Memory | Target met |
+|---|---|---|---|
+| `fast` | +24 % | less | **no** |
+| `distant` | -9 % | less | yes |
+| `web` | -23 % (-9 % against its faster time before) | less | yes |
+
+The three scenarios ran one after the other in separate calls of the script, because another program's build disturbed the
+first call after `fast`. Three runs of qBittorrent in `distant` were thrown away for it and the scenario was run again.
