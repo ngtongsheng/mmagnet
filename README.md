@@ -31,6 +31,8 @@ rsmagnet ls <source>                 # list the files, numbered from 0; no downl
 rsmagnet add <source> --files 0,2    # queue files by number; without --files, every allowlisted file
 rsmagnet status                      # all jobs
 rsmagnet status <job id>             # one job and its files
+rsmagnet pause <job id>              # stop a download for now; it keeps its data
+rsmagnet resume <job id>             # go on where it stopped
 rsmagnet cancel <job id>             # stop a job; its data stays in quarantine until clean
 rsmagnet delete <job id>             # remove one job and its quarantine data, for good
 rsmagnet delete <job id> --downloads # also move its delivered files to the Recycle Bin
@@ -40,6 +42,7 @@ rsmagnet sweep                       # check downloads another install left in q
 rsmagnet config                      # show the upload limit and the number of downloads at once
 rsmagnet config set <key> <value>    # change upload_limit_kbps or max_active
 rsmagnet autostart status            # enable, disable or show the logon sweep
+rsmagnet links enable                # open clicked magnet links and .torrent files; also disable, status
 rsmagnet vpn                         # show the VPN lock
 rsmagnet vpn list                    # network adapters it can name
 rsmagnet vpn lock "<name>"           # all traffic through that adapter, or none
@@ -60,8 +63,8 @@ reported if its content changed, another job was added from it, or it is a link.
 link, a job added by an older version, or a file that is already gone. A job that is being checked cannot be cancelled
 or deleted; try again shortly.
 
-Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker, or it did not take a
-saved setting. `vpn check` exits 1 for every verdict other than `hidden`.
+Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker, it did not take a
+saved setting, or it is too old to pause. `vpn check` exits 1 for every verdict other than `hidden`.
 
 ### Terminal interface
 
@@ -72,6 +75,7 @@ saved setting. `vpn check` exits 1 for every verdict other than `hidden`.
   no typing. The text field takes a magnet link or any other .torrent path. Quotes around a whole pasted path ("Copy as
   path") are removed.
 - Change which files a queued or downloading job gets. At least one file stays picked.
+- Pause a download and resume it. A job that does not move says why.
 - Delete any job except one that is being checked. The question can also move its delivered files to the Recycle Bin
   (not ticked), and the .torrent file it was added from (ticked; clear it to keep the file). The second box only shows
   for a job with such a file.
@@ -84,18 +88,52 @@ Every button can be clicked, and every button has a key:
 | Where | Keys |
 |---|---|
 | Everywhere | `↑` `↓` move, `Esc` back, `Ctrl+C` quit |
-| Queue | `a` add, `Enter` open, `f` files, `d` delete, `s` settings, `v` VPN lock, `q` quit |
+| Queue | `a` add, `Enter` open, `p` pause or resume, `f` files, `d` delete, `s` settings, `v` VPN lock, `q` quit |
 | Add | `↑` `↓` choose a file, `Enter` open the typed text, or else the chosen file, `Tab` focus |
 | Add, text field | `←` `→` `Home` `End` move, `Backspace` `Delete` erase |
 | Settings | `↑` `↓` choose a field, type digits, `Backspace` erase, `Tab` focus, `Enter` save, `v` VPN lock |
 | VPN lock | `↑` `↓` choose an adapter or Off, `Enter` save, `c` check, `Tab` focus, `Esc` cancel |
-| Job | `r` release the selected held file, `f` files, `d` delete |
+| Job | `r` release the selected held file, `p` pause or resume, `f` files, `d` delete |
 | File tree | `Space` tick, `←` `→` fold, `a` all, `n` none, `Enter` download or apply |
 | Question | `Tab` `←` `→` focus, `Enter` press the focused button, `y` yes, `Space` tick box; with two boxes, `Space` and `Enter` tick the focused one |
 
 A click selects a job and a second click opens it. A click on a row of the file tree ticks it, a click on `▸` or `▾`
 folds. A click on a file in the add dialog opens it. The wheel moves the selection. A question opens with the safe button focused, and input that was waiting when
 it opened is thrown away. To select text, hold `Shift` while dragging.
+
+## Magnet links and .torrent files
+
+`rsmagnet links enable` makes a click on a magnet link, or a double click on a .torrent file, open rsmagnet in a
+terminal window on the file picker. Nothing is downloaded or queued until you confirm there. Keys and clicks are
+ignored for the first second, so typing that was meant for another window confirms nothing.
+
+To show the files of a magnet link, rsmagnet asks peers for the list. This happens at the click, before you confirm,
+so peers and the trackers in the link see your address then (see VPN lock).
+
+It registers the program that runs the command, for your account only and without admin rights, under
+`HKCU\Software`: `Classes\rsmagnet.magnet`, `Classes\rsmagnet.torrent`, `rsmagnet\Capabilities`, one value in
+`RegisteredApplications`, and `Classes\magnet` and `Classes\.torrent` if no program has them. Another program's
+registration stays; then choose rsmagnet under Settings, Apps, Default apps. Windows may ask once which app to use,
+and a browser asks whether it may open rsmagnet.
+
+`rsmagnet links status` shows what is registered and `rsmagnet links disable` removes it. After moving the program,
+enable again.
+
+## Pause, stalls and notifications
+
+A paused download keeps its data and gives up its `max_active` slot. It stays paused over restarts and returns of
+the VPN, until you resume it. A disk that fills up during a download pauses the job instead of failing it: free some
+space, then resume.
+
+A job that does not move says why in the terminal interface, in `status` and as `waiting` with `--json`: it is
+paused, waits for the VPN adapter or for another download to end, asks peers for the file list, checks the data on
+disk, or has received nothing for 30 seconds. Then it says what it knows: no peers found yet, none answers, none has a
+complete copy, or the connected ones send nothing.
+
+The background worker shows a Windows notification when a job is done, holds files back, fails or is rejected, when a
+full disk pauses it, and when the VPN lock stops downloads (at most once in 5 minutes). A click on it does nothing.
+To turn them off, use Windows Settings, System, Notifications, rsmagnet. Before the first one, the worker writes
+rsmagnet's name under `HKCU\Software\Classes\AppUserModelId\rsmagnet`.
 
 ## VPN lock
 
@@ -128,7 +166,8 @@ What the lock does not do:
 - A VPN that is connected but passes no traffic only makes downloads stall. Run the check to see that.
 - A VPN that gives its adapter another name, for example per server, needs a new choice.
 - It limits what rsmagnet sends. Incoming UDP is not limited (`docs/debt.md`).
-- It covers rsmagnet's own traffic only, not Windows, Defender or your browser.
+- It covers rsmagnet's own traffic only, not Windows, Defender or your browser. A .torrent file that you open from a
+  network share is read by Windows over your normal connection.
 - A change of `config.toml` by hand applies when the background worker next starts.
 - A background worker from before an update does not know the lock: `vpn lock` says so and exits 5.
 
@@ -192,6 +231,10 @@ What a hostile torrent, peer, tracker or DHT node can do is limited:
 - No port is opened, so nothing can connect to rsmagnet from outside.
 - A crash inside the BitTorrent code fails that torrent or request, not the background worker.
 
+Links from websites (after `links enable`): a website chooses the text that Windows passes to rsmagnet. Windows
+starts rsmagnet directly, with no shell in between. Only one magnet link without quotes or control characters, or the
+full path of a .torrent file, is taken; anything else only shows an error. Nothing is queued without your confirmation.
+
 What it does not protect against:
 - Your IP address is visible to the peers and trackers you connect to, unless you lock rsmagnet to a working VPN. The
   lock is not a VPN itself and gives no anonymity (see VPN lock for its limits).
@@ -199,6 +242,7 @@ What it does not protect against:
   tracker names are looked up by your system's DNS resolver.
 - The background worker runs with your full rights, the BitTorrent code included. A bug there that lets a peer run code
   could read and change your files (`docs/debt.md`).
+- A link you let your browser open makes rsmagnet contact peers and the trackers it names before you confirm anything.
 - A file that passes every check can still be a valid video or subtitle that exploits a bug in the player that opens it.
 - Antivirus misses things. A clean scan means no known threat was found, not that a file is safe.
 - A local process or agent with shell access can move files out of quarantine. The TUI-only release is a rule of the

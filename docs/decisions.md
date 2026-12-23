@@ -249,3 +249,43 @@ a detection in a changed or localised format can never be released as `unscanned
   locked one. The default route would show the VPN address twice behind a full-tunnel VPN. Adapters without the locked
   IP family or with weak host send are skipped. A network change during a check gives `no-connection`.
 - This one question is all that ever leaves past the lock.
+
+## 2026-12-23 · loop 9 · pause and resume
+- A paused job stays `queued` and has a saved field `paused`, `user` or `disk-full`. There is no new job state.
+- It survives a restart, frees its `max_active` slot and does not keep the worker running. Only the user resumes it:
+  the VPN's return, a restart or a higher `max_active` never start it.
+- A disk that fills up during a download pauses the job, so its data is not lost. Too little space at the start still
+  fails it. If the full disk also blocks saving the queue, the job shows `failed` until the worker restarts.
+- A job that is being checked or has ended cannot be paused or resumed. A pause that meets a download as it completes
+  answers with a failure.
+- A worker of an older version cannot pause: the CLI exits 5 and says so.
+- Where the queue's six buttons do not fit, the Pause button and the key hints are left out; `p` still works.
+
+## 2026-12-23 · loop 9 · why a download does not move
+- One text, the `waiting` field, for the TUI, CLI and agents. The first that holds is told: paused, VPN lock, no free
+  slot, then what the transfer does.
+- A download is stalled after 30 s without a received byte. The text follows from the peer counts librqbit already
+  gives: none seen, none connected, none with the whole torrent, or connected and silent. No vendor patch.
+- The DHT can name peers for a torrent that nobody has, so such a job can say that they do not answer instead of that
+  none were found.
+
+## 2026-12-23 · loop 9 · notifications
+- Sent by the worker: done, held, failed, rejected, paused for a full disk, and the VPN lock stopping downloads. One per
+  job and event; none for a cancelled job, for releasing the last held file, or if one cannot be shown.
+- A held job that is checked again is remembered by a marker file in its quarantine folder, so the queue format does
+  not change. A second VPN loss within 5 minutes is not told.
+- `tauri-winrt-notification`, with an app id of our own written to `HKCU`, so Windows names rsmagnet and can turn its
+  notifications off. No setting of our own.
+- None with `RSMAGNET_HOME` set, and none on Linux.
+- A notification only informs: a click would need a COM server.
+
+## 2026-12-23 · loop 9 · opening a clicked link or file
+- The registered command is `"<program>" open -- "%1"`, started by Windows directly, without `cmd`, PowerShell or
+  `wt`. rsmagnet is a console program, so Windows opens the terminal window.
+- `open` takes exactly one argument: a `magnet:` link without quotes or control characters, or the absolute path of a
+  .torrent file. More than one argument means the link broke out of its quotes.
+- A refused argument opens the window with the reason; the queue is still read for the screen behind it.
+- A .torrent file on a network share is accepted, because only a file can have such a path, not a magnet link.
+- Nothing is queued before the user confirms on the file picker, and input is ignored until it has been up for 1 s.
+- `rsmagnet links enable|disable|status`, per user. It never replaces another program's registration, and a default
+  app chosen in Settings wins.
