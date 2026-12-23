@@ -3,6 +3,7 @@
 
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{self, Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -129,6 +130,11 @@ pub enum Request {
     /// Takes in what another install left ready in the quarantine, and rescans files whose scan
     /// failed. The answer comes before the checks end.
     Sweep,
+    /// Replaces the two settings that a running worker can change. Both are the resulting values.
+    SetLimits {
+        upload_limit_kbps: NonZeroU32,
+        max_active: NonZeroUsize,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -158,6 +164,7 @@ pub enum Response {
     },
     Cleaned(Cleaned),
     Swept(Swept),
+    LimitsSet,
 }
 
 /// Names in it come from strangers and may hold control characters.
@@ -425,6 +432,13 @@ mod tests {
     fn requests_have_a_stable_wire_format() {
         let cases = [
             (Request::List, r#"{"op":"list"}"#),
+            (
+                Request::SetLimits {
+                    upload_limit_kbps: NonZeroU32::MIN,
+                    max_active: NonZeroUsize::MIN,
+                },
+                r#"{"op":"set-limits","upload_limit_kbps":1,"max_active":1}"#,
+            ),
             (
                 Request::Add {
                     source: Source::Magnet("magnet:?x".to_owned()),

@@ -22,6 +22,7 @@ use tokio::sync::{Mutex, MutexGuard, OnceCell};
 use tokio::time::MissedTickBehavior;
 
 use super::ipc::Progress;
+use super::lock;
 use crate::config::Config;
 use crate::safety::paths::{EntryKind, TorrentEntry};
 
@@ -89,6 +90,10 @@ impl Metadata {
     }
 }
 
+fn bytes_per_second(kibibytes: NonZeroU32) -> NonZeroU32 {
+    kibibytes.saturating_mul(KIBIBYTE)
+}
+
 /// Works for unsafe torrents too.
 pub fn info_hash(torrent: &[u8]) -> anyhow::Result<String> {
     let parsed = torrent_from_bytes(torrent).context("not a valid .torrent file")?;
@@ -138,7 +143,8 @@ pub struct Torrents {
     /// Opened by the first job that needs it: an idle worker makes no connections.
     session: OnceCell<Arc<Session>>,
     network: Network,
-    upload_limit: LimitsConfig,
+    /// Bytes per second.
+    upload_limit: std::sync::Mutex<NonZeroU32>,
     quarantine_dir: PathBuf,
     dht_file: PathBuf,
 }
@@ -148,10 +154,7 @@ impl Torrents {
         Self {
             session: OnceCell::new(),
             network,
-            upload_limit: LimitsConfig {
-                upload_bps: Some(config.upload_limit_kbps.saturating_mul(KIBIBYTE)),
-                download_bps: None,
-            },
+            upload_limit: bytes_per_second(config.upload_limit_kbps).into(),
             quarantine_dir: config.quarantine_dir.clone(),
             dht_file: config.state_dir.join("dht.json"),
         }
@@ -173,15 +176,39 @@ impl Torrents {
                 // No open port, so no port forwarding and no firewall prompt either.
                 listen: None,
                 persistence: None,
-                ratelimits: self.upload_limit,
+                ratelimits: LimitsConfig {
+                    upload_bps: Some(*lock(&self.upload_limit)),
+                    download_bps: None,
+                },
                 ..Default::default()
             };
             Session::new_with_opts(self.quarantine_dir.clone(), options).await
         };
-        self.session
+        let session = self
+            .session
             .get_or_try_init(open)
             .await
-            .context("cannot start BitTorrent")
+            .context("cannot start BitTorrent")?;
+        // A change made while the session was opening found none to tell.
+        self.apply_upload_limit(session);
+        Ok(session)
+    }
+
+    /// Caps all uploads from now on, also those of running downloads.
+    pub fn set_upload_limit(&self, kibibytes_per_second: NonZeroU32) {
+        *lock(&self.upload_limit) = bytes_per_second(kibibytes_per_second);
+        if let Some(session) = self.session.get() {
+            self.apply_upload_limit(session);
+        }
+    }
+
+    fn apply_upload_limit(&self, session: &Session) {
+        // Held while the session is told, so an older value never lands after a newer one.
+        let limit = lock(&self.upload_limit);
+        // librqbit lets a second's worth out at once after every change, also to the same value.
+        if session.ratelimits.get_upload_bps() != Some(*limit) {
+            session.ratelimits.set_upload_bps(Some(*limit));
+        }
     }
 
     fn known_peers(&self) -> Vec<SocketAddr> {

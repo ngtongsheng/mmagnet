@@ -1,4 +1,5 @@
-//! Changes the settings that rsmagnet itself may change in `config.toml`, and nothing else in it.
+//! Changes the settings that rsmagnet itself may change in `config.toml`, and nothing else in it,
+//! and tells a running worker about them.
 
 use std::fs;
 use std::io;
@@ -7,6 +8,7 @@ use std::path::Path;
 use toml_edit::{DocumentMut, Item, Value};
 
 use crate::config::{Config, ConfigError, Location, read_text};
+use crate::worker::ipc::{Client, FailureKind, Request, Response};
 use crate::worker::queue::write_atomically;
 
 /// New values for `config.toml`; `None` leaves a setting as it is.
@@ -16,19 +18,41 @@ pub struct SettingsChange {
     pub max_active: Option<u32>,
 }
 
+/// A change that is in `config.toml` now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Saved {
+    /// The settings that the file holds.
+    pub config: Config,
+    pub worker: WorkerUpdate,
+}
+
+/// What became of the saved values in the background worker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkerUpdate {
+    /// The running worker uses them.
+    Active,
+    /// No worker runs. The next one reads the file.
+    NoWorker,
+    /// The running worker did not take them, for this reason.
+    NotTaken(String),
+}
+
 impl SettingsChange {
-    /// Writes the change into the file that [`Config::load`] reads and returns the settings it now
-    /// holds. A file that is invalid, or would become so, is not touched.
-    pub fn save(&self) -> Result<Config, ConfigError> {
+    /// Writes the change into the file that [`Config::load`] reads, then tells a running worker.
+    /// An error means that nothing was saved: a file that is invalid, or would become so, is not
+    /// touched. Blocks while it talks to the worker.
+    pub fn save(&self) -> Result<Saved, ConfigError> {
         let location = Location::find()?;
-        self.save_to(&location.file, location.home.as_deref())
+        let config = self.save_to(&location.file, location.home.as_deref())?;
+        let worker = tell_worker(&config);
+        Ok(Saved { config, worker })
     }
 
     fn save_to(&self, path: &Path, home: Option<&Path>) -> Result<Config, ConfigError> {
         let text = read_text(path)?;
         Config::parse(&text, path, home)?;
         let changed = self
-            .apply(&text)
+            .edit(&text)
             .map_err(|e| ConfigError::Write(path.to_owned(), io::Error::other(e)))?;
         let config = Config::parse(&changed, path, home)?;
         path.parent()
@@ -38,7 +62,7 @@ impl SettingsChange {
         Ok(config)
     }
 
-    fn apply(&self, text: &str) -> Result<String, toml_edit::TomlError> {
+    fn edit(&self, text: &str) -> Result<String, toml_edit::TomlError> {
         let mut document: DocumentMut = text.parse()?;
         for (key, new) in [
             ("upload_limit_kbps", self.upload_limit_kbps),
@@ -50,6 +74,39 @@ impl SettingsChange {
         }
         Ok(as_written_before(text, document.to_string()))
     }
+}
+
+/// Sends both values to the worker if one runs. Never starts one.
+pub(crate) fn tell_worker(config: &Config) -> WorkerUpdate {
+    let mut client = match Client::connect(config) {
+        Ok(client) => client,
+        // The same two errors make `Client::connect_or_start` start a worker.
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            return WorkerUpdate::NoWorker;
+        }
+        Err(e) => return WorkerUpdate::NotTaken(e.to_string()),
+    };
+    let request = Request::SetLimits {
+        upload_limit_kbps: config.upload_limit_kbps,
+        max_active: config.max_active,
+    };
+    let problem = match client.request(&request) {
+        Ok(Ok(Response::LimitsSet)) => return WorkerUpdate::Active,
+        Ok(Ok(_)) => "the worker gave an unexpected answer".to_owned(),
+        // The values are valid, so only a worker that does not know the request calls it that.
+        Ok(Err(failure)) if failure.kind == FailureKind::Invalid => {
+            "the running worker is an older version; it uses the new values after it restarts"
+                .to_owned()
+        }
+        Ok(Err(failure)) => failure.message,
+        Err(e) => e.to_string(),
+    };
+    WorkerUpdate::NotTaken(problem)
 }
 
 /// toml_edit drops a byte order mark and ends lines with a bare `\n`. Windows editors write both.

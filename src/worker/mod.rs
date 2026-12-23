@@ -12,7 +12,9 @@ mod torrent;
 use std::collections::HashMap;
 use std::fs::{self, File, TryLockError};
 use std::io;
+use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -21,7 +23,7 @@ use interprocess::local_socket::tokio::Listener;
 use interprocess::local_socket::traits::tokio::Listener as _;
 use tokio::sync::Notify;
 
-use crate::config::Config;
+use crate::config::{Config, MIN_UPLOAD_LIMIT_KBPS};
 use crate::gate::scanner::{Patient, Scanner};
 use crate::gate::{self, FinishedJob, Gate, HeldReason, JobError, ReleaseError, Verdict};
 use crate::safety::allowlist::{FileClass, classify};
@@ -162,6 +164,7 @@ async fn open<S: Scanner + 'static>(
         queue: Mutex::new(queue),
         transfers: Mutex::new(HashMap::new()),
         transfer_ended: Notify::new(),
+        max_active: AtomicUsize::new(config.max_active.get()),
         user_changes: tokio::sync::Mutex::new(()),
         selection: tokio::sync::Mutex::new(()),
         config,
@@ -246,7 +249,9 @@ impl From<QueueError> for Failure {
 }
 
 struct Worker<S> {
+    /// As read at the start. A client can change `upload_limit_kbps` and `max_active` since.
     config: Config,
+    max_active: AtomicUsize,
     scanner: fn() -> S,
     scan_patience: Duration,
     trash: fn(&Path) -> io::Result<()>,
@@ -344,6 +349,12 @@ impl<S: Scanner + 'static> Worker<S> {
             } => self.delete(id, downloads, torrent).await,
             Request::Clean => self.clean().await.map(Response::Cleaned),
             Request::Sweep => self.sweep().await.map(Response::Swept),
+            Request::SetLimits {
+                upload_limit_kbps,
+                max_active,
+            } => self
+                .set_limits(upload_limit_kbps, max_active)
+                .map(|()| Response::LimitsSet),
         }
     }
 
@@ -585,12 +596,29 @@ impl<S: Scanner + 'static> Worker<S> {
         self.start_transfers();
     }
 
+    /// Takes effect at once. A lower `max_active` stops nothing, it only delays the next job.
+    fn set_limits(
+        self: &Arc<Self>,
+        upload_limit_kbps: NonZeroU32,
+        max_active: NonZeroUsize,
+    ) -> Result<(), Failure> {
+        if upload_limit_kbps.get() < MIN_UPLOAD_LIMIT_KBPS {
+            return Err(invalid(format!(
+                "the upload limit must be at least {MIN_UPLOAD_LIMIT_KBPS} KiB/s"
+            )));
+        }
+        self.torrents.set_upload_limit(upload_limit_kbps);
+        self.max_active.store(max_active.get(), Ordering::Relaxed);
+        self.start_transfers();
+        Ok(())
+    }
+
     /// Starts queued jobs, oldest first, while there is room.
     fn start_transfers(self: &Arc<Self>) {
         let mut transfers = lock(&self.transfers);
         let queue = lock(&self.queue);
         for job in queue.jobs() {
-            if transfers.len() >= self.config.max_active.get() {
+            if transfers.len() >= self.max_active.load(Ordering::Relaxed) {
                 return;
             }
             if job.state == JobState::Queued && !transfers.contains_key(&job.id) {

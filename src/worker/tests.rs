@@ -14,6 +14,7 @@ use crate::safety::allowlist::Allowlist;
 use queue::tests::{ALL_STATES, plant};
 
 mod delete;
+mod limits;
 mod selection;
 mod sweep;
 
@@ -67,12 +68,12 @@ impl Home {
         Self { root, config }
     }
 
-    /// A worker in this process. It dies with the test's runtime.
-    async fn start(
+    /// A worker that has not begun its work yet.
+    async fn open(
         &self,
         scanner: fn() -> FakeScanner,
         peers: Vec<SocketAddr>,
-    ) -> Arc<Worker<FakeScanner>> {
+    ) -> Opened<FakeScanner> {
         let options = Options {
             scanner,
             scan_patience: Duration::ZERO,
@@ -81,10 +82,19 @@ impl Home {
             idle_timeout: NEVER_IDLE,
             program: PathBuf::new(),
         };
-        let (worker, listener, lock) = open(self.config.clone(), options)
+        open(self.config.clone(), options)
             .await
             .expect("open")
-            .expect("only worker");
+            .expect("only worker")
+    }
+
+    /// A worker in this process. It dies with the test's runtime.
+    async fn start(
+        &self,
+        scanner: fn() -> FakeScanner,
+        peers: Vec<SocketAddr>,
+    ) -> Arc<Worker<FakeScanner>> {
+        let (worker, listener, lock) = self.open(scanner, peers).await;
         worker.resume();
         let served = worker.clone();
         tokio::spawn(async move {

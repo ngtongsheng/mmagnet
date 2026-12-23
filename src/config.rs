@@ -14,7 +14,7 @@ const APP_DIR: &str = "rsmagnet";
 const HOME_OVERRIDE: &str = "RSMAGNET_HOME";
 const DEFAULT_UPLOAD_LIMIT_KBPS: NonZeroU32 = NonZeroU32::new(100).unwrap();
 /// librqbit drops a peer that asks for a 16 KiB block when one second of the cap cannot hold it.
-const MIN_UPLOAD_LIMIT_KBPS: u32 = 16;
+pub(crate) const MIN_UPLOAD_LIMIT_KBPS: u32 = 16;
 const DEFAULT_MAX_ACTIVE: NonZeroUsize = NonZeroUsize::new(2).unwrap();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
