@@ -31,6 +31,7 @@ use crate::{
     torrent_state::{
         TorrentStateLive, live::peer::stats::atomic::PeerCountersAtomic as AtomicPeerCounters,
     },
+    session::UrlFilter,
     type_aliases::BF,
 };
 
@@ -181,6 +182,8 @@ struct Worker<'a> {
     state: &'a TorrentStateLive,
     seed: &'a WebSeed,
     client: reqwest::Client,
+    /// Asked before every request: the host's policy may change while the torrent is live.
+    url_filter: Option<UrlFilter>,
     /// Files this web seed answered "not found" (or alike) for.
     unavailable: Vec<bool>,
     /// Pieces with bytes in an unavailable file: the picker asks about every queued piece
@@ -197,12 +200,13 @@ struct Worker<'a> {
 
 impl<'a> Worker<'a> {
     fn new(state: &'a TorrentStateLive, seed: &'a WebSeed) -> Option<Self> {
-        let client = state.shared.session.upgrade()?.reqwest_client.clone();
+        let session = state.shared.session.upgrade()?;
         let piece_length = u64::from(state.lengths().default_piece_length()).max(1);
         Some(Self {
             state,
             seed,
-            client,
+            client: session.reqwest_client.clone(),
+            url_filter: session.url_filter.clone(),
             unavailable: vec![false; state.file_infos().len()],
             unservable: BitVec::<u8, Msb0>::repeat(
                 false,
@@ -399,10 +403,16 @@ impl<'a> Worker<'a> {
         file_len: u64,
         feeder: &mut Feeder<'_>,
     ) -> Result<(), Failure> {
+        // The filter sees the very URL that is requested, not another reading of the text.
+        let parsed = url::Url::parse(url)
+            .map_err(|e| Failure::Unusable(format!("{url}: not a usable URL: {e}")))?;
+        if self.url_filter.as_ref().is_some_and(|allow| !allow(&parsed)) {
+            return Err(Failure::Unusable(format!("{url}: refused by the URL filter")));
+        }
         trace!(url, offset, len, "web seed request");
         let request = self
             .client
-            .get(url)
+            .get(parsed)
             .header(RANGE, format!("bytes={}-{}", offset, offset + len - 1));
         let mut response = match tokio::time::timeout(self.timeout, request.send()).await {
             Err(_) => return Err(Failure::transient(format!("{url}: no response in time"))),

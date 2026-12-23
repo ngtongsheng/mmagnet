@@ -342,7 +342,7 @@ mod windows {
             let options = torrent::guard_on(SessionOptions::default(), is_public, Some(&route));
             let options = options.expect("options");
             let policy = options.outbound_policy.expect("policy");
-            let filter = options.tracker_url_filter.expect("filter");
+            let filter = options.url_filter.expect("filter");
             for (address, expected) in [
                 ("8.8.8.8:80", v4),
                 ("[2606:4700::1111]:80", v6),

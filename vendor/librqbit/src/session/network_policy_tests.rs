@@ -95,7 +95,7 @@ async fn private_tracker_filter_runs_before_selection_and_excludes_global_tracke
     let (_dir, session) = session(SessionOptions {
         http_client: Some(client()),
         trackers: HashSet::from([url(&global)]),
-        tracker_url_filter: Some(Arc::new(move |url| {
+        url_filter: Some(Arc::new(move |url| {
             policy_checked_ports.lock().unwrap().push(url.port());
             url.port() != Some(blocked_port)
         })),
@@ -157,7 +157,7 @@ async fn rejecting_all_torrent_and_global_trackers_never_starts_discovery() {
     let (_dir, session) = session(SessionOptions {
         http_client: Some(client()),
         trackers: HashSet::from([url.clone()]),
-        tracker_url_filter: Some(Arc::new(|_| false)),
+        url_filter: Some(Arc::new(|_| false)),
         ..Default::default()
     })
     .await;

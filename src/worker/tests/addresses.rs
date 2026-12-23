@@ -269,7 +269,7 @@ fn only_the_test_network_may_contact_this_machine() {
     for address in ["127.0.0.1:6881", "192.168.1.1:80", "[::1]:80", "8.8.8.8:0"] {
         assert!(!allowed(address), "{address}");
     }
-    let filter = public.tracker_url_filter.expect("filter");
+    let filter = public.url_filter.expect("filter");
     assert!(filter(&"http://8.8.8.8/".parse().expect("url")));
     assert!(!filter(&"http://127.0.0.1:8080/".parse().expect("url")));
     assert!(public.http_client.is_some());

@@ -173,7 +173,7 @@ pub(super) fn guard_on(
         outbound_policy: Some(OutboundPolicy::new(move |address| {
             allows(rule, address) && udp(address.ip())
         })),
-        tracker_url_filter: Some(Arc::new(move |url| match url.scheme() {
+        url_filter: Some(Arc::new(move |url| match url.scheme() {
             "udp" => http::permits(url, udp),
             _ => http::permits(url, http),
         })),
@@ -402,9 +402,9 @@ impl Line {
         options.outbound_policy = Some(OutboundPolicy::new(move |address| {
             !closed.is_cancelled() && policy.as_ref().is_none_or(|p| p.check(address).is_ok())
         }));
-        let filter = options.tracker_url_filter.take();
+        let filter = options.url_filter.take();
         let closed = self.closed.clone();
-        options.tracker_url_filter = Some(Arc::new(move |url| {
+        options.url_filter = Some(Arc::new(move |url| {
             !closed.is_cancelled() && filter.as_ref().is_none_or(|filter| filter(url))
         }));
         options

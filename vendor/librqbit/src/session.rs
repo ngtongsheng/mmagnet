@@ -77,10 +77,11 @@ pub const SUPPORTED_SCHEMES: [&str; 3] = ["http:", "https:", "magnet:"];
 
 pub type TorrentId = usize;
 
-/// Filters initial tracker URLs from torrent metadata and SessionOptions.
+/// Filters initial tracker URLs from torrent metadata and SessionOptions, and the URL of every
+/// request to a web seed just before it is sent.
 /// This does not inspect redirects or DNS results; use `SessionOptions::http_client`
 /// to enforce HTTP policy at those boundaries. Callbacks must not block or panic.
-pub type TrackerUrlFilter = Arc<dyn Fn(&url::Url) -> bool + Send + Sync>;
+pub type UrlFilter = Arc<dyn Fn(&url::Url) -> bool + Send + Sync>;
 
 struct ParsedTorrentFile {
     meta: TorrentMetaV1Owned,
@@ -127,7 +128,7 @@ pub struct Session {
     udp_tracker_client: UdpTrackerClient,
     disable_trackers: bool,
     disable_web_seeds: bool,
-    tracker_url_filter: Option<TrackerUrlFilter>,
+    pub(crate) url_filter: Option<UrlFilter>,
 
     // Lifecycle management
     cancellation_token: CancellationToken,
@@ -519,8 +520,9 @@ pub struct SessionOptions {
     // The list of tracker URLs to always use for each torrent.
     pub trackers: HashSet<url::Url>,
 
-    /// Reject tracker URLs before discovery starts; see `TrackerUrlFilter`.
-    pub tracker_url_filter: Option<TrackerUrlFilter>,
+    /// Reject tracker URLs before discovery starts and web seed URLs before each request; see
+    /// `UrlFilter`.
+    pub url_filter: Option<UrlFilter>,
 
     /// Default peer limit per torrent.
     pub peer_limit: Option<usize>,
@@ -564,7 +566,7 @@ impl Default for SessionOptions {
             blocklist_url: None,
             allowlist_url: None,
             trackers: HashSet::new(),
-            tracker_url_filter: None,
+            url_filter: None,
             peer_limit: None,
             #[cfg(feature = "disable-upload")]
             disable_upload: false,
@@ -896,7 +898,7 @@ impl Session {
                 trackers: opts.trackers,
                 disable_trackers: opts.disable_trackers,
                 disable_web_seeds: opts.disable_web_seeds,
-                tracker_url_filter: opts.tracker_url_filter,
+                url_filter: opts.url_filter,
                 peer_limit: opts.peer_limit,
                 client_name_and_version,
 
@@ -1662,7 +1664,7 @@ impl Session {
             if !is_private {
                 trackers.extend(self.trackers.iter().cloned());
             }
-            if let Some(allow) = &self.tracker_url_filter {
+            if let Some(allow) = &self.url_filter {
                 trackers.retain(|url| allow(url));
             }
             if is_private && trackers.len() > 1 {
