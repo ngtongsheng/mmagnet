@@ -408,6 +408,12 @@ async fn disconnected_within(slow: &Slow, limit: Duration) {
     }
 }
 
+/// Counts the requests, also one that is still on its way through the relay.
+async fn asked_until_now(server: &WebServer) -> usize {
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    server.asked().len()
+}
+
 /// What a web seed is doing when the network is taken from it.
 #[derive(Debug, Clone, Copy)]
 enum Moment {
@@ -418,6 +424,8 @@ enum Moment {
 
 /// A running download from a web seed at that moment, with its id and verified bytes.
 async fn interrupted(home: &Home, moment: Moment) -> (Slow, WebServer, String, u64) {
+    /// What the web seed has of the torrent in `Moment::Idle`.
+    const AVAILABLE: usize = 6 * PIECE as usize;
     let content = long_subtitles("a", 2 << 20);
     let (slow, server) = match moment {
         Moment::Sending => {
@@ -425,7 +433,11 @@ async fn interrupted(home: &Home, moment: Moment) -> (Slow, WebServer, String, u
             home.slow_web_seed(torrent).await
         }
         Moment::Idle => {
-            let files = [("a.srt", &content[..100_000]), ("b.srt", &content)];
+            // Whole pieces, so none needs both files, in whichever order the torrent has them.
+            let files = [
+                ("a.srt", &content[..AVAILABLE]),
+                ("b.srt", &content[..2 << 20]),
+            ];
             let torrent = home.torrent("Slow", &files).await;
             fs::rename(torrent.folder.join("b.srt"), home.root.path().join("b.srt"))
                 .expect("take away");
@@ -436,7 +448,7 @@ async fn interrupted(home: &Home, moment: Moment) -> (Slow, WebServer, String, u
     let done = match moment {
         Moment::Sending => home.verified_at_least(&id, slow.size / 4).await,
         Moment::Idle => {
-            let done = home.verified_at_least(&id, 100_000 / PIECE * PIECE).await;
+            let done = home.verified_at_least(&id, AVAILABLE as u64).await;
             while !server.asked().iter().any(|a| a.path.ends_with("b.srt")) {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
@@ -455,7 +467,7 @@ async fn a_paused_download_leaves_its_web_seed_alone_and_continues_from_its_data
             let _worker = home.start(NO_THREAT, vec![]).await;
             let (slow, server, id, done) = interrupted(&home, moment).await;
             home.pause(&id).await;
-            let asked = server.asked().len();
+            let asked = asked_until_now(&server).await;
             disconnected_within(&slow, IDLE).await;
             let (accepted, bytes) = (slow.relay.accepted(), slow.relay.bytes());
             tokio::time::sleep(SILENCE).await;
@@ -484,9 +496,9 @@ async fn a_lock_disconnects_web_seeds_before_it_answers() {
             home.start_vpn(vec![], Pc::default().sources(None)).await;
             let (slow, server, id, _) = interrupted(&home, moment).await;
             home.lock_to(Some(VPN)).await;
-            let asked = server.asked().len();
             // The relay needs a moment to notice.
             disconnected_within(&slow, Duration::from_millis(500)).await;
+            let asked = asked_until_now(&server).await;
             home.assert_waits(&id, "not connected").await;
             let accepted = slow.relay.accepted();
             tokio::time::sleep(SILENCE).await;
