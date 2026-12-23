@@ -17,6 +17,7 @@ mod addresses;
 mod delete;
 mod hostile;
 mod limits;
+mod pinned_sockets;
 mod selection;
 mod sweep;
 

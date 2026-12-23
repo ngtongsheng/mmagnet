@@ -3032,6 +3032,7 @@ dependencies = [
  "interprocess",
  "librqbit",
  "librqbit-core",
+ "librqbit-dualstack-sockets",
  "magika",
  "ort",
  "ratatui",
