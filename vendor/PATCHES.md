@@ -20,6 +20,7 @@ Left out of the published crates because the build does not need them: `webui/`,
 | `librqbit/Cargo.toml` | removed the `[[example]]` entries `custom_storage`, `simulate_traffic`, `ubuntu` | `examples/` is left out | not for upstream |
 | `librqbit-dht/Cargo.toml` | removed the `[[example]]` entry `dht` | `examples/` is left out | not for upstream |
 | `librqbit-core/src/{error,lengths}.rs` | a piece length of 0, and more pieces or chunks than a `u32` counts, are errors | division by zero; wrong piece counts | pull request ikatson/rqbit#776 by Ahmed Nefzaoui, commit `e5b0c50b1`, open |
+| `librqbit-core/src/magnet.rs` | `so=` selects at most 1,048,576 file indices | one short link could fill the memory | pull request ikatson/rqbit#776 by Ahmed Nefzaoui, commit `5f9670e6b`, open |
 
 Code taken from an upstream pull request is credited in its row. Never copy code from GPL or AGPL projects.
 
