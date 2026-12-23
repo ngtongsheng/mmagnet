@@ -1,0 +1,61 @@
+# Checked by `cargo deny check` in CI and by audit.yml. Format: cargo-deny 0.22.3.
+
+[graph]
+targets = [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+]
+all-features = false
+no-default-features = false
+
+[output]
+feature-depth = 1
+
+[advisories]
+# Vulnerability, unmaintained and unsound advisories are all errors by default.
+# Yanked crates are denied: cargo would otherwise keep building a withdrawn release.
+yanked = "deny"
+ignore = [
+    # ringbuf 0.4.8 via librqbit-utp: double free when an element's Drop panics. librqbit-utp
+    # only builds Heap<u8> ring buffers (stream_tx.rs), and u8 has no panicking Drop, so the
+    # trigger cannot happen. Remove this entry when librqbit-utp moves to a fixed ringbuf.
+    { id = "RUSTSEC-2026-0293", reason = "ringbuf element type is u8 in librqbit-utp; Drop cannot panic" },
+]
+
+[licenses]
+confidence-threshold = 0.8
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+exceptions = [
+    # Pulled in by librqbit-core through `directories`. File-level copyleft: only the
+    # option-ext sources are MPL-2.0; rsmagnet does not modify them.
+    { allow = ["MPL-2.0"], crate = "option-ext" },
+    # Mozilla root certificates, permissive data licence.
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+allow = []
+deny = []
+skip = []
+skip-tree = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
