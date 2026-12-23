@@ -4,6 +4,7 @@
 mod delete;
 mod http;
 pub mod ipc;
+mod leak_check;
 mod names;
 mod panic;
 pub mod queue;
@@ -173,6 +174,7 @@ async fn open<S: Scanner + 'static>(
     let worker = Arc::new(Worker {
         torrents: Torrents::new(&config, options.network, access),
         vpn,
+        leak_service: leak_check::Service::ipify(),
         scanner: options.scanner,
         scan_patience: options.scan_patience,
         trash: options.trash,
@@ -272,6 +274,8 @@ struct Worker<S> {
     trash: fn(&Path) -> io::Result<()>,
     torrents: Torrents,
     vpn: Vpn,
+    /// Tests put in a local server.
+    leak_service: leak_check::Service,
     /// Lock order: `transfers` before `queue` and before the locks in `vpn` and `torrents`.
     queue: Mutex<Queue>,
     transfers: Mutex<HashMap<String, Transfer>>,
@@ -348,7 +352,8 @@ impl<S: Scanner + 'static> Worker<S> {
                         | Request::Sweep
                         | Request::SetLimits { .. }
                         | Request::Network
-                        | Request::SetVpnLock { .. } => panic::FAILED_ON_REQUEST,
+                        | Request::SetVpnLock { .. }
+                        | Request::LeakCheck => panic::FAILED_ON_REQUEST,
                         _ => panic::FAILED_ON_TORRENT,
                     };
                     panic::contain(self.answer(request))
@@ -402,6 +407,7 @@ impl<S: Scanner + 'static> Worker<S> {
             Request::SetVpnLock { adapter } => {
                 self.set_vpn_lock(adapter).await.map(Response::Network)
             }
+            Request::LeakCheck => Ok(Response::LeakCheck(self.check_leak().await)),
         }
     }
 

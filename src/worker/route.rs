@@ -46,6 +46,13 @@ impl Route {
         })
     }
 
+    /// HTTP from this route uses IPv6, also where the adapter has IPv4. Names are still asked at
+    /// every DNS server of the adapter. The adapter must have an IPv6 address.
+    pub(super) fn without_ipv4(mut self) -> Self {
+        self.sources.v4 = None;
+        self
+    }
+
     /// The adapter's name.
     pub(super) fn adapter(&self) -> &str {
         &self.adapter.name

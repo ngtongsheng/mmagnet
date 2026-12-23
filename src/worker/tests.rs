@@ -16,6 +16,7 @@ use queue::tests::{ALL_STATES, plant};
 mod addresses;
 mod delete;
 mod hostile;
+mod leak_check;
 mod limits;
 mod pinned_sockets;
 mod route;

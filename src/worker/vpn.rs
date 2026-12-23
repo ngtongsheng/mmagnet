@@ -98,8 +98,13 @@ impl Vpn {
         (known, adapter)
     }
 
+    /// The adapters of this PC, as they are now.
+    pub(super) async fn adapters(&self) -> anyhow::Result<Vec<Adapter>> {
+        ask(&self.sources.adapters).await
+    }
+
     async fn usable(&self, name: &str) -> Result<Adapter, String> {
-        let adapters = ask(&self.sources.adapters).await;
+        let adapters = self.adapters().await;
         pick(name, adapters.map_err(|e| format!("{e:#}"))?)
     }
 }

@@ -6,7 +6,7 @@ use anyhow::Context;
 use librqbit_core::name_lookup::NameLookup;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::redirect::{Attempt, Policy};
-use reqwest::{Certificate, Client, Url};
+use reqwest::{Certificate, Client, ClientBuilder, Url};
 use webpki_root_certs::TLS_SERVER_ROOT_CERTS;
 
 use super::route::{Route, reachable};
@@ -22,14 +22,21 @@ const MAX_REDIRECTS: usize = 5;
 ///
 /// [`Sources::for_http`]: super::route::Sources::for_http
 pub fn client(rule: AddressRule, route: Option<&Route>) -> anyhow::Result<Client> {
-    let sources = route.map(|route| route.sources().for_http());
-    let rule = reachable(rule, sources);
+    let followed = reachable(rule, route.map(|route| route.sources().for_http()));
     let redirects = Policy::custom(move |attempt: Attempt| {
-        match check_redirect(attempt.url(), attempt.previous(), rule) {
+        match check_redirect(attempt.url(), attempt.previous(), followed) {
             Ok(()) => attempt.follow(),
             Err(problem) => attempt.error(problem),
         }
     });
+    let builder = builder(rule, route)?.redirect(redirects);
+    builder.build().context("cannot build the HTTP client")
+}
+
+/// [`client`] before anything is said about redirects.
+pub fn builder(rule: AddressRule, route: Option<&Route>) -> anyhow::Result<ClientBuilder> {
+    let sources = route.map(|route| route.sources().for_http());
+    let rule = reachable(rule, sources);
     let mut builder = Client::builder()
         .user_agent(librqbit::client_name_and_version())
         // A proxy would look names up itself, unchecked.
@@ -37,8 +44,7 @@ pub fn client(rule: AddressRule, route: Option<&Route>) -> anyhow::Result<Client
         .dns_resolver(CheckedDns {
             lookup: route.map_or_else(NameLookup::system, |route| route.names().clone()),
             rule,
-        })
-        .redirect(redirects);
+        });
     if let Some(sources) = sources {
         builder = builder
             .local_address(sources.first())
@@ -46,7 +52,7 @@ pub fn client(rule: AddressRule, route: Option<&Route>) -> anyhow::Result<Client
             // certificates, through any adapter.
             .tls_certs_only(built_in_roots()?);
     }
-    builder.build().context("cannot build the HTTP client")
+    Ok(builder)
 }
 
 fn built_in_roots() -> anyhow::Result<Vec<Certificate>> {

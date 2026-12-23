@@ -3,6 +3,7 @@
 
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::IpAddr;
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{self, Path, PathBuf};
 use std::thread;
@@ -142,6 +143,8 @@ pub enum Request {
     SetVpnLock {
         adapter: Option<String>,
     },
+    /// Asks a public service which address it sees. Only the user's request may lead to this.
+    LeakCheck,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -173,6 +176,44 @@ pub enum Response {
     Swept(Swept),
     LimitsSet,
     Network(NetworkStatus),
+    LeakCheck(LeakReport),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeakReport {
+    /// Host name of the one service that is asked.
+    pub service: String,
+    /// The adapter of the lock.
+    pub vpn_adapter: Option<String>,
+    /// The address seen through the lock. None without a lock.
+    pub locked: Option<Sighting>,
+    /// The address seen over the normal connection.
+    pub normal: Sighting,
+    pub verdict: LeakVerdict,
+}
+
+/// What the service saw of one connection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sighting {
+    Seen(IpAddr),
+    /// Why there is no address.
+    Unknown(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LeakVerdict {
+    /// The lock shows another address than the normal connection.
+    Hidden,
+    /// Both show the same address.
+    Exposed,
+    /// The lock works, but there is nothing to compare its address with.
+    Unknown,
+    /// Nothing came through the lock, or all traffic is held.
+    NoConnection,
+    /// There is no lock.
+    Off,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -487,6 +528,7 @@ mod tests {
                 Request::SetVpnLock { adapter: None },
                 r#"{"op":"set-vpn-lock","adapter":null}"#,
             ),
+            (Request::LeakCheck, r#"{"op":"leak-check"}"#),
             (
                 Request::Add {
                     source: Source::Magnet("magnet:?x".to_owned()),
