@@ -16,6 +16,9 @@ use super::peer::{LivePeerState, Peer, PeerRx, PeerState, PeerTx};
 
 pub mod stats;
 
+/// The most peers one torrent remembers. New addresses beyond that are ignored.
+const MAX_PEERS: usize = 50_000;
+
 pub(crate) struct PeerStates {
     pub session_stats: Arc<AggregatePeerStatsAtomic>,
 
@@ -40,6 +43,10 @@ impl PeerStates {
 
     pub fn add_if_not_seen(&self, addr: SocketAddr) -> Option<PeerHandle> {
         use dashmap::mapref::entry::Entry;
+        // Before the entry is taken: counting locks every shard.
+        if self.states.len() >= MAX_PEERS {
+            return None;
+        }
         match self.states.entry(addr) {
             Entry::Occupied(_) => None,
             Entry::Vacant(vac) => {
@@ -218,6 +225,16 @@ mod tests {
             .unwrap()
             .unwrap();
         (addr, rx)
+    }
+
+    #[test]
+    fn a_torrent_remembers_a_limited_number_of_peers() {
+        let peers = make_peer_states();
+        for n in 0..MAX_PEERS as u32 {
+            let ip = std::net::Ipv4Addr::from(n);
+            assert!(peers.add_if_not_seen((ip, 1).into()).is_some());
+        }
+        assert!(peers.add_if_not_seen(([1, 2, 3, 4], 1).into()).is_none());
     }
 
     fn live_seeders(peers: &PeerStates) -> (u32, u32) {
