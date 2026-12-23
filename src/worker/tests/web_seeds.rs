@@ -1,5 +1,10 @@
 //! Downloads from web seeds, and what a web seed must not be able to do.
 
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+
 use librqbit::storage::{BoxStorageFactory, StorageFactory, StorageFactoryExt, TorrentStorage};
 use librqbit::{
     AddTorrentResponse, ManagedTorrent, ManagedTorrentShared, TorrentMetadata, WebSeedState,
@@ -591,6 +596,8 @@ async fn the_torrent_file_made_from_a_magnet_link_keeps_its_web_seeds() {
 enum BrokenStorage {
     DiskFull,
     Panics,
+    /// Takes data, but hardly any.
+    Slow,
 }
 
 impl StorageFactory for BrokenStorage {
@@ -619,6 +626,10 @@ impl TorrentStorage for BrokenStorage {
         match self {
             Self::DiskFull => Err(io::Error::from_raw_os_error(112).into()),
             Self::Panics => panic!("a test's storage"),
+            Self::Slow => {
+                thread::sleep(Duration::from_millis(500));
+                Ok(())
+            }
         }
     }
 
@@ -680,6 +691,51 @@ async fn a_failed_write_or_a_panic_stops_a_web_seed_download_like_one_from_a_pee
 
         let error = error_with(BrokenStorage::Panics, &from_web, vec![]).await;
         assert!(error.contains("panic while downloading"), "{error}");
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_web_seed_faster_than_the_disk_does_not_fill_the_memory() {
+    const SIZE: u64 = 64 << 20;
+    /// What the engine reads ahead, and as much again for buffers of the system.
+    const AT_MOST: u64 = 16 << 20;
+    bounded(async {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("listen");
+        let url = format!("http://{}/", listener.local_addr().expect("address"));
+        let sent = Arc::new(AtomicU64::new(0));
+        let count = sent.clone();
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            // The first part of the request. An answer before it would be refused.
+            stream.read_exact(&mut [0]).expect("request");
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {SIZE}\r\n\r\n");
+            stream.write_all(head.as_bytes()).expect("answer");
+            // Until the download is stopped.
+            while stream.write_all(&[1; 64 << 10]).is_ok() {
+                count.fetch_add(64 << 10, Ordering::SeqCst);
+            }
+        });
+        // All of it in one request.
+        let torrent = Torrent {
+            bytes: with_web_seeds(raw_torrent(&["a.srt"], SIZE, SIZE), &[&url]),
+            info_hash: String::new(),
+            folder: PathBuf::new(),
+        };
+        let session = guarded_session(ANY, None).await;
+        let options = AddTorrentOptions {
+            storage_factory: Some(BrokenStorage::Slow.boxed()),
+            output_folder: Some("unused".to_owned()),
+            ..Default::default()
+        };
+        let _handle = added(&session, &torrent, options).await;
+        while sent.load(Ordering::SeqCst) < 1 << 20 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        tokio::time::sleep(SILENCE).await;
+        let sent = sent.load(Ordering::SeqCst);
+        assert!(sent < AT_MOST, "{sent} bytes");
+        session.stop().await;
     })
     .await;
 }
