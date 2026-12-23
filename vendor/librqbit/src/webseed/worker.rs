@@ -181,9 +181,6 @@ struct Worker<'a> {
     state: &'a TorrentStateLive,
     seed: &'a WebSeed,
     client: reqwest::Client,
-    /// The URL of every file of the torrent on this web seed; `None` for padding and empty
-    /// files, which are never requested.
-    urls: Vec<Option<String>>,
     /// Files this web seed answered "not found" (or alike) for.
     unavailable: Vec<bool>,
     /// Pieces with bytes in an unavailable file: the picker asks about every queued piece
@@ -201,19 +198,17 @@ struct Worker<'a> {
 impl<'a> Worker<'a> {
     fn new(state: &'a TorrentStateLive, seed: &'a WebSeed) -> Option<Self> {
         let client = state.shared.session.upgrade()?.reqwest_client.clone();
-        let urls = file_urls(seed.url(), state.info(), state.file_infos());
         let piece_length = u64::from(state.lengths().default_piece_length()).max(1);
         Some(Self {
             state,
             seed,
             client,
-            unavailable: vec![false; urls.len()],
+            unavailable: vec![false; state.file_infos().len()],
             unservable: BitVec::<u8, Msb0>::repeat(
                 false,
                 usize::try_from(state.lengths().total_pieces()).unwrap_or(0),
             )
             .into_boxed_bitslice(),
-            urls,
             counters: AtomicPeerCounters::default(),
             timeout: state
                 .shared
@@ -243,10 +238,11 @@ impl<'a> Worker<'a> {
         {
             bits.fill(true);
         }
-        self.urls
+        self.state
+            .file_infos()
             .iter()
             .zip(&self.unavailable)
-            .any(|(url, unavailable)| url.is_some() && !unavailable)
+            .any(|(info, unavailable)| is_requested(info) && !unavailable)
     }
 
     async fn run(&mut self) -> anyhow::Result<()> {
@@ -361,7 +357,7 @@ impl<'a> Worker<'a> {
                     pos = info.offset_in_torrent;
                 }
                 let part_end = file_end.min(end);
-                match self.urls.get(file).and_then(|u| u.as_deref()) {
+                match file_url(self.seed.url(), self.state.info(), file, info) {
                     None => feeder.feed_zeros(part_end - pos).await?,
                     Some(url) => {
                         if self.unavailable.get(file).copied().unwrap_or(false) {
@@ -372,7 +368,7 @@ impl<'a> Worker<'a> {
                         }
                         self.fetch_file_part(
                             file,
-                            url,
+                            &url,
                             pos - info.offset_in_torrent,
                             part_end - pos,
                             info.len,
@@ -466,14 +462,25 @@ fn with_url(failure: Failure, url: &str) -> Failure {
     }
 }
 
-/// The URL of every file of the torrent on the web seed `base`; `None` for padding and empty
-/// files. The paths are the ones the torrent publishes, whatever the files are called on disk;
-/// like libtorrent, `name.utf-8` and `path.utf-8` win over `name` and `path` when present.
-fn file_urls(
+/// Padding and empty files are never requested.
+fn is_requested(file: &FileInfo) -> bool {
+    !file.attrs.padding && file.len != 0
+}
+
+/// The URL of file number `index` of the torrent on the web seed `base`; `None` for a file that
+/// is never requested. Made for each request: all of them at once could fill the memory, because
+/// a torrent chooses the number of files and the length of the URL and of its name.
+/// The path is the one the torrent publishes, whatever the file is called on disk; like
+/// libtorrent, `name.utf-8` and `path.utf-8` win over `name` and `path` when present.
+fn file_url(
     base: &str,
     info: &ValidatedTorrentMetaV1Info<ByteBufOwned>,
-    file_infos: &[FileInfo],
-) -> Vec<Option<String>> {
+    index: usize,
+    file: &FileInfo,
+) -> Option<String> {
+    if !is_requested(file) {
+        return None;
+    }
     let meta = info.info();
     let name = meta
         .name_utf8
@@ -482,35 +489,20 @@ fn file_urls(
         .map(|n| n.as_ref())
         .unwrap_or_default();
     // A single-file torrent maps its URL differently (BEP 19).
-    let single = meta.length.is_some();
-    let v1_files = meta.files.as_deref().unwrap_or_default();
-    info.iter_file_details()
-        .zip(file_infos)
-        .enumerate()
-        .map(|(index, (details, file))| {
-            if file.attrs.padding || file.len == 0 {
-                None
-            } else if single {
-                Some(web_seed_file_url(
-                    base,
-                    name,
-                    None::<std::iter::Empty<&[u8]>>,
-                ))
-            } else if let Some(path) = v1_files.get(index).and_then(|f| f.path_utf8.as_ref()) {
-                Some(web_seed_file_url(
-                    base,
-                    name,
-                    Some(path.iter().map(|c| c.as_ref())),
-                ))
-            } else {
-                Some(web_seed_file_url(
-                    base,
-                    name,
-                    Some(details.filename.iter_components_bytes()),
-                ))
-            }
-        })
-        .collect()
+    if meta.length.is_some() {
+        return Some(web_seed_file_url(
+            base,
+            name,
+            None::<std::iter::Empty<&[u8]>>,
+        ));
+    }
+    let file = meta.files.as_deref()?.get(index)?;
+    let path = file.path_utf8.as_ref().unwrap_or(&file.path);
+    Some(web_seed_file_url(
+        base,
+        name,
+        Some(path.iter().map(|c| c.as_ref())),
+    ))
 }
 
 /// The contiguous byte ranges (in torrent offsets) `chunks` cover, in order.
@@ -947,11 +939,11 @@ mod tests {
             attrs: Default::default(),
             len,
         };
-        let urls = file_urls(
-            "http://h/d/",
-            &info,
-            &[file(0, 10), file(10, 10), file(20, 0)],
-        );
+        let urls: Vec<_> = [file(0, 10), file(10, 10), file(20, 0)]
+            .iter()
+            .enumerate()
+            .map(|(index, file)| file_url("http://h/d/", &info, index, file))
+            .collect();
         assert_eq!(
             urls,
             vec![
