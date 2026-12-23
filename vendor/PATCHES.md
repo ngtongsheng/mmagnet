@@ -30,6 +30,7 @@ Left out of the published crates because the build does not need them: `webui/`,
 | `librqbit-core/src/{error,torrent_metainfo}.rs` | a torrent with more than 100,000 files or fewer piece hashes than pieces is refused; `torrent_outline` gives info hash and file count without building the file list | 200 bytes could claim 4 billion pieces, each of which costs memory | own patch, not sent |
 | `librqbit/src/torrent_state/{mod,live/mod}.rs` | a panic in a task of a torrent puts the torrent into its error state | the task was gone and the download waited for ever | own patch, not sent |
 | `librqbit/src/torrent_state/live/peers/mod.rs` | a torrent remembers at most 50,000 peers | trackers could name new peers without end | own patch, not sent |
+| `librqbit-core/src/{lib,network_policy}.rs`, `librqbit-dht/src/{dht,dht/policy_tests,error,persistence}.rs`, `librqbit-tracker-comms/src/tracker_comms_udp.rs`, `librqbit/src/{error,lib,session,session/network_policy_tests,stream_connect}.rs` | the program can supply the HTTP client, a filter for tracker URLs, and a check of the address before every peer connection and every UDP tracker or DHT packet | a torrent could make the program contact this PC and the local network | pull request ikatson/rqbit#733 by Yancey, commit `719ac1dcc`, open; its change to the `rqbit` program is left out |
 
 Code taken from an upstream pull request is credited in its row. Never copy code from GPL or AGPL projects.
 
