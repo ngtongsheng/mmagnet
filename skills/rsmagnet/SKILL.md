@@ -1,6 +1,6 @@
 ---
 name: rsmagnet
-description: Download torrents through the rsmagnet CLI, where every file passes a quarantine gate before it reaches the user's Downloads folder. Use only when the user gives a magnet link or .torrent file and asks to download it, asks for the status of a job, asks to delete a job, asks to check downloads left by another install, asks to see or change the upload limit or the number of active downloads, asks to pause or resume a download, or asks to see, set, remove or check the VPN lock. Never releases, moves or opens held or quarantined files.
+description: Download torrents through the rsmagnet CLI, where every file passes a quarantine gate before it reaches the user's Downloads folder. Use only when the user gives a magnet link or .torrent file and asks to download it, asks for the status of a job, asks to delete a job, asks to check downloads left by another install, asks to see or change the upload limit or the number of active downloads, asks to pause or resume a download, asks to see, set, remove or check the VPN lock, or asks whether magnet links and .torrent files open in rsmagnet or to change that. Never releases, moves or opens held or quarantined files.
 ---
 
 # rsmagnet for agents
@@ -31,6 +31,8 @@ Drive it with the CLI and `--json`. Put `--json` after the subcommand.
   downloaded files too, and `--torrent` only if the user asked to remove the .torrent file too. Say beforehand that
   the job's held files are lost for good.
 - Run `autostart enable` or `autostart disable` only when the user asks for that change.
+- Reading `links status` is free. Run `links enable` and `links disable` only when the user asks for that change.
+- Never run `open`: it is what Windows runs when the user clicks a link or a .torrent file.
 
 ## Workflow
 1. Preview: `rsmagnet ls <source> --json`. The source is a magnet link or a .torrent path. A magnet link waits up
@@ -86,6 +88,10 @@ With `--json` the output is one JSON document. Errors look like `{"error": {"cod
 - `rsmagnet sweep --json`: checks downloads another install left in quarantine and waits for the result. Output:
   `{"jobs": [...], "problems": [...]}`. Run it only when the user asks.
 - `rsmagnet autostart status --json`: `{"enabled": true|false}`. Read-only.
+- `rsmagnet links status --json` (Windows): `{"enabled", "magnet", "torrent", "other_program", "notes": [...]}`.
+  Read-only. `magnet` and `torrent` are `"ours"`, `"other"` or `"none"`; a default app chosen in Settings wins over them.
+  `other_program` is true when the entry starts another program file. Tell the user each note. `links enable` and
+  `links disable` print the same document. `enable` leaves another program's registration as it is.
 - `rsmagnet config --json`: `{"upload_limit_kbps": 100, "max_active": 2, "vpn_adapter": null, "file": "<path of
   config.toml>"}`. Read-only. The upload limit is in KiB/s. `vpn_adapter` is null when the VPN lock is off.
 - `rsmagnet config set <key> <value> --json`: changes one setting and prints the same document. Keys:

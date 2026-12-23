@@ -97,6 +97,12 @@ enum Command {
         #[command(subcommand)]
         action: AutostartAction,
     },
+    /// Open magnet links and .torrent files with rsmagnet
+    #[cfg(windows)]
+    Links {
+        #[command(subcommand)]
+        action: LinksAction,
+    },
     /// Open the terminal interface; also what runs without a command
     Tui,
     /// Open the terminal interface on the files of one torrent, as a click on a link does
@@ -140,6 +146,19 @@ enum AutostartAction {
     /// Remove it
     Disable,
     /// Show whether it is there
+    Status,
+}
+
+#[cfg(windows)]
+#[derive(Debug, Subcommand)]
+enum LinksAction {
+    /// Register this program for magnet links and .torrent files, for your account
+    ///
+    /// What another program has registered stays; then choose rsmagnet in Settings.
+    Enable,
+    /// Remove what `enable` registered
+    Disable,
+    /// Show whether it is registered
     Status,
 }
 
@@ -297,6 +316,8 @@ fn execute(command: Command) -> Result<Output, CliError> {
         Command::Vpn { action } => vpn::run(action),
         #[cfg(windows)]
         Command::Autostart { action } => autostart(&action),
+        #[cfg(windows)]
+        Command::Links { action } => links(&action),
         Command::Tui | Command::Open { .. } | Command::Worker => {
             unreachable!("handled by the caller")
         }
@@ -556,6 +577,20 @@ fn autostart(action: &AutostartAction) -> Result<Output, CliError> {
     enabled
         .map(|enabled| Output::Autostart { enabled })
         .map_err(|e| CliError::new(ErrorCode::Failed, format!("autostart: {e}")))
+}
+
+#[cfg(windows)]
+fn links(action: &LinksAction) -> Result<Output, CliError> {
+    use rsmagnet::links;
+
+    let status = match action {
+        LinksAction::Enable => links::enable(),
+        LinksAction::Disable => links::disable(),
+        LinksAction::Status => links::status(),
+    };
+    status
+        .map(Output::Links)
+        .map_err(|e| CliError::new(ErrorCode::Failed, format!("links: {e}")))
 }
 
 #[cfg(test)]

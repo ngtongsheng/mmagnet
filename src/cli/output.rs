@@ -67,6 +67,8 @@ pub enum Output {
     Autostart {
         enabled: bool,
     },
+    #[cfg(windows)]
+    Links(rsmagnet::links::Status),
 }
 
 impl Output {
@@ -184,6 +186,8 @@ fn document(output: &Output) -> serde_json::Result<Value> {
         Output::LeakCheck(report) => serde_json::to_value(report)?,
         #[cfg(windows)]
         Output::Autostart { enabled } => json!({ "enabled": enabled }),
+        #[cfg(windows)]
+        Output::Links(status) => serde_json::to_value(status)?,
     })
 }
 
@@ -219,6 +223,8 @@ fn human(output: &Output) -> String {
         Output::Autostart { enabled: true } => "autostart is enabled\n".to_owned(),
         #[cfg(windows)]
         Output::Autostart { enabled: false } => "autostart is disabled\n".to_owned(),
+        #[cfg(windows)]
+        Output::Links(status) => links(status),
     }
 }
 
@@ -286,6 +292,31 @@ fn vpn(report: &VpnReport) -> String {
     };
     let mut text = format!("VPN lock: {lock}\nstate: {state}\n");
     if let Some(note) = &report.note {
+        let _ = writeln!(text, "note: {}", printable(note));
+    }
+    text
+}
+
+#[cfg(windows)]
+fn links(status: &rsmagnet::links::Status) -> String {
+    use rsmagnet::links::Registration;
+
+    let owner = |registration| match registration {
+        Registration::Ours => "ours",
+        Registration::Other => "other",
+        Registration::None => "none",
+    };
+    let state = if status.enabled {
+        "enabled"
+    } else {
+        "disabled"
+    };
+    let mut text = format!(
+        "links are {state}\nmagnet: {}\n.torrent: {}\n",
+        owner(status.magnet),
+        owner(status.torrent)
+    );
+    for note in &status.notes {
         let _ = writeln!(text, "note: {}", printable(note));
     }
     text

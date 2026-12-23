@@ -6,6 +6,8 @@ pub mod config;
 pub mod gate;
 pub mod handoff;
 #[cfg(windows)]
+pub mod links;
+#[cfg(windows)]
 mod registry;
 pub mod safety;
 pub mod settings;

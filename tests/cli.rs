@@ -112,6 +112,22 @@ fn help_and_version_succeed_and_fit_in_json() {
     assert_eq!((code, version), (0, expected));
 }
 
+/// Only the help: the command itself reads and writes the user's real registrations.
+#[test]
+fn links_is_a_windows_command() {
+    let home = Home::new();
+    if cfg!(windows) {
+        let (code, help) = home.json(&["links", "--help"]);
+        assert_eq!(code, 0, "{help}");
+        let help = help["help"].as_str().expect("help");
+        for action in ["enable", "disable", "status"] {
+            assert!(help.contains(action), "{help}");
+        }
+    } else {
+        assert_eq!(home.error(&["links", "status"]), (2, "usage".to_owned()));
+    }
+}
+
 #[test]
 fn the_tui_is_exit_4_without_a_terminal() {
     let home = Home::new();
