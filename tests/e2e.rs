@@ -45,6 +45,7 @@ fn worker_process() {
         network: Network::Peers(vec![peer.parse().expect("peer address")]),
         trash: |_| Err(std::io::Error::other("tests never use the Recycle Bin")),
         idle_timeout: Duration::from_secs(60),
+        program: PathBuf::new(),
     };
     let config = Config::load().expect("config");
     tokio::runtime::Runtime::new()

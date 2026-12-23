@@ -275,6 +275,7 @@ async fn an_impossible_choice_or_state_is_refused_and_changes_nothing() {
             network: Network::Peers(vec![]),
             trash: fake_trash,
             idle_timeout: NEVER_IDLE,
+            program: PathBuf::new(),
         };
         let opened = open(home.config.clone(), options).await.expect("open");
         let (worker, _listener, _lock) = opened.expect("only worker");

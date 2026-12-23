@@ -141,3 +141,9 @@ a detection in a changed or localised format can never be released as `unscanned
 - A worker of an older version that is still running refuses `add` and `delete` from the new program ("unknown field",
   exit 2), also without `--torrent`; `status`, `ls` and `cancel` work. It exits 60 s after its last client if no job is
   active. No compatibility layer: the refusal changes nothing, and it ends with the old worker.
+
+## 2026-12-23 · an update ends the old worker
+- An open TUI asks for the queue all the time, so the 60 s never passed and the old worker refused every `add`. A
+  worker now watches its own executable. Once that is replaced, it exits as soon as no job is unfinished and no client
+  is connected, and the next request starts the new one.
+- Unfinished jobs still keep the old worker, so an update never interrupts a download or a check.

@@ -18,8 +18,9 @@ cargo install --path .
 The build downloads a prebuilt ONNX Runtime for the Magika file-type model.
 
 To update, run the same command with rsmagnet closed. Windows does not replace a program that is running, and the
-background worker stays for a minute after its last download and client. A worker of an older version can refuse
-requests from the new program until it has exited.
+background worker stays for a minute after its last download and client. If you rename the running program out of the
+way instead, the old worker exits as soon as no job is active, and the new one takes over. Until then it can refuse
+requests from the new program.
 
 ## Use
 

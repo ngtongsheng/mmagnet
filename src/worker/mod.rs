@@ -14,7 +14,7 @@ use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Context;
 use interprocess::local_socket::tokio::Listener;
@@ -55,6 +55,9 @@ pub struct Options<S> {
     pub trash: fn(&Path) -> io::Result<()>,
     /// The worker exits after this long without unfinished jobs and without clients.
     pub idle_timeout: Duration,
+    /// The worker's own executable. Once an update replaces it, the worker does not wait for
+    /// `idle_timeout`: an open TUI asks often enough to keep an old worker alive for good.
+    pub program: PathBuf,
 }
 
 /// Connects to the user's worker and starts it if needed.
@@ -80,6 +83,7 @@ pub fn main() -> anyhow::Result<()> {
         network: Network::Public,
         trash: delete::move_to_recycle_bin,
         idle_timeout: IDLE_TIMEOUT,
+        program: std::env::current_exe().context("cannot find the worker's own program")?,
     };
     let result = tokio::runtime::Runtime::new()
         .context("cannot start the async runtime")
@@ -98,13 +102,36 @@ pub fn main() -> anyhow::Result<()> {
 /// Serves clients and works through the queue until idle. Returns at once if a worker already runs.
 pub async fn run<S: Scanner + 'static>(config: Config, options: Options<S>) -> anyhow::Result<()> {
     let idle_timeout = options.idle_timeout;
+    let program = Program::new(options.program.clone());
     let Some((worker, listener, _lock)) = open(config, options).await? else {
         return Ok(());
     };
     worker.resume();
-    worker.serve(listener, idle_timeout).await;
+    worker.serve(listener, idle_timeout, &program).await;
     worker.torrents.shut_down().await;
     Ok(())
+}
+
+/// The executable as it was when the worker started.
+struct Program {
+    path: PathBuf,
+    modified: Option<SystemTime>,
+}
+
+impl Program {
+    fn new(path: PathBuf) -> Self {
+        let modified = modified(&path);
+        Self { path, modified }
+    }
+
+    /// False while the file is missing: an update may be about to put the new one there.
+    fn is_replaced(&self) -> bool {
+        modified(&self.path).is_some_and(|now| self.modified.is_some_and(|then| now != then))
+    }
+}
+
+fn modified(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).and_then(|file| file.modified()).ok()
 }
 
 type Opened<S> = (Arc<Worker<S>>, Listener, File);
@@ -242,7 +269,12 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl<S: Scanner + 'static> Worker<S> {
-    async fn serve(self: &Arc<Self>, listener: Listener, idle_timeout: Duration) {
+    async fn serve(
+        self: &Arc<Self>,
+        listener: Listener,
+        idle_timeout: Duration,
+        program: &Program,
+    ) {
         // Every client task holds a clone, so the count tells how many are connected.
         let clients = Arc::new(());
         let mut tick = tokio::time::interval((idle_timeout / 4).min(Duration::from_secs(1)));
@@ -262,7 +294,7 @@ impl<S: Scanner + 'static> Worker<S> {
             let unfinished = || lock(&self.queue).jobs().iter().any(|j| !j.state.is_final());
             if Arc::strong_count(&clients) > 1 || unfinished() {
                 busy_until = Instant::now();
-            } else if busy_until.elapsed() >= idle_timeout {
+            } else if busy_until.elapsed() >= idle_timeout || program.is_replaced() {
                 return;
             }
         }

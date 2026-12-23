@@ -79,6 +79,7 @@ impl Home {
             network: Network::Peers(peers),
             trash: fake_trash,
             idle_timeout: NEVER_IDLE,
+            program: PathBuf::new(),
         };
         let (worker, listener, lock) = open(self.config.clone(), options)
             .await
@@ -87,7 +88,8 @@ impl Home {
         worker.resume();
         let served = worker.clone();
         tokio::spawn(async move {
-            served.serve(listener, NEVER_IDLE).await;
+            let program = Program::new(PathBuf::new());
+            served.serve(listener, NEVER_IDLE, &program).await;
             drop(lock);
         });
         worker
@@ -709,6 +711,7 @@ async fn the_worker_exits_when_idle_but_not_under_a_client() {
             network: Network::Peers(vec![]),
             trash: fake_trash,
             idle_timeout,
+            program: PathBuf::new(),
         };
         let worker = tokio::spawn(run(home.config.clone(), options));
         let config = home.config.clone();
@@ -729,6 +732,42 @@ async fn the_worker_exits_when_idle_but_not_under_a_client() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_replaced_program_ends_the_worker_despite_a_polling_client() {
+    bounded(async {
+        let home = Home::new();
+        let program = home.root.path().join("program");
+        fs::write(&program, "old").expect("write");
+        let options = Options {
+            scanner: NO_THREAT,
+            scan_patience: Duration::ZERO,
+            network: Network::Peers(vec![]),
+            trash: fake_trash,
+            idle_timeout: NEVER_IDLE,
+            program: program.clone(),
+        };
+        let worker = tokio::spawn(run(home.config.clone(), options));
+        // Like the TUI: a new connection for each request, again and again.
+        let config = home.config.clone();
+        let (answered, mut answers) = tokio::sync::mpsc::unbounded_channel();
+        std::thread::spawn(move || {
+            while !answered.is_closed() {
+                if Client::connect(&config).is_ok() {
+                    let _ = answered.send(());
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        });
+        answers.recv().await.expect("answer");
+        fs::remove_file(&program).expect("remove");
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert!(!worker.is_finished());
+        fs::write(&program, "new").expect("write");
+        worker.await.expect("worker").expect("clean exit");
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_second_worker_steps_back() {
     bounded(async {
         let home = Home::new();
@@ -739,6 +778,7 @@ async fn a_second_worker_steps_back() {
             network: Network::Peers(vec![]),
             trash: fake_trash,
             idle_timeout: NEVER_IDLE,
+            program: PathBuf::new(),
         };
         run(home.config.clone(), options)
             .await
