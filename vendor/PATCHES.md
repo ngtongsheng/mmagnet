@@ -24,6 +24,7 @@ Left out of the published crates because the build does not need them: `webui/`,
 | `librqbit-tracker-comms/{Cargo.toml,src/tracker_comms.rs}` | at most 2 MiB of an HTTP tracker's reply is read | a tracker that never stops sending filled the memory | pull request ikatson/rqbit#776 by Ahmed Nefzaoui, commit `abd0d19e3`, open; its test module is adapted to 9.1.0 |
 | `librqbit-tracker-comms/src/tracker_comms.rs` | an HTTP tracker request ends after 20 s in total; requests to one tracker are at least 5 s apart, as for UDP; at most 200 trackers of a torrent are asked | a tracker that never answers held its task for ever; an interval of 0 made a busy loop | own patch, not sent |
 | `librqbit/src/torrent_state/live/mod.rs` | peer exchange: at most 50 added and 50 dropped peers per message and 1000 per connection; one sending task per connection | a peer could name peers without end | pull request ikatson/rqbit#776 by Ahmed Nefzaoui, commit `43a403765`, open |
+| `librqbit/src/peer_info_reader/mod.rs` | a metadata piece before the extended handshake, and a size of 0, are errors; a second handshake changes nothing | a peer could cause a panic | pull request ikatson/rqbit#776 by Ahmed Nefzaoui, commit `199a0363e`, open |
 
 Code taken from an upstream pull request is credited in its row. Never copy code from GPL or AGPL projects.
 
