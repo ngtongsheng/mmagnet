@@ -96,6 +96,14 @@ version = "0.3"
 [dependencies.async-trait]
 version = "0.1"
 
+[dependencies.aws-lc-rs]
+version = "1.12"
+features = [
+    "aws-lc-sys",
+    "prebuilt-nasm",
+]
+default-features = false
+
 [dependencies.axum]
 version = "0.8"
 optional = true

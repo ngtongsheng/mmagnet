@@ -49,6 +49,7 @@ Left out of the published crates because the build does not need them: `webui/`,
 | `librqbit/src/session.rs` | the .torrent file made from a magnet link carries its web seeds as `url-list` | the file is what a program saves and downloads from later, and the `ws=` addresses were lost in it | own patch on pull request 739, not sent |
 | `librqbit/src/webseed/worker.rs` | a web seed that waits after a failure, or finds no piece to ask for, gives up its slot, one of 4 per torrent, to the web seed that waits longest | 4 web seeds that keep failing blocked all others for ever | own patch on pull request 739, not sent |
 | `librqbit/src/session.rs`, `librqbit/src/webseed/{body,mod,worker}.rs` | the body of a web seed's answer is read by a task of its own, ahead of writing and checking it, at most 8 MiB for all web seeds of a session | a connection that is not read while a piece is written and checked stands still: 4.6 s instead of 2.7 s for 1 GiB from a local server (`docs/findings.md`) | own patch on pull request 739, not sent |
+| `librqbit/Cargo.toml`, `librqbit/src/{file_ops,lib,piece_hash}.rs` | the pieces on disk are hashed with `aws-lc-rs`, which the HTTP client already brings, and a completed piece is read back 256 KiB at a time instead of 64 | hashing holds up the connection that sent the piece. The system's CryptoAPI reached 0.8 GiB/s on the test PC, `aws-lc-rs` 3.2 GiB/s (`docs/findings.md`) | own patch, not sent |
 
 Code taken from an upstream pull request is credited in its row. Never copy code from GPL or AGPL projects.
 

@@ -10,11 +10,12 @@ use librqbit_core::{
     torrent_metainfo::ValidatedTorrentMetaV1Info,
 };
 use peer_binary_protocol::{DoubleBufHelper, Piece};
-use sha1w::{ISha1, Sha1};
+use sha1w::ISha1;
 use tracing::{debug, trace, warn};
 
 use crate::{
     file_info::FileInfo,
+    piece_hash::PieceHash,
     storage::TorrentStorage,
     type_aliases::{BF, FileInfos, PeerHandle},
 };
@@ -52,7 +53,7 @@ pub(crate) struct FileOps<'a> {
     torrent: &'a ValidatedTorrentMetaV1Info<ByteBufOwned>,
     files: &'a dyn TorrentStorage,
     file_infos: &'a FileInfos,
-    phantom_data: PhantomData<Sha1>,
+    phantom_data: PhantomData<PieceHash>,
 }
 
 impl<'a> FileOps<'a> {
@@ -115,7 +116,7 @@ impl<'a> FileOps<'a> {
             }
 
             piece_files.clear();
-            let mut computed_hash = Sha1::new();
+            let mut computed_hash = PieceHash::new();
             let mut piece_remaining = piece_info.len as usize;
             let mut some_files_broken = false;
             progress.fetch_add(piece_info.len as u64, Ordering::Relaxed);
@@ -188,10 +189,12 @@ impl<'a> FileOps<'a> {
             return Ok(true);
         }
 
-        let mut h = Sha1::new();
+        let mut h = PieceHash::new();
         let piece_length = self.torrent.lengths().piece_length(piece_index);
         let mut absolute_offset = self.torrent.lengths().piece_offset(piece_index);
-        let mut buf = vec![0u8; std::cmp::min(65536, piece_length as usize)];
+        // Each read has a fixed cost, on Windows a high one. At most as many of these buffers exist as
+        // there are blocking threads.
+        let mut buf = vec![0u8; std::cmp::min(256 * 1024, piece_length as usize)];
 
         let mut piece_remaining_bytes = piece_length as usize;
 
