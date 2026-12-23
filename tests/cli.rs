@@ -369,6 +369,53 @@ mod with_a_worker {
         assert_eq!(home.run(&["status"]).stdout, "no jobs\n");
     }
 
+    /// The lock names an adapter that is not there, so the job stays in line and nothing goes out.
+    #[test]
+    fn a_download_is_paused_and_resumed() {
+        let home = Home::new();
+        fs::write(home.0.path().join("config.toml"), LOCKED_BY_HAND).expect("write");
+        let source = home.file("t.torrent", &torrent("Docs", &["notes.txt"]));
+        let (code, added) = home.json(&["add", &source]);
+        assert_eq!(code, 0, "{added}");
+        let id = added["id"].as_str().expect("id");
+        let job = || home.json(&["status", id]).1["jobs"][0].clone();
+
+        assert_eq!(home.json(&["pause", id]), (0, json!({ "paused": id })));
+        let paused = job();
+        assert_eq!(paused["job"]["state"], "queued", "{paused}");
+        assert_eq!(paused["job"]["paused"], "user", "{paused}");
+        assert_eq!(paused["waiting"], "paused until you resume it", "{paused}");
+        let human = home.run(&["status", id]).stdout;
+        assert!(
+            human.starts_with(&format!("{id}  paused  Docs\n")),
+            "{human}"
+        );
+
+        assert_eq!(home.json(&["resume", id]), (0, json!({ "resumed": id })));
+        let resumed = job();
+        assert_eq!(resumed["job"]["paused"], Value::Null, "{resumed}");
+        assert_ne!(resumed["waiting"], paused["waiting"], "{resumed}");
+        let human = home.run(&["pause", id]);
+        assert_eq!(
+            (human.code, human.stdout),
+            (0, format!("paused job {id}\n"))
+        );
+        let human = home.run(&["resume", id]);
+        assert_eq!(
+            (human.code, human.stdout),
+            (0, format!("resumed job {id}\n"))
+        );
+
+        assert_eq!(home.json(&["cancel", id]).0, 0);
+        for command in ["pause", "resume"] {
+            assert_eq!(home.error(&[command, id]), (1, "failed".to_owned()));
+            assert_eq!(
+                home.error(&[command, "no-such-job"]),
+                (3, "no-such-job".to_owned())
+            );
+        }
+    }
+
     #[test]
     fn a_running_worker_takes_a_changed_setting() {
         let home = Home::new();

@@ -56,6 +56,10 @@ enum Command {
     Status { id: Option<String> },
     /// Stop a job; its data stays in quarantine until `clean`
     Cancel { id: String },
+    /// Pause a queued or running download; it keeps its data and waits until `resume`
+    Pause { id: String },
+    /// Put a paused download back in line
+    Resume { id: String },
     /// Delete one job; its quarantined data, held files included, is deleted for good
     ///
     /// An active job is stopped first. A job that is being checked cannot be deleted. Files
@@ -255,6 +259,8 @@ fn execute(command: Command) -> Result<Output, CliError> {
                 other => Err(unexpected(&other)),
             }
         }
+        Command::Pause { id } => pause(id),
+        Command::Resume { id } => resume(id),
         Command::Delete {
             id,
             downloads,
@@ -378,6 +384,34 @@ fn status(id: Option<String>) -> Result<Output, CliError> {
         jobs: vec![job],
         with_files: true,
     })
+}
+
+fn pause(id: String) -> Result<Output, CliError> {
+    let request = Request::Pause { id: id.clone() };
+    match ask(&mut connect()?, &request).map_err(older_worker)? {
+        Response::Paused => Ok(Output::Paused { id }),
+        other => Err(unexpected(&other)),
+    }
+}
+
+fn resume(id: String) -> Result<Output, CliError> {
+    let request = Request::Resume { id: id.clone() };
+    match ask(&mut connect()?, &request).map_err(older_worker)? {
+        Response::Resumed => Ok(Output::Resumed { id }),
+        other => Err(unexpected(&other)),
+    }
+}
+
+/// For `pause` and `resume`: they are valid requests, so only a worker that does not know them calls
+/// them that.
+fn older_worker(error: CliError) -> CliError {
+    if error.code != ErrorCode::Usage {
+        return error;
+    }
+    CliError::new(
+        ErrorCode::WorkerUnavailable,
+        "the running worker is an older version that cannot pause or resume; it has to restart first",
+    )
 }
 
 /// Files that were left alone do not make it a failure: the job is gone.
@@ -524,6 +558,23 @@ mod tests {
         assert_eq!(error.code.exit_code(), 5);
         assert!(error.message.starts_with("saved"), "{}", error.message);
         assert!(error.message.ends_with("why"), "{}", error.message);
+    }
+
+    #[test]
+    fn a_worker_that_does_not_know_pause_is_exit_5() {
+        let error = |kind| {
+            older_worker(CliError::from(Failure {
+                kind,
+                message: "why".to_owned(),
+            }))
+        };
+        let older = error(FailureKind::Invalid);
+        assert_eq!(older.code.exit_code(), 5);
+        assert!(older.message.contains("older version"), "{}", older.message);
+        for (kind, exit) in [(FailureKind::NoSuchJob, 3), (FailureKind::Failed, 1)] {
+            let other = error(kind);
+            assert_eq!((other.code.exit_code(), &*other.message), (exit, "why"));
+        }
     }
 
     #[test]

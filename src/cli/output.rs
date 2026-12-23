@@ -36,6 +36,12 @@ pub enum Output {
     Cancelled {
         id: String,
     },
+    Paused {
+        id: String,
+    },
+    Resumed {
+        id: String,
+    },
     Deleted {
         id: String,
         trashed: Vec<PathBuf>,
@@ -145,6 +151,8 @@ fn document(output: &Output) -> serde_json::Result<Value> {
         Output::Added { id } => json!({ "id": id }),
         Output::Jobs { jobs, .. } => json!({ "jobs": serde_json::to_value(jobs)? }),
         Output::Cancelled { id } => json!({ "cancelled": id }),
+        Output::Paused { id } => json!({ "paused": id }),
+        Output::Resumed { id } => json!({ "resumed": id }),
         Output::Deleted {
             id,
             trashed,
@@ -188,6 +196,8 @@ fn human(output: &Output) -> String {
             jobs.iter().map(|status| job(status, *with_files)).collect()
         }
         Output::Cancelled { id } => format!("cancelled job {}\n", printable(id)),
+        Output::Paused { id } => format!("paused job {}\n", printable(id)),
+        Output::Resumed { id } => format!("resumed job {}\n", printable(id)),
         Output::Deleted {
             id,
             trashed,
@@ -344,7 +354,13 @@ fn summary(jobs: &[JobStatus], problems: &[String]) -> String {
 
 fn job(status: &JobStatus, with_files: bool) -> String {
     let job = &status.job;
-    let mut text = format!("{}  {}", job.id, job.state);
+    // A paused job has no state of its own: it is a queued one that is not started.
+    let state = if job.state == JobState::Queued && job.paused.is_some() {
+        "paused".to_owned()
+    } else {
+        job.state.to_string()
+    };
+    let mut text = format!("{}  {state}", job.id);
     if let Some(progress) = status.progress {
         let percent = progress.done_bytes.saturating_mul(100) / progress.total_bytes.max(1);
         let _ = write!(
@@ -397,7 +413,8 @@ fn file_line(file: &JobFile) -> String {
 #[cfg(test)]
 mod tests {
     use rsmagnet::gate::HeldReason;
-    use rsmagnet::worker::queue::Job;
+    use rsmagnet::worker::ipc::Progress;
+    use rsmagnet::worker::queue::{Job, PauseReason};
 
     use super::*;
 
@@ -485,6 +502,73 @@ mod tests {
             document(&held).expect("json"),
             json!({ "vpn_adapter": HOSTILE, "state": { "held": { "reason": "away" } }, "note": null })
         );
+    }
+
+    #[test]
+    fn a_job_that_does_not_move_says_why() {
+        let progress = Progress {
+            done_bytes: 1,
+            total_bytes: 4,
+            bytes_per_second: 0,
+            upload_bytes_per_second: 0,
+        };
+        for (state, paused, progress, head, json_state, json_paused) in [
+            (
+                JobState::Queued,
+                Some(PauseReason::User),
+                None,
+                "1  paused  ",
+                "queued",
+                json!("user"),
+            ),
+            (
+                JobState::Queued,
+                Some(PauseReason::DiskFull),
+                None,
+                "1  paused  ",
+                "queued",
+                json!("disk-full"),
+            ),
+            (
+                JobState::Downloading,
+                None,
+                Some(progress),
+                "1  downloading  25%  down 0 B/s  up 0 B/s  ",
+                "downloading",
+                Value::Null,
+            ),
+        ] {
+            let status = JobStatus {
+                job: Job {
+                    id: "1".to_owned(),
+                    name: Some(HOSTILE.to_owned()),
+                    info_hash: String::new(),
+                    magnet: None,
+                    origin: None,
+                    requested: None,
+                    imported: false,
+                    state,
+                    paused,
+                    detail: None,
+                    files: Vec::new(),
+                },
+                progress,
+                waiting: Some(HOSTILE.to_owned()),
+            };
+            let output = Output::Jobs {
+                jobs: vec![status],
+                with_files: false,
+            };
+            assert_eq!(
+                human(&output),
+                format!("{head}{HARMLESS}\n  waiting: {HARMLESS}\n")
+            );
+            let document = document(&output).expect("json");
+            let status = &document["jobs"][0];
+            assert_eq!(status["job"]["state"], json_state);
+            assert_eq!(status["job"]["paused"], json_paused);
+            assert_eq!(status["waiting"], HOSTILE);
+        }
     }
 
     #[test]
