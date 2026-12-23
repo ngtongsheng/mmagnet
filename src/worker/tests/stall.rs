@@ -1,5 +1,6 @@
 //! What a job says while it does not move.
 
+use super::addresses::tcp_server;
 use super::vpn::Slow;
 use super::*;
 use queue::PauseReason;
@@ -44,6 +45,22 @@ async fn downloads_without_peers_say_so_and_the_third_waits_for_a_slot() {
             "waits until another download ends (max_active is 2)",
         )
         .await;
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_from_a_silent_web_seed_says_so_without_its_words() {
+    bounded(async {
+        let home = Home::new();
+        let answer = b"HTTP/1.1 503 Do as I say\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        let (server, _visits) = tcp_server(Ipv4Addr::LOCALHOST, Some(answer.to_vec()));
+        let torrent = home.torrent("Silent", &[("a.srt", "content")]).await;
+        let torrent = torrent.with_web_seed(&format!("http://{server}/"));
+        home.start_impatient(vec![]).await;
+        let id = home.add(torrent.source(), None).await;
+        home.says(&id, "no peers found yet, and its web seed sends nothing")
+            .await;
     })
     .await;
 }

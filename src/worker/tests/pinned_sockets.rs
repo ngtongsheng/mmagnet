@@ -214,7 +214,7 @@ mod windows {
                 dht: None,
                 ..Default::default()
             };
-            let options = torrent::guard(options, |_| true).expect("options");
+            let options = torrent::guard_on(options, |_| true, None).expect("options");
             let session = Session::new_with_opts(PathBuf::from("unused"), options)
                 .await
                 .expect("session");

@@ -39,9 +39,11 @@ impl Pc {
     }
 }
 
-/// Stands between the worker and a peer, and counts.
+/// Stands between the worker and a peer or a web seed, and counts.
 #[derive(Default)]
 pub(super) struct Relay {
+    /// Between two blocks to the worker.
+    pause: Duration,
     accepted: AtomicUsize,
     open: AtomicUsize,
     /// Sent to the worker.
@@ -49,12 +51,15 @@ pub(super) struct Relay {
 }
 
 impl Relay {
-    async fn to(peer: SocketAddr) -> (Arc<Self>, SocketAddr) {
+    pub(super) async fn to(peer: SocketAddr, pause: Duration) -> (Arc<Self>, SocketAddr) {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .await
             .expect("listen");
         let address = listener.local_addr().expect("address");
-        let relay = Arc::new(Self::default());
+        let relay = Arc::new(Self {
+            pause,
+            ..Default::default()
+        });
         let counts = relay.clone();
         tokio::spawn(async move {
             while let Ok((worker, _)) = listener.accept().await {
@@ -85,6 +90,7 @@ impl Relay {
                     length => {
                         worker.write_all(&down[..length]).await?;
                         self.bytes.fetch_add(length as u64, Ordering::SeqCst);
+                        tokio::time::sleep(self.pause).await;
                     }
                 },
             }
@@ -110,7 +116,8 @@ pub(super) struct Slow {
     pub(super) size: u64,
     pub(super) relay: Arc<Relay>,
     pub(super) address: SocketAddr,
-    _seeder: Arc<Session>,
+    /// None if the data comes from a web seed.
+    pub(super) _seeder: Option<Arc<Session>>,
 }
 
 impl Slow {
@@ -118,13 +125,13 @@ impl Slow {
         let content = subtitles("slow").repeat(40_000);
         let torrent = home.torrent("Slow", &[("a.srt", &content)]).await;
         let (seeder, address) = peer(&[&torrent], NonZeroU32::new(512 << 10)).await;
-        let (relay, address) = Relay::to(address).await;
+        let (relay, address) = Relay::to(address, Duration::ZERO).await;
         Self {
             torrent,
             size: content.len() as u64,
             relay,
             address,
-            _seeder: seeder,
+            _seeder: Some(seeder),
         }
     }
 

@@ -153,13 +153,9 @@ pub fn parse_magnet(link: &str) -> anyhow::Result<(String, Option<String>)> {
     Ok((info_hash.as_string(), magnet.name))
 }
 
-/// Makes a session contact only addresses that `rule` allows: peers, DHT nodes and trackers.
-pub(super) fn guard(options: SessionOptions, rule: AddressRule) -> anyhow::Result<SessionOptions> {
-    guard_on(options, rule, None)
-}
-
-/// Like [`guard`]. With a `route`, the session also uses only its adapter, for names too, and no
-/// address of an IP family that the adapter lacks.
+/// Makes a session contact only addresses that `rule` allows: peers, DHT nodes, trackers and web
+/// seeds. With a `route`, the session also uses only its adapter, for names too, and no address of
+/// an IP family that the adapter lacks.
 pub(super) fn guard_on(
     options: SessionOptions,
     rule: AddressRule,
@@ -175,7 +171,8 @@ pub(super) fn guard_on(
         })),
         url_filter: Some(Arc::new(move |url| match url.scheme() {
             "udp" => http::permits(url, udp),
-            _ => http::permits(url, http),
+            "http" | "https" => http::permits(url, http),
+            _ => false,
         })),
         http_client: Some(http::client(rule, route)?),
         ..options
@@ -387,12 +384,8 @@ impl Line {
             },
             ..Default::default()
         };
-        match (public, &self.route) {
-            (true, None) => guard(options, is_public),
-            (true, Some(route)) => guard_on(options, is_public, Some(route)),
-            (false, None) => Ok(options),
-            (false, Some(route)) => guard_on(options, |_| true, Some(route)),
-        }
+        let rule: AddressRule = if public { is_public } else { |_| true };
+        guard_on(options, rule, self.route.as_ref())
     }
 
     /// Refuses every address and tracker as soon as the line is refused.
@@ -571,8 +564,12 @@ impl Line {
                         bytes_per_second: live.map_or(0, |live| live.download_speed.as_bytes()),
                         upload_bytes_per_second: live.map_or(0, |live| live.upload_speed.as_bytes()),
                     };
-                    let silent = last_byte.elapsed();
-                    report(Some(progress), Activity::Online { peers, silent });
+                    let activity = Activity::Online {
+                        peers,
+                        web_seeds: handle.web_seeds().len(),
+                        silent: last_byte.elapsed(),
+                    };
+                    report(Some(progress), activity);
                 }
             }
             // Also after a tick: librqbit does not announce that unpicking a file completed it.

@@ -6,8 +6,10 @@ use librqbit::{
     torrent_from_bytes,
 };
 
-use super::addresses::{ANY, ONLY_SECOND, SILENCE, guarded_session, link, tcp_server};
+use super::addresses::{ANY, ONLY_SECOND, SILENCE, guarded_session, link, redirect_to, tcp_server};
+use super::vpn::{Pc, Relay, Slow, VPN};
 use super::*;
+use crate::safety::addresses::{AddressRule, is_public};
 use crate::worker::pause::is_disk_full;
 
 #[path = "../../../tests/support/web_server.rs"]
@@ -18,17 +20,47 @@ use web_server::{Answers, WebServer};
 /// Of the torrents that these tests make.
 const PIECE: u64 = 16 << 10;
 
+/// The .torrent file with a list of web seeds, which it must not have yet.
+pub(super) fn with_web_seeds(mut torrent: Vec<u8>, urls: &[&str]) -> Vec<u8> {
+    // The keys of the file are sorted, and this one is the last.
+    assert_eq!(torrent.pop(), Some(b'e'));
+    let urls = urls.iter().map(|url| format!("{}:{url}", url.len()));
+    let list = format!("8:url-listl{}ee", urls.collect::<String>());
+    torrent.extend(list.into_bytes());
+    torrent
+}
+
 impl Torrent {
-    fn with_web_seed(mut self, url: &str) -> Self {
-        // The keys of the file are sorted, and this one is the last.
-        assert_eq!(self.bytes.pop(), Some(b'e'));
-        let list = format!("8:url-listl{}:{url}ee", url.len());
-        self.bytes.extend(list.into_bytes());
-        self
+    pub(super) fn with_web_seed(self, url: &str) -> Self {
+        Self {
+            bytes: with_web_seeds(self.bytes, &[url]),
+            ..self
+        }
     }
 }
 
 impl Home {
+    /// The torrent's files, slowly and through a relay, from a web server.
+    async fn slow_web_seed(&self, torrent: Torrent) -> (Slow, WebServer) {
+        let server = self.web_server(Answers::Exact);
+        let address = server.url();
+        let address = address.trim_start_matches("http://").trim_end_matches('/');
+        let address = address.parse().expect("address");
+        let (relay, address) = Relay::to(address, Duration::from_millis(20)).await;
+        let size = |entry: io::Result<fs::DirEntry>| {
+            let entry = entry.expect("entry");
+            entry.metadata().expect("metadata").len()
+        };
+        let slow = Slow {
+            size: fs::read_dir(&torrent.folder).expect("list").map(size).sum(),
+            torrent: torrent.with_web_seed(&format!("http://{address}/")),
+            relay,
+            address,
+            _seeder: None,
+        };
+        (slow, server)
+    }
+
     fn web_server(&self, answers: Answers) -> WebServer {
         WebServer::start(self.root.path().join("seed"), answers)
     }
@@ -238,45 +270,279 @@ async fn added(session: &Arc<Session>, torrent: &Torrent, options: AddTorrentOpt
 
 type Added = Arc<ManagedTorrent>;
 
+/// What the web seed at `url` fails with, in a session with this rule.
+async fn refusal(rule: AddressRule, url: &str) -> (WebSeedState, String) {
+    let home = Home::new();
+    let torrent = home.torrent("Refused", &[("a.srt", "content")]).await;
+    let torrent = torrent.with_web_seed(url);
+    let session = guarded_session(rule, None).await;
+    let folder = home.root.path().join("download");
+    let options = AddTorrentOptions {
+        output_folder: Some(folder.to_str().expect("unicode").to_owned()),
+        ..Default::default()
+    };
+    let handle = added(&session, &torrent, options).await;
+    let refused = loop {
+        let web_seed = handle.web_seeds().remove(0);
+        if let Some(error) = web_seed.last_error {
+            break (web_seed.state, error);
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    session.stop().await;
+    refused
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn a_web_seed_at_a_refused_address_gets_no_connection() {
+async fn a_web_seed_on_this_pc_or_the_local_network_gets_no_connection() {
+    bounded(async {
+        let (server, visits) = tcp_server(Ipv4Addr::LOCALHOST, None);
+        let port = server.port();
+        for (host, by_filter) in [
+            ("127.0.0.1", true),
+            ("2130706433", true),
+            ("[::ffff:127.0.0.1]", true),
+            ("localhost", false),
+            // No server: one there would make the firewall ask.
+            ("192.168.1.1", true),
+            ("10.0.0.1", true),
+        ] {
+            let (state, error) = refusal(is_public, &format!("http://{host}:{port}/")).await;
+            let refused = error.contains("refused by the URL filter");
+            assert_eq!(refused, by_filter, "{host}: {error}");
+            assert_eq!(state == WebSeedState::Disabled, by_filter, "{host}");
+            assert!(visits.try_recv().is_err(), "{host}");
+        }
+        // The same without the rule, or the silence would prove nothing.
+        for host in ["127.0.0.1", "localhost"] {
+            refusal(ANY, &format!("http://{host}:{port}/")).await;
+            assert!(visits.try_recv().is_ok(), "{host}");
+            while visits.try_recv().is_ok() {}
+        }
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_web_seed_that_redirects_to_a_refused_address_is_not_followed() {
+    bounded(async {
+        let (target, visits) = tcp_server(Ipv4Addr::LOCALHOST, None);
+        for host in ["127.0.0.1", "localhost"] {
+            let url = format!("http://{host}:{}/", target.port());
+            let allowed = Ipv4Addr::new(127, 0, 0, 2);
+            let (web_seed, asked) = tcp_server(allowed, Some(redirect_to(&url)));
+            let web_seed = format!("http://{web_seed}/");
+            refusal(ONLY_SECOND, &web_seed).await;
+            assert!(asked.try_recv().is_ok(), "the web seed is allowed");
+            assert!(visits.try_recv().is_err(), "{host}");
+            refusal(ANY, &web_seed).await;
+            assert!(visits.try_recv().is_ok(), "{host}");
+            while visits.try_recv().is_ok() {}
+        }
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_web_seed_may_redirect_five_times() {
+    bounded(async {
+        for (redirects, followed) in [(5, true), (6, false)] {
+            let (mut next, visits) = tcp_server(Ipv4Addr::LOCALHOST, None);
+            for _ in 0..redirects {
+                let reply = redirect_to(&format!("http://{next}/"));
+                (next, _) = tcp_server(Ipv4Addr::LOCALHOST, Some(reply));
+            }
+            refusal(ANY, &format!("http://{next}/")).await;
+            assert_eq!(visits.try_recv().is_ok(), followed, "{redirects}");
+        }
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failing_web_seed_gives_its_slot_to_an_untried_one() {
     bounded(async {
         let home = Home::new();
-        let (server, visits) = tcp_server(Ipv4Addr::LOCALHOST, None);
-        let torrent = home.torrent("Refused", &[("a.srt", "content")]).await;
-        let torrent = torrent.with_web_seed(&format!("http://{server}/"));
-        let options = |folder: &str| AddTorrentOptions {
-            output_folder: Some(
-                home.root
-                    .path()
-                    .join(folder)
-                    .to_str()
-                    .expect("unicode")
-                    .to_owned(),
-            ),
-            ..Default::default()
-        };
+        let content = long_subtitles("slots", 1 << 20);
+        let mut mute = Vec::new();
+        for _ in 0..4 {
+            let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await;
+            mute.push(listener.expect("listen"));
+        }
+        let good = home.web_server(Answers::Exact);
+        let mut urls: Vec<_> = mute
+            .iter()
+            .map(|listener| format!("http://{}/", listener.local_addr().expect("address")))
+            .collect();
+        urls.push(good.url());
+        let urls: Vec<_> = urls.iter().map(String::as_str).collect();
+        let mut torrent = home.torrent("Slots", &[("a.srt", &content)]).await;
+        torrent.bytes = with_web_seeds(torrent.bytes, &urls);
 
-        let session = guarded_session(ONLY_SECOND, None).await;
-        let handle = added(&session, &torrent, options("refused")).await;
-        let web_seed = loop {
-            let web_seed = handle.web_seeds().remove(0);
-            if web_seed.state == WebSeedState::Disabled {
-                break web_seed;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        };
-        let error = web_seed.last_error.expect("an error");
-        assert!(error.contains("refused by the URL filter"), "{error}");
+        let _worker = home.start(NO_THREAT, vec![]).await;
+        let id = home.add(torrent.source(), None).await;
+        let mut connections = Vec::new();
+        for listener in &mute {
+            connections.push(listener.accept().await.expect("accept"));
+        }
         tokio::time::sleep(SILENCE).await;
-        assert!(visits.try_recv().is_err());
-        session.stop().await;
+        assert_eq!(good.asked(), [], "only four at a time");
 
-        // The same without the rule, or the silence would prove nothing.
-        let session = guarded_session(ANY, None).await;
-        let _handle = added(&session, &torrent, options("allowed")).await;
-        assert!(visits.recv_timeout(LIMIT).is_ok());
-        session.stop().await;
+        // From now on the four fail, again and again.
+        drop((connections, mute));
+        home.completes(&id).await;
+        let expected = [("a.srt".to_owned(), content)];
+        assert_eq!(home.delivered(&id).await, expected);
+    })
+    .await;
+}
+
+/// How long an idle connection may stay open.
+const IDLE: Duration = Duration::from_secs(6);
+
+async fn disconnected_within(slow: &Slow, limit: Duration) {
+    let begun = Instant::now();
+    while slow.relay.open() > 0 {
+        assert!(begun.elapsed() < limit, "still connected");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// What a web seed is doing when the network is taken from it.
+#[derive(Debug, Clone, Copy)]
+enum Moment {
+    Sending,
+    /// Everything it has is there, so its connection is idle.
+    Idle,
+}
+
+/// A running download from a web seed at that moment, with its id and verified bytes.
+async fn interrupted(home: &Home, moment: Moment) -> (Slow, WebServer, String, u64) {
+    let content = long_subtitles("a", 2 << 20);
+    let (slow, server) = match moment {
+        Moment::Sending => {
+            let torrent = home.torrent("Slow", &[("a.srt", &content)]).await;
+            home.slow_web_seed(torrent).await
+        }
+        Moment::Idle => {
+            let files = [("a.srt", &content[..100_000]), ("b.srt", &content)];
+            let torrent = home.torrent("Slow", &files).await;
+            fs::rename(torrent.folder.join("b.srt"), home.root.path().join("b.srt"))
+                .expect("take away");
+            home.slow_web_seed(torrent).await
+        }
+    };
+    let id = home.add(slow.torrent.source(), None).await;
+    let done = match moment {
+        Moment::Sending => home.verified_at_least(&id, slow.size / 4).await,
+        Moment::Idle => {
+            let done = home.verified_at_least(&id, 100_000 / PIECE * PIECE).await;
+            while !server.asked().iter().any(|a| a.path.ends_with("b.srt")) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            done
+        }
+    };
+    assert!(slow.relay.open() > 0, "{moment:?}");
+    (slow, server, id, done)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paused_download_leaves_its_web_seed_alone_and_continues_from_its_data() {
+    for moment in [Moment::Sending, Moment::Idle] {
+        bounded(async {
+            let home = Home::new();
+            let _worker = home.start(NO_THREAT, vec![]).await;
+            let (slow, server, id, done) = interrupted(&home, moment).await;
+            home.pause(&id).await;
+            let asked = server.asked().len();
+            disconnected_within(&slow, IDLE).await;
+            let (accepted, bytes) = (slow.relay.accepted(), slow.relay.bytes());
+            tokio::time::sleep(SILENCE).await;
+            assert_eq!(server.asked().len(), asked, "{moment:?}");
+            assert_eq!(slow.relay.accepted(), accepted, "{moment:?}");
+
+            if let Moment::Idle = moment {
+                let missing = slow.torrent.folder.join("b.srt");
+                fs::rename(home.root.path().join("b.srt"), missing).expect("bring back");
+            }
+            home.resume(&id).await;
+            home.completes(&id).await;
+            if let Moment::Sending = moment {
+                slow.assert_not_fetched_again(done, bytes);
+            }
+        })
+        .await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lock_disconnects_web_seeds_before_it_answers() {
+    for moment in [Moment::Sending, Moment::Idle] {
+        bounded(async {
+            let home = Home::new();
+            home.start_vpn(vec![], Pc::default().sources(None)).await;
+            let (slow, server, id, _) = interrupted(&home, moment).await;
+            home.lock_to(Some(VPN)).await;
+            let asked = server.asked().len();
+            // The relay needs a moment to notice.
+            disconnected_within(&slow, Duration::from_millis(500)).await;
+            home.assert_waits(&id, "not connected").await;
+            let accepted = slow.relay.accepted();
+            tokio::time::sleep(SILENCE).await;
+            assert_eq!(server.asked().len(), asked, "{moment:?}");
+            assert_eq!(slow.relay.accepted(), accepted, "{moment:?}");
+        })
+        .await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_magnet_download_from_a_web_seed_continues_after_a_restart() {
+    bounded(async {
+        let home = Home::new();
+        let content = long_subtitles("magnet", 2 << 20);
+        let torrent = home.torrent("Slow", &[("a.srt", &content)]).await;
+        // It knows the file list and has no data.
+        let empty = home.root.path().join("empty");
+        fs::create_dir(&empty).expect("create dir");
+        let informed = Torrent {
+            bytes: torrent.bytes.clone(),
+            info_hash: torrent.info_hash.clone(),
+            folder: empty,
+        };
+        let (_informed, address) = peer(&[&informed], None).await;
+        let (slow, _server) = home.slow_web_seed(torrent).await;
+        let web_seed = format!("&ws=http%3A%2F%2F{}%2F", slow.address);
+        let link = link(&slow.torrent.info_hash, &[]) + &web_seed;
+
+        let options = Options {
+            scanner: NO_THREAT,
+            scan_patience: Duration::ZERO,
+            network: Network::Peers(vec![address]),
+            vpn: no_vpn_lock(),
+            trash: fake_trash,
+            notifier: home.notifier(),
+            idle_timeout: Duration::from_secs(1),
+            program: PathBuf::new(),
+        };
+        let worker = tokio::spawn(run(home.config.clone(), options));
+        while Client::connect(&home.config).is_err() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let id = home.add(Source::Magnet(link), None).await;
+        let done = home.verified_at_least(&id, slow.size / 4).await;
+        home.pause(&id).await;
+        worker.await.expect("worker").expect("clean exit");
+        disconnected_within(&slow, IDLE).await;
+        let bytes = slow.relay.bytes();
+
+        let _worker = home.start(NO_THREAT, vec![]).await;
+        home.resume(&id).await;
+        home.completes(&id).await;
+        slow.assert_not_fetched_again(done, bytes);
+        let expected = [("a.srt".to_owned(), content)];
+        assert_eq!(home.delivered(&id).await, expected);
     })
     .await;
 }

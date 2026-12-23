@@ -6,7 +6,7 @@ use super::*;
 use queue::PauseReason;
 
 impl Home {
-    async fn pause(&self, id: &str) {
+    pub(super) async fn pause(&self, id: &str) {
         let paused = self.ask(Request::Pause { id: id.to_owned() }).await;
         assert_eq!(paused, Ok(Response::Paused));
     }

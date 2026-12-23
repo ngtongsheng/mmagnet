@@ -30,6 +30,7 @@ mod windows {
     use librqbit_dualstack_sockets::{Adapter, adapters};
 
     use super::super::addresses::{SILENCE, link, redirect_to, tcp_server, udp_server};
+    use super::super::web_seeds::with_web_seeds;
     use super::super::*;
     use crate::safety::addresses::is_public;
     use crate::worker::route::Route;
@@ -101,8 +102,12 @@ mod windows {
 
     enum Ask {
         Tracker(String),
+        WebSeed(String),
         DhtNode(String),
     }
+
+    /// What is asked over HTTP.
+    const OVER_HTTP: [fn(String) -> Ask; 2] = [Ask::Tracker, Ask::WebSeed];
 
     /// Whether a session leads to a visit within `patience`.
     async fn visited(
@@ -121,17 +126,28 @@ mod windows {
         visits: &Receiver<()>,
         patience: Duration,
     ) -> bool {
-        let (trackers, dht) = match ask {
-            Ask::Tracker(url) => (vec![url], None),
-            Ask::DhtNode(address) => (
-                Vec::new(),
-                Some(DhtSessionConfig {
+        let magnet = |trackers: &[String]| {
+            // Only looked up.
+            (AddTorrent::from_url(link(&"ab".repeat(20), trackers)), true)
+        };
+        let mut dht = None;
+        let (torrent, list_only) = match ask {
+            Ask::Tracker(url) => magnet(&[url]),
+            Ask::WebSeed(url) => {
+                let torrent = with_web_seeds(raw_torrent(&["a.srt"], 1, 16 << 10), &[&url]);
+                (AddTorrent::from_bytes(torrent), false)
+            }
+            Ask::DhtNode(address) => {
+                dht = Some(DhtSessionConfig {
                     bootstrap_addrs: Some(vec![address]),
                     persistence: None,
                     port: None,
-                }),
-            ),
+                });
+                magnet(&[])
+            }
         };
+        let folder = tempfile::tempdir().expect("temp dir");
+        let output_folder = Some(folder.path().to_str().expect("unicode").to_owned());
         let options = SessionOptions {
             dht,
             disable_local_service_discovery: true,
@@ -142,15 +158,13 @@ mod windows {
             .await
             .expect("session");
         let asking = session.clone();
-        let link = link(&"ab".repeat(20), &trackers);
         let lookup = tokio::spawn(async move {
             let options = AddTorrentOptions {
-                list_only: true,
+                list_only,
+                output_folder,
                 ..Default::default()
             };
-            let _ = asking
-                .add_torrent(AddTorrent::from_url(link), Some(options))
-                .await;
+            let _ = asking.add_torrent(torrent, Some(options)).await;
         });
         let visited = visits.recv_timeout(patience).is_ok();
         lookup.abort();
@@ -161,10 +175,12 @@ mod windows {
     /// How to ask for it at a host name, its port, and its visits.
     type Server = (fn(&str, u16) -> Ask, u16, Receiver<()>);
 
-    /// An HTTP tracker, a UDP tracker and a DHT node on this computer, each with its visits.
-    fn servers() -> [Server; 3] {
+    /// An HTTP tracker, a web seed, a UDP tracker and a DHT node on this computer, each with its
+    /// visits.
+    fn servers() -> [Server; 4] {
         let udp = || udp_server(UdpSocket::bind((V4, 0)).expect("bind"), |_| None);
         let (http, http_visits) = tcp_server(V4, None);
+        let (web_seed, web_seed_visits) = tcp_server(V4, None);
         let (tracker, tracker_visits) = udp();
         let (node, node_visits) = udp();
         [
@@ -172,6 +188,11 @@ mod windows {
                 |host, port| Ask::Tracker(format!("http://{host}:{port}/announce")),
                 http.port(),
                 http_visits,
+            ),
+            (
+                |host, port| Ask::WebSeed(format!("http://{host}:{port}/")),
+                web_seed.port(),
+                web_seed_visits,
             ),
             (
                 |host, port| Ask::Tracker(format!("udp://{host}:{port}/announce")),
@@ -210,7 +231,7 @@ mod windows {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_bound_session_without_a_lookup_resolves_no_names() {
-        let [_, servers @ ..] = servers();
+        let [_, _, servers @ ..] = servers();
         for (ask, port, visits) in servers {
             for (host, expected, patience) in
                 [("localhost", false, SILENCE), ("127.0.0.1", true, LIMIT)]
@@ -219,7 +240,7 @@ mod windows {
                     bind_device: Some((&loopback(&[V4])).try_into().expect("device")),
                     ..Default::default()
                 };
-                let options = torrent::guard(options, |_| true).expect("options");
+                let options = torrent::guard_on(options, |_| true, None).expect("options");
                 let found = visited_with(options, ask(host, port), &visits, patience).await;
                 assert_eq!(found, expected, "{host}:{port}");
             }
@@ -282,8 +303,14 @@ mod windows {
     }
 
     /// For each route: the family that HTTP uses, and the one that must stay silent.
-    const HTTP_FAMILIES: [(&[IpAddr], IpAddr, IpAddr); 3] =
-        [(&[V4], V4, V6), (&[V6], V6, V4), (&[V6, V4], V4, V6)];
+    type Families = (&'static [IpAddr], IpAddr, IpAddr);
+    const HTTP_FAMILIES: [Families; 3] = [(&[V4], V4, V6), (&[V6], V6, V4), (&[V6, V4], V4, V6)];
+
+    fn asked_on_each_route() -> impl Iterator<Item = (fn(String) -> Ask, Families)> {
+        OVER_HTTP
+            .into_iter()
+            .flat_map(|ask| HTTP_FAMILIES.map(|families| (ask, families)))
+    }
 
     fn tracker_url(address: SocketAddr) -> String {
         format!("http://{address}/announce")
@@ -291,12 +318,12 @@ mod windows {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn http_drops_the_other_family_in_dns_answers() {
-        for (addresses, used, dropped) in HTTP_FAMILIES {
+        for (ask, (addresses, used, dropped)) in asked_on_each_route() {
             for (ip, expected, patience) in [(used, true, LIMIT), (dropped, false, SILENCE)] {
                 let (server, visits) = tcp_server(ip, None);
                 let (dns, _queries) = dns_server(used, &[ip]);
                 let route = route(addresses, dns);
-                let ask = Ask::Tracker(format!("http://{NAME}:{}/announce", server.port()));
+                let ask = ask(format!("http://{NAME}:{}/announce", server.port()));
                 let found = visited(Some(&route), ask, &visits, patience).await;
                 assert_eq!(found, expected, "{ip} from {addresses:?}");
             }
@@ -305,11 +332,11 @@ mod windows {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn http_drops_the_other_family_in_the_first_url() {
-        for (addresses, used, dropped) in HTTP_FAMILIES {
+        for (ask, (addresses, used, dropped)) in asked_on_each_route() {
             let route = route(addresses, (used, 53).into());
             for (ip, expected, patience) in [(used, true, LIMIT), (dropped, false, SILENCE)] {
                 let (server, visits) = tcp_server(ip, None);
-                let ask = Ask::Tracker(tracker_url(server));
+                let ask = ask(tracker_url(server));
                 let found = visited(Some(&route), ask, &visits, patience).await;
                 assert_eq!(found, expected, "{ip} from {addresses:?}");
             }
@@ -318,17 +345,39 @@ mod windows {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn http_drops_the_other_family_in_redirects() {
-        for (addresses, used, dropped) in HTTP_FAMILIES {
+        for (ask, (addresses, used, dropped)) in asked_on_each_route() {
             let route = route(addresses, (used, 53).into());
             for (ip, expected, patience) in [(used, true, LIMIT), (dropped, false, SILENCE)] {
                 let (target, visits) = tcp_server(ip, None);
-                let (tracker, asked) = tcp_server(used, Some(redirect_to(&tracker_url(target))));
-                let ask = Ask::Tracker(tracker_url(tracker));
+                let (first, asked) = tcp_server(used, Some(redirect_to(&tracker_url(target))));
+                let ask = ask(tracker_url(first));
                 let found = visited(Some(&route), ask, &visits, patience).await;
                 assert_eq!(found, expected, "{ip} from {addresses:?}");
-                assert!(asked.try_recv().is_ok(), "the tracker was asked");
+                assert!(asked.try_recv().is_ok(), "the first server was asked");
             }
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_web_seed_is_asked_from_the_address_of_the_route() {
+        // Without the route Windows would take 127.0.0.1.
+        let own = IpAddr::V4(Ipv4Addr::new(127, 0, 0, 2));
+        let listener = TcpListener::bind((V4, 0)).expect("listen");
+        let port = listener.local_addr().expect("address").port();
+        let (visit, visits) = std::sync::mpsc::channel();
+        let (source, sources) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            while let Ok((_, from)) = listener.accept() {
+                // The test ends after the first.
+                let _ = source.send(from.ip());
+                let _ = visit.send(());
+            }
+        });
+        let (dns, _queries) = dns_server(V4, &[V4]);
+        let route = route(&[own], dns);
+        let ask = Ask::WebSeed(format!("http://{NAME}:{port}/"));
+        assert!(visited(Some(&route), ask, &visits, LIMIT).await);
+        assert_eq!(sources.try_recv(), Ok(own));
     }
 
     #[test]
@@ -359,7 +408,7 @@ mod windows {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn another_adapter_reaches_neither_a_local_dns_server_nor_a_local_tracker() {
+    async fn another_adapter_reaches_neither_a_local_dns_server_nor_a_local_http_server() {
         let mut adapters = adapters().expect("adapters").into_iter();
         let Some(adapter) = adapters.find(|a| {
             a.connected && !a.loopback && a.has_gateway && a.addresses.iter().any(IpAddr::is_ipv4)
@@ -373,8 +422,11 @@ mod windows {
         assert!(queries.try_recv().is_err());
 
         let (server, visits) = tcp_server(V4, None);
-        let ask = || Ask::Tracker(tracker_url(server));
-        assert!(!visited(Some(&route), ask(), &visits, SILENCE).await);
-        assert!(visited(None, ask(), &visits, LIMIT).await);
+        for ask in OVER_HTTP {
+            let ask = || ask(tracker_url(server));
+            assert!(!visited(Some(&route), ask(), &visits, SILENCE).await);
+            assert!(visited(None, ask(), &visits, LIMIT).await);
+            while visits.try_recv().is_ok() {}
+        }
     }
 }

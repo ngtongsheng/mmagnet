@@ -1,6 +1,7 @@
-//! The HTTP client that asks trackers. It is built here only.
+//! The HTTP client that asks trackers and web seeds. It is built here only.
 
 use std::net::IpAddr;
+use std::time::Duration;
 
 use anyhow::Context;
 use librqbit_core::name_lookup::NameLookup;
@@ -13,6 +14,9 @@ use super::route::{Route, reachable};
 use crate::safety::addresses::AddressRule;
 
 const MAX_REDIRECTS: usize = 5;
+/// Idle connections close within 5 s. The client looks for them only once per timeout, so one can
+/// stay open for twice this long.
+const IDLE_TIMEOUT: Duration = Duration::from_millis(2_500);
 
 /// A client that connects only to addresses that `rule` allows. Exception: an IP address in the
 /// first URL of a request is the caller's to check, with [`permits`].
@@ -41,6 +45,8 @@ pub fn builder(rule: AddressRule, route: Option<&Route>) -> anyhow::Result<Clien
         .user_agent(librqbit::client_name_and_version())
         // A proxy would look names up itself, unchecked.
         .no_proxy()
+        // A paused job must not stay connected.
+        .pool_idle_timeout(IDLE_TIMEOUT)
         .dns_resolver(CheckedDns {
             lookup: route.map_or_else(NameLookup::system, |route| route.names().clone()),
             rule,

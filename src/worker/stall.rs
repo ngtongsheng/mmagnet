@@ -23,6 +23,8 @@ pub enum Activity {
     CheckingFiles,
     Online {
         peers: Peers,
+        /// How many the torrent names, whatever their state.
+        web_seeds: usize,
         /// Since the last received byte.
         silent: Duration,
     },
@@ -55,7 +57,11 @@ pub fn reason(conditions: &Conditions<'_>, limit: Duration) -> Option<String> {
     match conditions.activity? {
         Activity::FetchingFileList => Some("asking peers for the file list".to_owned()),
         Activity::CheckingFiles => Some("checking the data on disk".to_owned()),
-        Activity::Online { peers, silent } => (silent >= limit).then(|| stalled(peers)),
+        Activity::Online {
+            peers,
+            web_seeds,
+            silent,
+        } => (silent >= limit).then(|| stalled(peers) + silent_web_seeds(web_seeds)),
     }
 }
 
@@ -85,6 +91,15 @@ fn stalled(
     }
 }
 
+/// Goes on after what is said about the peers.
+fn silent_web_seeds(count: usize) -> &'static str {
+    match count {
+        0 => "",
+        1 => ", and its web seed sends nothing",
+        _ => ", and none of its web seeds sends anything",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,7 +111,11 @@ mod tests {
             seeders,
         };
         Conditions {
-            activity: Some(Activity::Online { peers, silent }),
+            activity: Some(Activity::Online {
+                peers,
+                web_seeds: 0,
+                silent,
+            }),
             ..Default::default()
         }
     }
@@ -122,6 +141,36 @@ mod tests {
         ] {
             let conditions = online(seen, live, seeders, LIMIT);
             assert_eq!(told(&conditions).as_deref(), Some(text));
+        }
+    }
+
+    #[test]
+    fn a_silent_download_with_web_seeds_says_that_none_delivers() {
+        for (seen, web_seeds, text) in [
+            (0, 1, "no peers found yet, and its web seed sends nothing"),
+            (
+                1,
+                2,
+                "found 1 peer, but none answers, and none of its web seeds sends anything",
+            ),
+        ] {
+            let peers = Peers {
+                seen,
+                ..Default::default()
+            };
+            let told_after = |silent| {
+                let activity = Activity::Online {
+                    peers,
+                    web_seeds,
+                    silent,
+                };
+                told(&Conditions {
+                    activity: Some(activity),
+                    ..Default::default()
+                })
+            };
+            assert_eq!(told_after(LIMIT).as_deref(), Some(text));
+            assert_eq!(told_after(Duration::ZERO), None);
         }
     }
 

@@ -113,7 +113,7 @@ pub(super) async fn guarded_session(
         listen: None,
         ..Default::default()
     };
-    let options = torrent::guard(options, rule).expect("options");
+    let options = torrent::guard_on(options, rule, None).expect("options");
     Session::new_with_opts(PathBuf::from("unused"), options)
         .await
         .expect("session")
@@ -274,10 +274,18 @@ fn only_the_test_network_may_contact_this_machine() {
     }
     let filter = public.url_filter.expect("filter");
     assert!(filter(&"http://8.8.8.8/".parse().expect("url")));
-    assert!(!filter(&"http://127.0.0.1:8080/".parse().expect("url")));
+    assert!(filter(&"udp://8.8.8.8:80".parse().expect("url")));
+    for refused in ["http://127.0.0.1:8080/", "ftp://8.8.8.8/", "file:///a"] {
+        assert!(!filter(&refused.parse().expect(refused)), "{refused}");
+    }
     assert!(public.http_client.is_some());
 
     let test = options(Network::Peers(vec![]));
-    assert!(test.outbound_policy.is_none());
+    let policy = test.outbound_policy.expect("policy");
+    assert!(
+        policy
+            .check("127.0.0.1:6881".parse().expect("address"))
+            .is_ok()
+    );
     assert!(test.disable_trackers && test.dht.is_none());
 }
