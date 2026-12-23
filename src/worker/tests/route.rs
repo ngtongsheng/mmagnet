@@ -241,11 +241,22 @@ mod windows {
         assert!(Route::new(&loopback(&[])).is_err());
     }
 
+    fn tcp_and_udp(ip: IpAddr) -> (TcpListener, UdpSocket) {
+        (0..256)
+            .find_map(|_| {
+                let listener = TcpListener::bind((ip, 0)).expect("TCP");
+                let address = listener.local_addr().expect("address");
+                let socket = UdpSocket::bind(address).ok()?;
+                Some((listener, socket))
+            })
+            .expect("a port free for TCP and UDP")
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_long_answer_is_fetched_over_tcp() {
-        let listener = TcpListener::bind((V4, 0)).expect("TCP");
+        let (listener, socket) = tcp_and_udp(V4);
         let address = listener.local_addr().expect("address");
-        let (_, _queries) = udp_server(UdpSocket::bind(address).expect("UDP"), |query| {
+        let (_, _queries) = udp_server(socket, |query| {
             let mut reply = answer(query, &[])?;
             // Truncated.
             reply[2] |= 2;
