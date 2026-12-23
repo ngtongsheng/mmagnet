@@ -38,6 +38,67 @@ pub fn torrent_from_bytes<'de>(
     Ok(t)
 }
 
+/// The most files a torrent may have.
+pub const MAX_FILES: usize = 100_000;
+
+/// What a .torrent file tells without building its file list in memory.
+pub struct TorrentOutline {
+    pub info_hash: Id20,
+    pub file_count: usize,
+}
+
+/// Reads the outline of a .torrent file. It allocates nothing, however many files there are.
+#[cfg(any(feature = "sha1-ring", feature = "sha1-crypto-hash"))]
+pub fn torrent_outline(buf: &[u8]) -> Result<TorrentOutline, bencode::DeserializeError> {
+    use serde::de::{Deserialize, Deserializer, IgnoredAny, SeqAccess, Visitor};
+    use sha1w::ISha1;
+
+    #[derive(Default)]
+    struct FileCount(usize);
+
+    impl<'de> Deserialize<'de> for FileCount {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            struct Counter;
+            impl<'de> Visitor<'de> for Counter {
+                type Value = FileCount;
+
+                fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    f.write_str("a list of files")
+                }
+
+                fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<FileCount, A::Error> {
+                    let mut count = 0;
+                    while seq.next_element::<IgnoredAny>()?.is_some() {
+                        count += 1;
+                    }
+                    Ok(FileCount(count))
+                }
+            }
+            deserializer.deserialize_seq(Counter)
+        }
+    }
+
+    #[derive(Deserialize)]
+    struct Info {
+        #[serde(default)]
+        files: FileCount,
+    }
+
+    #[derive(Deserialize)]
+    struct Torrent<'a> {
+        #[serde(borrow)]
+        info: WithRawBytes<Info, ByteBuf<'a>>,
+    }
+
+    let torrent: Torrent<'_> = bencode::from_bytes(buf).map_err(|e| e.into_kind())?;
+    let mut digest = sha1w::Sha1::new();
+    digest.update(torrent.info.raw_bytes.as_ref());
+    Ok(TorrentOutline {
+        info_hash: Id20::new(digest.finish()),
+        file_count: torrent.info.data.files.0,
+    })
+}
+
 fn is_false(b: &bool) -> bool {
     !*b
 }
@@ -305,7 +366,15 @@ impl<BufType: AsRef<[u8]>> ValidatedTorrentMetaV1Info<BufType> {
 
 impl<BufType: AsRef<[u8]>> TorrentMetaV1Info<BufType> {
     pub fn validate(self) -> crate::Result<ValidatedTorrentMetaV1Info<BufType>> {
+        if self.files.as_ref().is_some_and(|f| f.len() > MAX_FILES) {
+            return Err(Error::BadTorrentTooManyFiles);
+        }
         let lengths = Lengths::from_torrent(&self)?;
+        // Memory is claimed for every piece, so there must not be more of them than the torrent
+        // has hashes for.
+        if (self.pieces.as_ref().len() as u64) < lengths.total_pieces() as u64 * 20 {
+            return Err(Error::BadTorrentMissingPieceHashes);
+        }
         let encoding = self.detect_encoding();
         let validated = ValidatedTorrentMetaV1Info {
             encoding,

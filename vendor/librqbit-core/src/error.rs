@@ -16,6 +16,10 @@ pub enum Error {
     BadTorrentZeroPieceLength,
     #[error("torrent has more pieces or chunks than can be counted")]
     BadTorrentTooLarge,
+    #[error("torrent has fewer piece hashes than pieces")]
+    BadTorrentMissingPieceHashes,
+    #[error("torrent has more than {max} files", max = crate::torrent_metainfo::MAX_FILES)]
+    BadTorrentTooManyFiles,
     #[error("invalid piece index {0}")]
     InvalidPieceIndex(u32),
     #[error("no files in torrent")]
