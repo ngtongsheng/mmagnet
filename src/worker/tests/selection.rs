@@ -48,6 +48,7 @@ impl Home {
     }
 
     async fn wait_for_bytes(&self, id: &str, wanted: u64) {
+        self.wait_for(id, downloading).await;
         loop {
             let Ok(Response::Jobs(jobs)) = self.ask(Request::List).await else {
                 panic!("no list");
