@@ -119,6 +119,20 @@ and a browser asks whether it may open rsmagnet.
 `rsmagnet links status` shows what is registered and `rsmagnet links disable` removes it. After moving the program,
 enable again.
 
+## Web seeds
+
+Many torrents name web servers that offer the same files over http or https ("web seeds", BEP 19): `url-list` in a
+.torrent file, `ws=` in a magnet link. rsmagnet downloads from them alongside peers, also when no peer is there, from
+at most 4 of one torrent at a time. There is nothing to set.
+
+- The server sees your IP address and which parts of which files you ask for.
+- The torrent decides which server that is. rsmagnet asks public addresses only, redirects included, never this PC or
+  your local network. A redirect from https to http is not followed.
+- Every piece is checked against the torrent's hashes, as with peers. A web seed that sends 2 wrong pieces is not asked
+  again while the download runs.
+- The VPN lock holds web seeds like all other traffic.
+- A web seed cannot send the file list, so a magnet link still needs a peer for that.
+
 ## Pause, stalls and notifications
 
 A paused download keeps its data and gives up its `max_active` slot. It stays paused over restarts and returns of
@@ -128,7 +142,7 @@ space, then resume.
 A job that does not move says why in the terminal interface, in `status` and as `waiting` with `--json`: it is
 paused, waits for the VPN adapter or for another download to end, asks peers for the file list, checks the data on
 disk, or has received nothing for 30 seconds. Then it says what it knows: no peers found yet, none answers, none has a
-complete copy, or the connected ones send nothing.
+complete copy, or the connected ones send nothing, and for a torrent with web seeds that none of them sends anything.
 
 The background worker shows a Windows notification when a job is done, holds files back, fails or is rejected, when a
 full disk pauses it, and when the VPN lock stops downloads (at most once in 5 minutes). A click on it does nothing.
@@ -137,8 +151,8 @@ rsmagnet's name under `HKCU\Software\Classes\AppUserModelId\rsmagnet`.
 
 ## VPN lock
 
-While the lock is on, all rsmagnet traffic (peers, metadata, DHT, trackers and DNS) leaves through one network adapter
-or not at all. It is off by default and works on Windows only. Connect your VPN, then pick its adapter in the terminal
+While the lock is on, all rsmagnet traffic (peers, metadata, DHT, trackers, web seeds and DNS) leaves through one
+network adapter or not at all. It is off by default and works on Windows only. Connect your VPN, then pick its adapter in the terminal
 interface (`v`) or on the command line:
 
 ```
@@ -225,8 +239,8 @@ What a hostile torrent, peer, tracker or DHT node can do is limited:
   reason, and so is an unsafe path. A .torrent file above 16 MiB is not read.
 - Metadata for a magnet link stops at 16 MiB per peer and 64 MiB per lookup. A tracker reply stops at 2 MiB and 20 s. A
   torrent asks at most 200 trackers and remembers at most 50,000 peers.
-- Trackers, redirects, peers and DHT nodes at addresses that are not public are never contacted: this PC, your local
-  network and other special ranges. There is no setting for it. Under the VPN lock the DNS servers of its adapter are
+- Trackers, web seeds, redirects, peers and DHT nodes at addresses that are not public are never contacted: this PC,
+  your local network and other special ranges. There is no setting for it. Under the VPN lock the DNS servers of its adapter are
   asked, private ones too: Windows names them, not a torrent.
 - No port is opened, so nothing can connect to rsmagnet from outside.
 - A crash inside the BitTorrent code fails that torrent or request, not the background worker.
@@ -236,10 +250,12 @@ starts rsmagnet directly, with no shell in between. Only one magnet link without
 full path of a .torrent file, is taken; anything else only shows an error. Nothing is queued without your confirmation.
 
 What it does not protect against:
-- Your IP address is visible to the peers and trackers you connect to, unless you lock rsmagnet to a working VPN. The
+- Your IP address is visible to the peers, trackers and web seeds you connect to, unless you lock rsmagnet to a working
+  VPN. The
   lock is not a VPN itself and gives no anonymity (see VPN lock for its limits).
 - Your router's public address, and home devices with public IPv6 addresses, count as public. Without the VPN lock,
-  tracker names are looked up by your system's DNS resolver.
+  tracker and web seed names are looked up by your system's DNS resolver.
+- A torrent can make rsmagnet ask any public web server for a path it chooses, as a web seed or a tracker.
 - The background worker runs with your full rights, the BitTorrent code included. A bug there that lets a peer run code
   could read and change your files (`docs/debt.md`).
 - A link you let your browser open makes rsmagnet contact peers and the trackers it names before you confirm anything.
@@ -253,6 +269,18 @@ What it does not protect against:
 
 `bash scripts/check.sh` runs format, clippy and tests. CI runs it on Windows and Linux.
 See `AGENTS.md` for the code layout.
+
+`scripts/benchmark.ps1` (Windows) measures download time, memory and CPU time of rsmagnet and qBittorrent, over
+loopback only:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/benchmark.ps1 -SevenZip <path to 7z.exe>
+```
+
+It fetches the qBittorrent installer with winget, unpacks it with 7-Zip into the temp folder and runs it from there,
+never installed. When it ends it removes everything but the CSV with the runs; `-Keep` leaves the unpacked qBittorrent
+for the next run. A full run writes about 35 GB. Close builds first: a run starts only with 4 GiB of free memory and
+little CPU load. `-Scenarios` and `-Rounds` shorten it. Results are in `docs/findings.md`.
 
 ## Licence
 

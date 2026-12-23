@@ -289,3 +289,28 @@ a detection in a changed or localised format can never be released as `unscanned
 - Nothing is queued before the user confirms on the file picker, and input is ignored until it has been up for 1 s.
 - `rsmagnet links enable|disable|status`, per user. It never replaces another program's registration, and a default
   app chosen in Settings wins.
+
+## 2026-12-23 · loop 10 · web seeds
+- Torrents download from their web seeds (BEP 19) alongside peers. No setting: it is the main fix for a torrent that
+  nobody seeds.
+- The code is rqbit pull request 739 in our engine copy, not an implementation of our own. Its test servers and interop
+  tests are left out.
+- The pull request had no address check. Every request now asks the session's URL filter first, the one trackers use:
+  an IP address in a web seed's URL would otherwise reach local services, or go around the VPN lock. Redirects follow
+  the tracker rules.
+- A file's URL is made per request, so a hostile torrent cannot claim memory with many files and long names.
+- A web seed that fails or has nothing to do gives its slot, one of 4 per torrent, to the one that waited longest.
+- Idle HTTP connections close after 2.5 s. The client looks once per timeout, so a paused job is disconnected within 5 s.
+- The .torrent file made from a magnet link keeps the link's `ws=` addresses, so they survive a restart.
+- A stalled download says that no web seed delivers. A server's own error text is not shown: a stranger writes it.
+
+## 2026-12-23 · loop 10 · speed against qBittorrent
+- Target, on a loopback test: at most 10 % more time than qBittorrent and no more memory. Met in all three scenarios
+  (`docs/findings.md`). Public swarms differ from run to run, so nothing is compared on them.
+- qBittorrent is fetched by winget, unpacked and run with its own profile, never installed: an install needs admin
+  rights and changes the registry and the firewall.
+- The benchmark's worker runs inside a test program with the test network. The shipped program has no switch for that.
+- Two causes were fixed: the body of a web seed's answer is read ahead of writing and checking, at most 8 MiB per
+  session, and pieces are hashed with `aws-lc-rs`, already there for HTTPS. Every piece is still read back from disk and
+  checked before it counts.
+- The next cause, one write call for each 16 KiB block, stays (`docs/debt.md`). CPU time is not part of the target.
