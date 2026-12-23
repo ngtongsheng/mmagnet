@@ -10,10 +10,13 @@ anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 dirs = "7"
 fs4 = "1.1.1"
+# Asks the DNS servers of one network adapter. The system resolver may use any adapter.
+hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio"] }
 interprocess = { version = "2.4.11", features = ["tokio"] }
 librqbit = "9.1.0"
-# Only for its error type: it tells an unsafe file list apart from a network failure.
+# For types that librqbit does not export: its error, the torrent outline and the name lookup.
 librqbit-core = { version = "9.1.0", default-features = false }
+librqbit-dualstack-sockets = "0.7.0"
 magika = "1.1.0"
 # magika leaves ONNX Runtime linking to the binary. These are ort's default features (it downloads
 # a prebuilt runtime) minus copy-dylibs, whose build script breaks on cargo's current build-dir layout.
@@ -34,6 +37,8 @@ serde_json = "1"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 toml = "1"
 toml_edit = "0.25.22"
+# Trusted roots for HTTPS through one adapter, where Windows must not check certificates itself.
+webpki-root-certs = "1"
 
 # Our own copy of the engine, so it can be patched. See vendor/PATCHES.md.
 [patch.crates-io]
@@ -53,5 +58,4 @@ widestring = "1"
 unsafe_code = "forbid"
 
 [dev-dependencies]
-librqbit-dualstack-sockets = "0.7.0"
 tempfile = "3"

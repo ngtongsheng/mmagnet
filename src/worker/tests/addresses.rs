@@ -15,7 +15,7 @@ use crate::safety::addresses::AddressRule;
 const FIRST: Ipv4Addr = Ipv4Addr::LOCALHOST;
 const SECOND: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 2);
 /// How long a refused address must stay silent.
-const SILENCE: Duration = Duration::from_secs(2);
+pub(super) const SILENCE: Duration = Duration::from_secs(2);
 
 const ONLY_FIRST: AddressRule = |ip| ip == FIRST;
 const ONLY_SECOND: AddressRule = |ip| ip == SECOND;
@@ -23,8 +23,11 @@ const ANY: AddressRule = |_| true;
 
 /// A server that reports every connection. It reads one HTTP request from each if it has a reply,
 /// and hangs up.
-fn tcp_server(ip: Ipv4Addr, reply: Option<Vec<u8>>) -> (SocketAddr, Receiver<()>) {
-    let listener = TcpListener::bind((ip, 0)).expect("listen");
+pub(super) fn tcp_server(
+    ip: impl Into<IpAddr>,
+    reply: Option<Vec<u8>>,
+) -> (SocketAddr, Receiver<()>) {
+    let listener = TcpListener::bind((ip.into(), 0)).expect("listen");
     let address = listener.local_addr().expect("address");
     let (visit, visits) = mpsc::channel();
     thread::spawn(move || {
@@ -48,7 +51,7 @@ fn bind(ip: Ipv4Addr) -> UdpSocket {
 }
 
 /// A server that reports every packet and answers with what `reply` makes of it.
-fn udp_server(
+pub(super) fn udp_server(
     socket: UdpSocket,
     reply: impl Fn(&[u8]) -> Option<Vec<u8>> + Send + 'static,
 ) -> (SocketAddr, Receiver<()>) {
@@ -83,12 +86,12 @@ fn naming(peer: SocketAddr) -> Vec<u8> {
     [&head[..], &compact(peer), b"e"].concat()
 }
 
-fn redirect_to(url: &str) -> Vec<u8> {
+pub(super) fn redirect_to(url: &str) -> Vec<u8> {
     let head = "HTTP/1.1 302 Found\r\nContent-Length: 0\r\nConnection: close";
     format!("{head}\r\nLocation: {url}\r\n\r\n").into_bytes()
 }
 
-fn link(info_hash: &str, trackers: &[String]) -> String {
+pub(super) fn link(info_hash: &str, trackers: &[String]) -> String {
     let mut link = format!("magnet:?xt=urn:btih:{info_hash}");
     for tracker in trackers {
         link += &format!("&tr={tracker}");

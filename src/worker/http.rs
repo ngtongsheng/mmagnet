@@ -3,35 +3,61 @@
 use std::net::IpAddr;
 
 use anyhow::Context;
+use librqbit_core::name_lookup::NameLookup;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::redirect::{Attempt, Policy};
-use reqwest::{Client, Url};
+use reqwest::{Certificate, Client, Url};
+use webpki_root_certs::TLS_SERVER_ROOT_CERTS;
 
+use super::route::{Route, reachable};
 use crate::safety::addresses::AddressRule;
 
 const MAX_REDIRECTS: usize = 5;
 
 /// A client that connects only to addresses that `rule` allows. Exception: an IP address in the
 /// first URL of a request is the caller's to check, with [`permits`].
-pub fn client(rule: AddressRule) -> anyhow::Result<Client> {
+///
+/// With a `route`, everything leaves through its adapter. The client can be held to one address
+/// only, so it connects to one IP family: the one of [`Sources::for_http`].
+///
+/// [`Sources::for_http`]: super::route::Sources::for_http
+pub fn client(rule: AddressRule, route: Option<&Route>) -> anyhow::Result<Client> {
+    let sources = route.map(|route| route.sources().for_http());
+    let rule = reachable(rule, sources);
     let redirects = Policy::custom(move |attempt: Attempt| {
         match check_redirect(attempt.url(), attempt.previous(), rule) {
             Ok(()) => attempt.follow(),
             Err(problem) => attempt.error(problem),
         }
     });
-    Client::builder()
+    let mut builder = Client::builder()
         .user_agent(librqbit::client_name_and_version())
         // A proxy would look names up itself, unchecked.
         .no_proxy()
-        .dns_resolver(CheckedDns { rule })
-        .redirect(redirects)
-        .build()
-        .context("cannot build the HTTP client")
+        .dns_resolver(CheckedDns {
+            lookup: route.map_or_else(NameLookup::system, |route| route.names().clone()),
+            rule,
+        })
+        .redirect(redirects);
+    if let Some(sources) = sources {
+        builder = builder
+            .local_address(sources.first())
+            // Windows would ask the certificate's issuer whether it was revoked, and fetch missing
+            // certificates, through any adapter.
+            .tls_certs_only(built_in_roots()?);
+    }
+    builder.build().context("cannot build the HTTP client")
+}
+
+fn built_in_roots() -> anyhow::Result<Vec<Certificate>> {
+    TLS_SERVER_ROOT_CERTS
+        .iter()
+        .map(|root| Certificate::from_der(root).context("bad built-in root certificate"))
+        .collect()
 }
 
 /// Whether a URL may be asked for, as far as that shows without a DNS lookup.
-pub fn permits(url: &Url, rule: AddressRule) -> bool {
+pub fn permits(url: &Url, rule: impl Fn(IpAddr) -> bool) -> bool {
     let Some(host) = url.host_str() else {
         return false;
     };
@@ -45,7 +71,11 @@ pub fn permits(url: &Url, rule: AddressRule) -> bool {
 
 /// `previous` starts with the URL that was asked for. reqwest itself refuses other schemes than
 /// http and https.
-fn check_redirect(next: &Url, previous: &[Url], rule: AddressRule) -> Result<(), &'static str> {
+fn check_redirect(
+    next: &Url,
+    previous: &[Url],
+    rule: impl Fn(IpAddr) -> bool,
+) -> Result<(), &'static str> {
     if previous.len() > MAX_REDIRECTS {
         return Err("too many redirects");
     }
@@ -53,25 +83,29 @@ fn check_redirect(next: &Url, previous: &[Url], rule: AddressRule) -> Result<(),
         return Err("redirect from https to http");
     }
     if !permits(next, rule) {
-        return Err("redirect to a local address");
+        return Err("redirect to an address that may not be contacted");
     }
     Ok(())
 }
 
 /// Looks a name up once and hands on only allowed addresses. The client connects to exactly those.
-struct CheckedDns {
-    rule: AddressRule,
+struct CheckedDns<R> {
+    lookup: NameLookup,
+    rule: R,
 }
 
-impl Resolve for CheckedDns {
+impl<R: Fn(IpAddr) -> bool + Copy + Send + Sync + 'static> Resolve for CheckedDns<R> {
     fn resolve(&self, name: Name) -> Resolving {
         let rule = self.rule;
+        let lookup = self.lookup.clone();
         Box::pin(async move {
             // The client puts in the port.
-            let found = tokio::net::lookup_host((name.as_str(), 0)).await?;
-            let allowed: Vec<_> = found.filter(|address| rule(address.ip())).collect();
+            let mut allowed = lookup.lookup(name.as_str(), 0).await?;
+            allowed.retain(|address| rule(address.ip()));
             if allowed.is_empty() {
-                return Err(format!("{} has no public address", name.as_str()).into());
+                return Err(
+                    format!("{} has no address that may be contacted", name.as_str()).into(),
+                );
             }
             Ok(Box::new(allowed.into_iter()) as Addrs)
         })

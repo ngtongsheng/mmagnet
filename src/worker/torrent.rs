@@ -23,6 +23,7 @@ use tokio::sync::{Mutex, MutexGuard, OnceCell};
 use tokio::time::MissedTickBehavior;
 
 use super::ipc::Progress;
+use super::route::{Route, reachable};
 use super::{http, lock};
 use crate::config::Config;
 use crate::safety::addresses::{AddressRule, allows, is_public};
@@ -151,13 +152,36 @@ pub fn parse_magnet(link: &str) -> anyhow::Result<(String, Option<String>)> {
 
 /// Makes a session contact only addresses that `rule` allows: peers, DHT nodes and trackers.
 pub(super) fn guard(options: SessionOptions, rule: AddressRule) -> anyhow::Result<SessionOptions> {
-    Ok(SessionOptions {
+    guard_on(options, rule, None)
+}
+
+/// Like [`guard`]. With a `route`, the session also uses only its adapter, for names too, and no
+/// address of an IP family that the adapter lacks.
+pub(super) fn guard_on(
+    options: SessionOptions,
+    rule: AddressRule,
+    route: Option<&Route>,
+) -> anyhow::Result<SessionOptions> {
+    let sources = route.map(Route::sources);
+    let udp = reachable(rule, sources);
+    let http = reachable(rule, sources.map(|sources| sources.for_http()));
+    let mut options = SessionOptions {
         // Asked before every connection to a peer and every UDP packet.
-        outbound_policy: Some(OutboundPolicy::new(move |address| allows(rule, address))),
-        tracker_url_filter: Some(Arc::new(move |url| http::permits(url, rule))),
-        http_client: Some(http::client(rule)?),
+        outbound_policy: Some(OutboundPolicy::new(move |address| {
+            allows(rule, address) && udp(address.ip())
+        })),
+        tracker_url_filter: Some(Arc::new(move |url| match url.scheme() {
+            "udp" => http::permits(url, udp),
+            _ => http::permits(url, http),
+        })),
+        http_client: Some(http::client(rule, route)?),
         ..options
-    })
+    };
+    if let Some(route) = route {
+        options.bind_device = Some(route.device().clone());
+        options.name_lookup = Some(route.names().clone());
+    }
+    Ok(options)
 }
 
 pub struct Torrents {
