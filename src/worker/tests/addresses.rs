@@ -18,8 +18,8 @@ const SECOND: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 2);
 pub(super) const SILENCE: Duration = Duration::from_secs(2);
 
 const ONLY_FIRST: AddressRule = |ip| ip == FIRST;
-const ONLY_SECOND: AddressRule = |ip| ip == SECOND;
-const ANY: AddressRule = |_| true;
+pub(super) const ONLY_SECOND: AddressRule = |ip| ip == SECOND;
+pub(super) const ANY: AddressRule = |_| true;
 
 /// A server that reports every connection. It reads one HTTP request from each if it has a reply,
 /// and hangs up.
@@ -99,7 +99,10 @@ pub(super) fn link(info_hash: &str, trackers: &[String]) -> String {
     link
 }
 
-async fn guarded_session(rule: AddressRule, bootstrap: Option<SocketAddr>) -> Arc<Session> {
+pub(super) async fn guarded_session(
+    rule: AddressRule,
+    bootstrap: Option<SocketAddr>,
+) -> Arc<Session> {
     let options = SessionOptions {
         dht: bootstrap.map(|node| DhtSessionConfig {
             bootstrap_addrs: Some(vec![node.to_string()]),

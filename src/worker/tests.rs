@@ -26,6 +26,7 @@ mod selection;
 mod stall;
 mod sweep;
 mod vpn;
+mod web_seeds;
 
 const LIMIT: Duration = Duration::from_secs(60);
 const NEVER_IDLE: Duration = Duration::from_secs(600);
