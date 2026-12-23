@@ -22,6 +22,7 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `src/main.rs` | the `rsmagnet` binary; `rsmagnet worker` runs the background worker |
 | `vendor/` | patched copy of five rqbit crates; origin, patches and update steps in `vendor/PATCHES.md` |
 | `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs |
+| `scripts/benchmark.ps1` | speed, memory and CPU time against an unpacked, never installed qBittorrent, loopback only; its rsmagnet side is `tests/speed.rs` |
 | `deny.toml` | allowed licences and sources, ignored advisories; CI runs `cargo deny check`, `.github/workflows/audit.yml` looks for advisories daily |
 | `skills/rsmagnet/SKILL.md` | agent skill: how an assistant drives the CLI with `--json` and what it must never do |
 | `README.md` | install, use, configuration, threat model, licence |

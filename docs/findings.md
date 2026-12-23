@@ -203,3 +203,68 @@ The size is that of the working spike without its probes. Dropping the switch be
 engine (108 lines) would still leave it well above 500.
 
 Verdict: no-go, because the work does not fit one task (872 added lines against about 500). All other conditions are met.
+
+# Loop 10-speed task 04: rsmagnet against qBittorrent
+
+Run 2026-12-23 on Windows 11 (20-thread desktop CPU, 32 GB) with `scripts/benchmark.ps1`. Release build of rsmagnet
+with rustc 1.100.1 and the patched librqbit 9.1.0; qBittorrent 5.3.1, unpacked from its installer and never installed.
+
+## Settings
+
+- rsmagnet: the defaults. The worker runs inside `tests/speed.rs` with the test network, real Magika and Defender.
+- qBittorrent: a new profile per run. Bound to 127.0.0.1 without incoming port from outside: no UPnP, DHT, LSD or PeX.
+  TCP only, encryption off, refresh every 100 ms, started hidden. Also off, so that a run asks and fetches nothing:
+  update check, notifications, peer country lookup (on by default, and it downloads a database). Else defaults.
+- Per scenario 5 rounds, one run of each program per round, the order swapped every round. Every run has a new program,
+  folder and profile. The source data is in the file cache. A run starts with at least 4 GiB free and CPU load below
+  20 %; it had 7.6 to 12.4 GiB free and 2 to 18 % load. No run was thrown away.
+
+## Scenarios
+
+| Name | Source | Data |
+|---|---|---|
+| `fast` | 4 seeders on loopback, no limit | 2 GiB |
+| `distant` | 10 seeders, 2 MiB/s each, 80 ms round trip | 512 MiB |
+| `web` | one local web server as web seed, no peer | 1 GiB |
+
+## Results
+
+Median of 5 runs, lowest and highest in brackets. Time is from adding the torrent until all data is verified, without
+rsmagnet's safety checks. Memory is the peak of the downloading process; source CPU is that of the seeders or server.
+
+| Scenario | Program | Time s | Private MiB | Working set MiB | CPU s | Source CPU s |
+|---|---|---|---|---|---|---|
+| `fast` | rsmagnet | 2.83 (2.83-2.93) | 7.8 (7.3-23.9) | 18.8 (18.2-44.9) | 9.29 (9.11-9.62) | 5.56 (5.14-5.89) |
+| `fast` | qBittorrent | 2.21 (2.16-2.25) | 63 (56.3-76.6) | 90.9 (84.2-104.4) | 2.70 (2.66-2.81) | 4.95 (4.59-5.44) |
+| `distant` | rsmagnet | 25.39 (25.36-25.40) | 9.5 (9.3-10.2) | 20.6 (20.1-21.1) | 4.53 (3.77-5.31) | 8.44 (5.81-10.12) |
+| `distant` | qBittorrent | 27.93 (27.89-28.04) | 28.8 (27.7-29.4) | 56.7 (55.7-57.3) | 2.23 (1.77-2.61) | 6.45 (5.88-7.28) |
+| `web` | rsmagnet | 4.85 (4.60-5.16) | 7.8 (6.9-22.1) | 18.3 (17.8-43.3) | 2.36 (2.25-2.97) | 0.48 (0.33-0.62) |
+| `web` | qBittorrent | 3.05 (3.03-3.37) | 43.5 (42.8-45.5) | 71.4 (70.7-73.4) | 1.05 (0.80-1.52) | 0.38 (0.28-0.53) |
+
+rsmagnet's safety checks took another 0.56 s (`fast`), 0.20 s (`distant`) and 0.30 s (`web`) at the median. With
+them its peak private memory was 22 to 25 MiB.
+
+## Target (at most 10 % more time, no more memory)
+
+| Scenario | Time against qBittorrent | Memory | Met |
+|---|---|---|---|
+| `fast` | +28 % | less | **no** |
+| `distant` | -9 % | less | yes |
+| `web` | +59 % | less | **no** |
+
+rsmagnet also used 3.4 times the CPU time of qBittorrent in `fast`, and twice as much in the other two. CPU time is not
+part of the target.
+
+## Spread and limits
+
+- All times are within 15 % of their median. Memory and CPU time are not everywhere. In 2 runs of `fast` and 2 of `web`
+  rsmagnet's memory peak includes part of the safety checks, which load Magika: the script knows the end of the
+  download only to some tens of milliseconds, and the checks start right after it. The medians are not affected.
+- Samples are taken every 250 ms, so a short peak can be missed.
+- Both programs are asked for progress every 50 ms; qBittorrent's figures are up to 100 ms old. That is up to about
+  7 % of its time in `fast`.
+- qBittorrent gets its peers through its web interface after the torrent is added; rsmagnet has them from the start.
+  The round trip is part of qBittorrent's time.
+- The seeders run rsmagnet's engine. Loopback only: no real network, and both programs write through the file cache.
+  Defender's real-time protection scans what both programs write.
+- One PC, which also ran other programs (an idle local AI server among them).
