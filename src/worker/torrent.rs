@@ -16,15 +16,16 @@ use librqbit::dht::{DhtPersistenceConfig, Id20};
 use librqbit::limits::LimitsConfig;
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, Magnet, ManagedTorrent,
-    Session, SessionOptions, ValidatedTorrentMetaV1Info, torrent_from_bytes,
+    OutboundPolicy, Session, SessionOptions, ValidatedTorrentMetaV1Info, torrent_from_bytes,
 };
 use librqbit_core::torrent_metainfo::{MAX_FILES, torrent_outline};
 use tokio::sync::{Mutex, MutexGuard, OnceCell};
 use tokio::time::MissedTickBehavior;
 
 use super::ipc::Progress;
-use super::lock;
+use super::{http, lock};
 use crate::config::Config;
+use crate::safety::addresses::{AddressRule, allows, is_public};
 use crate::safety::paths::{EntryKind, TorrentEntry};
 
 const KIBIBYTE: NonZeroU32 = NonZeroU32::new(1024).unwrap();
@@ -33,7 +34,7 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(500);
 /// Where peers come from.
 #[derive(Debug, Clone)]
 pub enum Network {
-    /// DHT and the torrent's trackers.
+    /// DHT and the torrent's trackers, at public addresses only.
     Public,
     /// These addresses only: no DHT, no trackers. For tests.
     Peers(Vec<SocketAddr>),
@@ -148,6 +149,17 @@ pub fn parse_magnet(link: &str) -> anyhow::Result<(String, Option<String>)> {
     Ok((info_hash.as_string(), magnet.name))
 }
 
+/// Makes a session contact only addresses that `rule` allows: peers, DHT nodes and trackers.
+pub(super) fn guard(options: SessionOptions, rule: AddressRule) -> anyhow::Result<SessionOptions> {
+    Ok(SessionOptions {
+        // Asked before every connection to a peer and every UDP packet.
+        outbound_policy: Some(OutboundPolicy::new(move |address| allows(rule, address))),
+        tracker_url_filter: Some(Arc::new(move |url| http::permits(url, rule))),
+        http_client: Some(http::client(rule)?),
+        ..options
+    })
+}
+
 pub struct Torrents {
     /// Opened by the first job that needs it: an idle worker makes no connections.
     session: OnceCell<Arc<Session>>,
@@ -169,30 +181,37 @@ impl Torrents {
         }
     }
 
-    async fn session(&self) -> anyhow::Result<&Arc<Session>> {
-        let open = || async {
-            let public = matches!(self.network, Network::Public);
-            let options = SessionOptions {
-                dht: public.then(|| DhtSessionConfig {
-                    persistence: Some(DhtPersistenceConfig {
-                        config_filename: Some(self.dht_file.clone()),
-                        ..Default::default()
-                    }),
+    pub(super) fn options(&self) -> anyhow::Result<SessionOptions> {
+        let public = matches!(self.network, Network::Public);
+        let options = SessionOptions {
+            dht: public.then(|| DhtSessionConfig {
+                persistence: Some(DhtPersistenceConfig {
+                    config_filename: Some(self.dht_file.clone()),
                     ..Default::default()
                 }),
-                disable_trackers: !public,
-                disable_local_service_discovery: true,
-                // No open port, so no port forwarding and no firewall prompt either.
-                listen: None,
-                persistence: None,
-                ratelimits: LimitsConfig {
-                    upload_bps: Some(*lock(&self.upload_limit)),
-                    download_bps: None,
-                },
                 ..Default::default()
-            };
-            Session::new_with_opts(self.quarantine_dir.clone(), options).await
+            }),
+            disable_trackers: !public,
+            disable_local_service_discovery: true,
+            // No open port, so no port forwarding and no firewall prompt either.
+            listen: None,
+            persistence: None,
+            ratelimits: LimitsConfig {
+                upload_bps: Some(*lock(&self.upload_limit)),
+                download_bps: None,
+            },
+            ..Default::default()
         };
+        if public {
+            guard(options, is_public)
+        } else {
+            Ok(options)
+        }
+    }
+
+    async fn session(&self) -> anyhow::Result<&Arc<Session>> {
+        let open =
+            || async { Session::new_with_opts(self.quarantine_dir.clone(), self.options()?).await };
         let session = self
             .session
             .get_or_try_init(open)

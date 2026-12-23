@@ -2,6 +2,7 @@
 //! TUI are clients of it.
 
 mod delete;
+mod http;
 pub mod ipc;
 mod panic;
 pub mod queue;

@@ -13,6 +13,7 @@ use crate::gate::scanner::ScanOutcome;
 use crate::safety::allowlist::Allowlist;
 use queue::tests::{ALL_STATES, plant};
 
+mod addresses;
 mod delete;
 mod hostile;
 mod limits;

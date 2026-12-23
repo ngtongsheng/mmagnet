@@ -3036,6 +3036,7 @@ dependencies = [
  "magika",
  "ort",
  "ratatui",
+ "reqwest",
  "serde",
  "serde_json",
  "tempfile",
