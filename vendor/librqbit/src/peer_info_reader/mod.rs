@@ -1,4 +1,11 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    net::SocketAddr,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 use anyhow::Context;
 use bencode::from_bytes;
@@ -31,6 +38,47 @@ use crate::{
     stream_connect::{ConnectionKind, StreamConnector},
 };
 
+/// The largest metadata that is taken from a peer.
+const MAX_METADATA_SIZE: u32 = 16 << 20;
+
+/// The most bytes of metadata that all peers of one lookup hold together. Room for several peers
+/// with metadata of the largest size, so some always get to the end.
+const MAX_LOOKUP_BYTES: usize = 64 << 20;
+
+/// How many metadata pieces are asked for ahead.
+const REQUEST_WINDOW: usize = 16;
+
+/// Bytes of metadata received in one lookup and still held, over all its peers.
+#[derive(Default)]
+pub(crate) struct LookupBytes(AtomicUsize);
+
+/// One peer's part of [`LookupBytes`], given back on drop.
+struct HeldBytes {
+    lookup: Arc<LookupBytes>,
+    held: usize,
+}
+
+impl HeldBytes {
+    fn new(lookup: Arc<LookupBytes>) -> Self {
+        Self { lookup, held: 0 }
+    }
+
+    fn add(&mut self, bytes: usize) -> anyhow::Result<()> {
+        let before = self.lookup.0.fetch_add(bytes, Ordering::Relaxed);
+        self.held += bytes;
+        if before + bytes > MAX_LOOKUP_BYTES {
+            anyhow::bail!("the peers of this lookup hold too much metadata");
+        }
+        Ok(())
+    }
+}
+
+impl Drop for HeldBytes {
+    fn drop(&mut self) {
+        self.lookup.0.fetch_sub(self.held, Ordering::Relaxed);
+    }
+}
+
 pub(crate) async fn read_metainfo_from_peer(
     addr: SocketAddr,
     peer_id: Id20,
@@ -39,6 +87,7 @@ pub(crate) async fn read_metainfo_from_peer(
     spawner: BlockingSpawner,
     connector: Arc<StreamConnector>,
     client_name_and_version: String,
+    lookup: Arc<LookupBytes>,
 ) -> anyhow::Result<TorrentAndInfoBytes> {
     let (result_tx, result_rx) = tokio::sync::oneshot::channel::<
         Result<(TorrentMetaV1Info<ByteBufOwned>, ByteBufOwned), bencode::DeserializeError>,
@@ -51,6 +100,7 @@ pub(crate) async fn read_metainfo_from_peer(
         result_tx: Mutex::new(Some(result_tx)),
         locked: RwLock::new(None),
         client_name_and_version,
+        lookup,
     };
     let connection = PeerConnection::new(
         addr,
@@ -75,30 +125,46 @@ pub(crate) async fn read_metainfo_from_peer(
     }
 }
 
-#[derive(Default)]
 struct HandlerLocked {
     metadata_size: u32,
     total_pieces: usize,
-    buffer: Vec<u8>,
-    received_pieces: Vec<bool>,
+    // Only what was received: the size is just a claim.
+    pieces: BTreeMap<u32, Box<[u8]>>,
+    requested: usize,
+    held: HeldBytes,
 }
 
 impl HandlerLocked {
-    fn new(metadata_size: u32) -> anyhow::Result<Self> {
-        if metadata_size > 32 * 1024 * 1024 {
+    fn new(metadata_size: u32, lookup: Arc<LookupBytes>) -> anyhow::Result<Self> {
+        if metadata_size > MAX_METADATA_SIZE {
             anyhow::bail!("metadata size {} is too big", metadata_size);
         }
-        let buffer = vec![0u8; metadata_size as usize];
         let total_pieces: usize = (metadata_size as u64)
             .div_ceil(CHUNK_SIZE as u64)
             .try_into()?;
-        let received_pieces = vec![false; total_pieces];
         Ok(Self {
             metadata_size,
-            received_pieces,
-            buffer,
             total_pieces,
+            pieces: BTreeMap::new(),
+            requested: 0,
+            held: HeldBytes::new(lookup),
         })
+    }
+    /// The next piece to ask for, if there is one left.
+    fn next_request(&mut self) -> Option<u32> {
+        if self.requested == self.total_pieces {
+            return None;
+        }
+        let piece = u32::try_from(self.requested).ok()?;
+        self.requested += 1;
+        Some(piece)
+    }
+    fn into_bytes(self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(self.metadata_size as usize);
+        for piece in self.pieces.into_values() {
+            bytes.extend_from_slice(&piece);
+        }
+        bytes
     }
     fn piece_size(&self, index: u32) -> usize {
         if index as usize == self.total_pieces - 1 {
@@ -118,7 +184,6 @@ impl HandlerLocked {
         if piece as usize >= self.total_pieces {
             anyhow::bail!("wrong index");
         }
-        let offset = (piece * CHUNK_SIZE) as usize;
         let size = self.piece_size(piece);
         if d.len() != size {
             anyhow::bail!(
@@ -128,16 +193,20 @@ impl HandlerLocked {
                 d.len()
             );
         }
-        if self.received_pieces[piece as usize] {
+        if self.pieces.contains_key(&piece) {
             anyhow::bail!("already received piece {}", piece);
         }
-        d.copy_to_slice(&mut self.buffer[offset..offset + d.len()]);
-        self.received_pieces[piece as usize] = true;
+        self.held.add(size)?;
+        let mut data = vec![0u8; size].into_boxed_slice();
+        d.copy_to_slice(&mut data);
+        self.pieces.insert(piece, data);
 
-        if self.received_pieces.iter().all(|p| *p) {
+        if self.pieces.len() == self.total_pieces {
             // check metadata
             let mut hash = Sha1::new();
-            hash.update(&self.buffer);
+            for data in self.pieces.values() {
+                hash.update(data);
+            }
             if hash.finish() != info_hash.0 {
                 anyhow::bail!("info checksum invalid");
             }
@@ -161,6 +230,17 @@ struct Handler {
     >,
     locked: RwLock<Option<HandlerLocked>>,
     client_name_and_version: String,
+    lookup: Arc<LookupBytes>,
+}
+
+impl Handler {
+    fn request(&self, piece: u32) -> anyhow::Result<()> {
+        self.writer_tx
+            .send(WriterRequest::Message(Message::Extended(
+                ExtendedMessage::UtMetadata(UtMetadata::Request(piece)),
+            )))?;
+        Ok(())
+    }
 }
 
 impl PeerConnectionHandler for Handler {
@@ -185,14 +265,19 @@ impl PeerConnectionHandler for Handler {
         trace!("{}: received message: {:?}", self.addr, msg);
 
         if let Message::Extended(ExtendedMessage::UtMetadata(UtMetadata::Data(utdata))) = msg {
-            let piece_ready = self
-                .locked
-                .write()
-                .as_mut()
-                .context("metadata piece before the extended handshake")?
-                .record_piece(&utdata, &self.info_hash)?;
+            let (piece_ready, next) = {
+                let mut locked = self.locked.write();
+                let inner = locked
+                    .as_mut()
+                    .context("metadata piece before the extended handshake")?;
+                let ready = inner.record_piece(&utdata, &self.info_hash)?;
+                (ready, inner.next_request())
+            };
+            if let Some(piece) = next {
+                self.request(piece)?;
+            }
             if piece_ready {
-                let buf = Bytes::from(self.locked.write().take().unwrap().buffer);
+                let buf = Bytes::from(self.locked.write().take().unwrap().into_bytes());
                 let info = from_bytes::<TorrentMetaV1Info<ByteBuf>>(&buf)
                     .map(|i| {
                         use clone_to_owned::CloneToOwned;
@@ -246,16 +331,15 @@ impl PeerConnectionHandler for Handler {
         self.writer_tx
             .send(WriterRequest::Message(Message::Interested))?;
 
-        let inner = HandlerLocked::new(metadata_size)?;
-        let total_pieces = inner.total_pieces;
+        let mut inner = HandlerLocked::new(metadata_size, self.lookup.clone())?;
+        let first: Vec<u32> = std::iter::from_fn(|| inner.next_request())
+            .take(REQUEST_WINDOW)
+            .collect();
 
         self.locked.write().replace(inner);
 
-        for i in 0..total_pieces {
-            self.writer_tx
-                .send(WriterRequest::Message(Message::Extended(
-                    ExtendedMessage::UtMetadata(UtMetadata::Request(i.try_into()?)),
-                )))?;
+        for piece in first {
+            self.request(piece)?;
         }
         Ok(())
     }
@@ -296,6 +380,7 @@ mod tests {
             result_tx: Mutex::new(Some(result_tx)),
             locked: RwLock::new(None),
             client_name_and_version: "test".to_owned(),
+            lookup: Default::default(),
         };
         (handler, writer_rx)
     }

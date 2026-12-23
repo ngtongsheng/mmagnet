@@ -26,6 +26,7 @@ Left out of the published crates because the build does not need them: `webui/`,
 | `librqbit/src/torrent_state/live/mod.rs` | peer exchange: at most 50 added and 50 dropped peers per message and 1000 per connection; one sending task per connection | a peer could name peers without end | pull request ikatson/rqbit#776 by Ahmed Nefzaoui, commit `43a403765`, open |
 | `librqbit/src/peer_info_reader/mod.rs` | a metadata piece before the extended handshake, and a size of 0, are errors; a second handshake changes nothing | a peer could cause a panic | pull request ikatson/rqbit#776 by Ahmed Nefzaoui, commit `199a0363e`, open |
 | `librqbit/src/session.rs` | peers asked for a magnet link's metadata are held to the blocklist and allowlist | only the download's own connections were | pull request ikatson/rqbit#776 by Ahmed Nefzaoui, commit `4a225944b`, open |
+| `librqbit/src/{peer_info_reader/mod,dht_utils}.rs` | metadata pieces are stored as they arrive and asked for 16 at a time; at most 16 MiB per peer and 64 MiB per lookup; new peer addresses wait while 128 peers are asked | memory followed the size a peer claims, up to 32 MiB for each of 128 peers, and the queue of addresses had no limit | own patch, not sent |
 
 Code taken from an upstream pull request is credited in its row. Never copy code from GPL or AGPL projects.
 

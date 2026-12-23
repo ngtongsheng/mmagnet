@@ -12,6 +12,9 @@ use crate::{
 };
 use librqbit_core::hash_id::Id20;
 
+/// How many peers one lookup asks at the same time.
+const MAX_CONCURRENT_PEERS: usize = 128;
+
 #[derive(Debug)]
 #[allow(clippy::large_enum_variant)]
 pub enum ReadMetainfoResult<Rx> {
@@ -39,12 +42,14 @@ pub async fn read_metainfo_from_peer_receiver<A: Stream<Item = SocketAddr> + Unp
     let mut seen = HashSet::<SocketAddr>::new();
     let mut addrs = addrs_stream;
 
-    let semaphore = tokio::sync::Semaphore::new(128);
+    let semaphore = tokio::sync::Semaphore::new(MAX_CONCURRENT_PEERS);
+    let lookup = Arc::new(peer_info_reader::LookupBytes::default());
 
     let read_info_guarded = |addr| {
         let semaphore = &semaphore;
         let connector = connector.clone();
         let client_name_and_version = client_name_and_version.clone();
+        let lookup = lookup.clone();
         async move {
             let token = semaphore.acquire().await?;
             let ret = peer_info_reader::read_metainfo_from_peer(
@@ -57,6 +62,7 @@ pub async fn read_metainfo_from_peer_receiver<A: Stream<Item = SocketAddr> + Unp
                 BlockingSpawner::new(1),
                 connector,
                 client_name_and_version,
+                lookup,
             )
             .instrument(debug_span!("read_metainfo_from_peer", ?addr))
             .await
@@ -91,7 +97,8 @@ pub async fn read_metainfo_from_peer_receiver<A: Stream<Item = SocketAddr> + Unp
                 }
             }
 
-            next_addr = addrs.next(), if !addrs_completed => {
+            // Addresses beyond that wait in the stream, not here: there can be any number of them.
+            next_addr = addrs.next(), if !addrs_completed && unordered.len() < MAX_CONCURRENT_PEERS => {
                 match next_addr {
                     Some(addr) => {
                         if seen.insert(addr) {
