@@ -128,3 +128,78 @@ value under `HKCU\...\Run` is `conhost.exe --headless "<home>\.cargo\bin\rsmagne
 
 A real logon, the default folders (`<Downloads>/rsmagnet`; every run used `RSMAGNET_HOME`), the upload cap against
 public peers, and a download or magnet preview started in the TUI. CI has not run these tests.
+
+# Loop 7 task 05: worker with fewer rights
+
+Run 2026-12-23 on Windows 11 (build 26300) with Rust 1.100.1, not elevated. The spike split the worker on a throwaway
+copy and is not merged.
+
+## Comparison
+
+| Way | Reading the user's files | Writing the user's files | Result for rsmagnet |
+|---|---|---|---|
+| Low integrity level | **allowed** (tried) | blocked (tried) | Fails: SSH keys and browser data stay readable |
+| Restricted token | blocked only with restricting SIDs; not with `WRITE_RESTRICTED` (from the API's rules, not tried) | blocked | Not tried: it leaves the network open, and AppContainer covers both |
+| AppContainer, whole worker | blocked | blocked | Cannot work: the same process has to write to Downloads and answer on the owner's pipe |
+| AppContainer for BitTorrent, normal process for the rest | blocked (tried) | blocked (tried) | Works, see below |
+
+The split: `rsmagnet worker` keeps the queue, pipe, Magika, Defender, moving files and the Recycle Bin. It starts
+`rsmagnet engine` in an AppContainer with the one capability `internetClient`, in a job that allows one process and
+ends with the worker. They talk in JSON lines over stdin and stdout. The engine may write to the quarantine and to
+`state/engine` (DHT table) only.
+
+Crate: `win-custody` 0.1.7 (MIT OR Apache-2.0, last release 2026-12-20, 8 releases since October 2026, only needs
+`windows-sys`). One author and few users, so a risk. Its interface is safe Rust; `cargo deny check` passes with it.
+Not taken: `rappct` (no release since October 2025), `mxc-sdk` (Microsoft; its README says that required telemetry
+cannot be turned off).
+
+## Measured from inside the engine
+
+All files were made for the test, in a temp folder under the user profile.
+
+| Attempt | Result |
+|---|---|
+| Read a file, list its folder, write next to it | access denied |
+| List or write in the output folder, list the folder of the queue file | access denied |
+| Open the worker's pipe | access denied |
+| Start `cmd.exe` | refused by the job (error 1816). Without the job's limit it starts, equally confined |
+| Write in the quarantine | works |
+| HTTPS with the tracker client, DNS | works |
+| Connect to 127.0.0.1 outside the container | no answer until the timeout |
+
+A separate probe in a container of the same kind was also denied overwriting, deleting and hard-linking the file, making
+a junction to its folder, writing to the Startup folder and adding a `Run` entry.
+
+## Download and checks
+
+- A local peer delivered `video.mkv` through the confined engine: Magika, Defender, Mark of the Web and the move to the
+  output folder worked, and `where.exe` named `fake.mkv` was held as `type-mismatch`.
+- Changing the files half way, killing the worker and killing the engine were tried too. A killed engine fails its
+  job with a message, and the next job gets a new engine.
+- `rsmagnet ls <magnet>` listed `DuckandC1951` through the DHT in 5 s. Only its file list was fetched.
+- `bash scripts/check.sh` passed with the split in place. Not run on CI or Linux.
+
+## What a build would have to know
+
+- The local test peer has to run in the same container: Windows blocks all other loopback connections.
+- A moved file keeps the engine's access rule. The spike resets the rules after the move. A low integrity label stays.
+- A hijacked engine could still change quarantined files during or after their check, held ones included, or keep one
+  open across the move. Stopping the engine before the checks would close this, but other downloads share it.
+- The worker still parses the `.torrent` data itself.
+- Not tried: devices on the local network, Windows 10, a real logon.
+
+## Conditions
+
+| Condition | Result |
+|---|---|
+| No admin rights | met |
+| No `unsafe` in rsmagnet | met |
+| New crate maintained and permissive | met, with one author |
+| Reading blocked, not only writing | met |
+| Download and checks still working | met |
+| Fits one task, about 500 changed lines | **not met**: 872 lines added and 56 removed, of them 120 and 35 in `tests/e2e.rs` |
+
+The size is that of the working spike without its probes. Dropping the switch between a confined and an in-process
+engine (108 lines) would still leave it well above 500.
+
+Verdict: no-go, because the work does not fit one task (872 added lines against about 500). All other conditions are met.
