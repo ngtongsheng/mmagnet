@@ -125,6 +125,56 @@ fn the_tui_is_exit_4_without_a_terminal() {
 }
 
 #[test]
+fn settings_are_shown_and_changed_without_a_worker() {
+    let home = Home::new();
+    let path = home.0.path().join("config.toml");
+    let json = |upload: u32, active: u32| json!({ "upload_limit_kbps": upload, "max_active": active, "file": path });
+    let text = |upload: u32, active: u32| {
+        format!(
+            "upload_limit_kbps: {upload} KiB/s\nmax_active: {active}\nfile: {}\n",
+            path.display()
+        )
+    };
+    assert_eq!(home.json(&["config"]), (0, json(100, 2)));
+    assert_eq!(home.run(&["config"]).stdout, text(100, 2));
+    assert!(!path.exists());
+
+    let set = home.run(&["config", "set", "upload_limit_kbps", "250"]);
+    assert_eq!((set.code, set.stdout), (0, text(250, 2)));
+    let set = home.json(&["config", "set", "max_active", "4"]);
+    assert_eq!(set, (0, json(250, 4)));
+    assert_eq!(home.json(&["config"]), (0, json(250, 4)));
+    assert_eq!(home.run(&["config"]).stdout, text(250, 4));
+    assert!(!home.0.path().join("state").exists());
+}
+
+#[test]
+fn a_setting_that_is_not_accepted_is_exit_2_and_writes_nothing() {
+    let home = Home::new();
+    let cases = [
+        ["upload_limit_kbps", "15"],
+        ["max_active", "0"],
+        ["output_dir", "x"],
+        ["max_active", "abc"],
+    ];
+    for [key, value] in cases {
+        let args = ["config", "set", key, value];
+        assert_eq!(home.error(&args), (2, "usage".to_owned()), "{args:?}");
+        assert!(!home.0.path().join("config.toml").exists(), "{args:?}");
+    }
+}
+
+#[test]
+fn an_invalid_settings_file_is_exit_1_and_stays_as_it_is() {
+    let home = Home::new();
+    let path = home.file("config.toml", b"alowlist = []");
+    for args in [&["config"][..], &["config", "set", "max_active", "4"]] {
+        assert_eq!(home.error(args), (1, "failed".to_owned()), "{args:?}");
+    }
+    assert_eq!(fs::read(path).expect("read"), b"alowlist = []");
+}
+
+#[test]
 fn other_failures_are_exit_1() {
     let home = Home::new();
     home.file("config.toml", b"alowlist = []");
@@ -227,6 +277,20 @@ mod with_a_worker {
         assert_eq!((code, jobs), (0, json!({ "jobs": [] })));
         assert!(home.worker().is_ok());
         assert_eq!(home.run(&["status"]).stdout, "no jobs\n");
+    }
+
+    #[test]
+    fn a_running_worker_takes_a_changed_setting() {
+        let home = Home::new();
+        assert_eq!(home.run(&["status"]).code, 0);
+        // A worker that did not take it would make this exit 5.
+        let (code, settings) = home.json(&["config", "set", "max_active", "3"]);
+        assert_eq!(
+            (code, &settings["max_active"]),
+            (0, &json!(3)),
+            "{settings}"
+        );
+        assert!(home.worker().is_ok());
     }
 
     #[test]

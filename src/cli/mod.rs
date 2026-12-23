@@ -1,5 +1,6 @@
 //! The command line: a client of the background worker. Nothing here asks a question, and nothing
-//! releases a held file or widens the allowlist; only the TUI does that.
+//! releases a held file or widens the allowlist; only the TUI does that. `config set` reaches the two
+//! settings that no safety check depends on, and nothing else in `config.toml`.
 
 mod output;
 
@@ -10,8 +11,9 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
 
-use clap::{Parser, Subcommand};
-use rsmagnet::config::Config;
+use clap::{Parser, Subcommand, ValueEnum};
+use rsmagnet::config::{Config, ConfigError};
+use rsmagnet::settings::{Saved, SettingsChange, WorkerUpdate};
 use rsmagnet::text::printable;
 use rsmagnet::worker::ipc::{
     Client, Failure, FailureKind, JobStatus, Preview, Request, Response, Source,
@@ -72,6 +74,11 @@ enum Command {
     ///
     /// Files that could not be scanned earlier are scanned again.
     Sweep,
+    /// Show the upload limit and the number of active downloads; `config set` changes one
+    Config {
+        #[command(subcommand)]
+        action: Option<ConfigAction>,
+    },
     /// Sweep automatically at every logon
     #[cfg(windows)]
     Autostart {
@@ -82,6 +89,28 @@ enum Command {
     Tui,
     #[command(hide = true)]
     Worker,
+}
+
+#[derive(Debug, Subcommand)]
+enum ConfigAction {
+    /// Save one setting in config.toml; running downloads follow at once
+    Set {
+        key: Setting,
+        /// A whole number
+        #[arg(value_parser = clap::value_parser!(u32).range(1..))]
+        value: u32,
+    },
+}
+
+/// The settings that can be changed, named as in `config.toml`.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum Setting {
+    /// Upload limit in KiB/s, at least 16
+    #[value(name = "upload_limit_kbps")]
+    UploadLimitKbps,
+    /// Downloads that run at the same time, at least 1
+    #[value(name = "max_active")]
+    MaxActive,
 }
 
 #[cfg(windows)]
@@ -226,6 +255,7 @@ fn execute(command: Command) -> Result<Output, CliError> {
         } => delete(id, downloads, torrent),
         Command::Clean => clean(),
         Command::Sweep => sweep(),
+        Command::Config { action } => config(action),
         #[cfg(windows)]
         Command::Autostart { action } => autostart(&action),
         Command::Tui | Command::Worker => unreachable!("handled by the caller"),
@@ -398,6 +428,50 @@ fn sweep() -> Result<Output, CliError> {
     }
 }
 
+fn config(action: Option<ConfigAction>) -> Result<Output, CliError> {
+    // Loaded before a change too: then an invalid file is a failure, and what `save` calls a bad
+    // value is the new one.
+    let mut config = load_config()?;
+    if let Some(ConfigAction::Set { key, value }) = action {
+        config = save_setting(key, value)?;
+    }
+    let file = Config::file().map_err(|e| CliError::new(ErrorCode::Failed, e))?;
+    Ok(Output::Settings {
+        upload_limit_kbps: config.upload_limit_kbps,
+        max_active: config.max_active,
+        file,
+    })
+}
+
+fn save_setting(key: Setting, value: u32) -> Result<Config, CliError> {
+    let mut change = SettingsChange::default();
+    match key {
+        Setting::UploadLimitKbps => change.upload_limit_kbps = Some(value),
+        Setting::MaxActive => change.max_active = Some(value),
+    }
+    let saved = change.save().map_err(|e| {
+        let code = match e {
+            ConfigError::BadValue { .. } => ErrorCode::Usage,
+            _ => ErrorCode::Failed,
+        };
+        CliError::new(code, e)
+    })?;
+    in_use(saved)
+}
+
+/// A value that a running worker does not use must not look like success.
+fn in_use(saved: Saved) -> Result<Config, CliError> {
+    match saved.worker {
+        WorkerUpdate::Active | WorkerUpdate::NoWorker => Ok(saved.config),
+        WorkerUpdate::NotTaken(problem) => Err(CliError::new(
+            ErrorCode::WorkerUnavailable,
+            printable(&format!(
+                "saved, but the running worker did not take the new value: {problem}"
+            )),
+        )),
+    }
+}
+
 #[cfg(windows)]
 fn autostart(action: &AutostartAction) -> Result<Output, CliError> {
     use rsmagnet::autostart;
@@ -414,9 +488,31 @@ fn autostart(action: &AutostartAction) -> Result<Output, CliError> {
 
 #[cfg(test)]
 mod tests {
+    use std::num::{NonZeroU32, NonZeroUsize};
+
+    use rsmagnet::safety::allowlist::Allowlist;
     use rsmagnet::worker::ipc::PreviewFile;
 
     use super::*;
+
+    #[test]
+    fn a_value_that_the_worker_did_not_take_is_saved_but_exit_5() {
+        let saved = Saved {
+            config: Config {
+                quarantine_dir: PathBuf::new(),
+                output_dir: PathBuf::new(),
+                state_dir: PathBuf::new(),
+                allowlist: Allowlist::default(),
+                upload_limit_kbps: NonZeroU32::MIN,
+                max_active: NonZeroUsize::MIN,
+            },
+            worker: WorkerUpdate::NotTaken("why".to_owned()),
+        };
+        let error = in_use(saved).expect_err("not taken");
+        assert_eq!(error.code.exit_code(), 5);
+        assert!(error.message.starts_with("saved"), "{}", error.message);
+        assert!(error.message.ends_with("why"), "{}", error.message);
+    }
 
     #[test]
     fn only_allowlisted_files_can_be_picked() {

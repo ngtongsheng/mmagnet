@@ -2,7 +2,8 @@
 
 use std::fmt::Write as _;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::num::{NonZeroU32, NonZeroUsize};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use rsmagnet::text::{printable, size};
@@ -35,6 +36,11 @@ pub enum Output {
     Swept {
         jobs: Vec<JobStatus>,
         problems: Vec<String>,
+    },
+    Settings {
+        upload_limit_kbps: NonZeroU32,
+        max_active: NonZeroUsize,
+        file: PathBuf,
     },
     #[cfg(windows)]
     Autostart {
@@ -121,6 +127,15 @@ fn document(output: &Output) -> serde_json::Result<Value> {
         Output::Swept { jobs, problems } => {
             json!({ "jobs": serde_json::to_value(jobs)?, "problems": problems })
         }
+        Output::Settings {
+            upload_limit_kbps,
+            max_active,
+            file,
+        } => json!({
+            "upload_limit_kbps": upload_limit_kbps,
+            "max_active": max_active,
+            "file": file,
+        }),
         #[cfg(windows)]
         Output::Autostart { enabled } => json!({ "enabled": enabled }),
     })
@@ -143,6 +158,11 @@ fn human(output: &Output) -> String {
         Output::Cleaned { ids } if ids.is_empty() => "nothing to clean\n".to_owned(),
         Output::Cleaned { ids } => format!("cleaned: {}\n", ids.join(", ")),
         Output::Swept { jobs, problems } => summary(jobs, problems),
+        Output::Settings {
+            upload_limit_kbps,
+            max_active,
+            file,
+        } => settings(*upload_limit_kbps, *max_active, file),
         #[cfg(windows)]
         Output::Autostart { enabled: true } => "autostart is enabled\n".to_owned(),
         #[cfg(windows)]
@@ -181,6 +201,13 @@ fn deletion(id: &str, trashed: &[PathBuf], problems: &[String]) -> String {
         let _ = writeln!(text, "skipped: {}", printable(problem));
     }
     text
+}
+
+fn settings(upload_limit_kbps: NonZeroU32, max_active: NonZeroUsize, file: &Path) -> String {
+    let file = printable(&file.display().to_string());
+    format!(
+        "upload_limit_kbps: {upload_limit_kbps} KiB/s\nmax_active: {max_active}\nfile: {file}\n"
+    )
 }
 
 /// Files are listed only where something is left for the user to decide.

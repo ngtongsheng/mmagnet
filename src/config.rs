@@ -69,6 +69,11 @@ struct ConfigFile {
 }
 
 impl Config {
+    /// The `config.toml` that [`Config::load`] reads, whether or not it exists.
+    pub fn file() -> Result<PathBuf, ConfigError> {
+        Ok(Location::find()?.file)
+    }
+
     /// Reads `config.toml` from the user's config folder. `RSMAGNET_HOME` moves the config file and
     /// all other folders into one folder, for tests.
     pub fn load() -> Result<Self, ConfigError> {
