@@ -10,8 +10,17 @@ rsmagnet builds against this copy through `[patch.crates-io]` in `Cargo.toml`.
 | Licence | Apache-2.0, `LICENSE` is upstream's notice at that commit; full text in `../LICENSE-APACHE` |
 | Crates | `librqbit`, `librqbit-core`, `librqbit-dht`, `librqbit-tracker-comms` |
 
-Left out of the published crates because the build does not need them: `webui/`, `examples/`, `Cargo.toml.orig`,
-`Cargo.lock`, `.cargo-ok`. The `webui` and `http-api` features of `librqbit` therefore do not build.
+One more crate has its own repository, `ikatson/librqbit-dualstack-sockets`:
+
+| | |
+|---|---|
+| Version | 0.7.0 |
+| Upstream commit | `e2f221ca745c25c7790abb593ed260ce5a499fa1` |
+| Licence | Apache-2.0, notice in `librqbit-dualstack-sockets/LICENSE` |
+| Crates | `librqbit-dualstack-sockets` |
+
+Left out of the published crates because the build does not need them: `webui/`, `examples/`, `.github/`,
+`Cargo.toml.orig`, `Cargo.lock`, `.cargo-ok`. The `webui` and `http-api` features of `librqbit` therefore do not build.
 
 ## Patches
 
@@ -36,8 +45,8 @@ Code taken from an upstream pull request is credited in its row. Never copy code
 
 ## Updating
 
-1. In a commit of its own, replace the four crates with the new published version, leaving out the same files. Update
-   the version and commit above, and take `LICENSE` again.
+1. In a commit of its own, replace the crates of one repository with the new published version, leaving out the same
+   files. Update the version and commit above, and take `LICENSE` again.
 2. Re-apply each patch commit, one commit per patch.
 3. Drop the patches that upstream now has, together with their rows.
 4. Look for security advisories on rqbit by hand: a path dependency may not be matched by the dependency audit.

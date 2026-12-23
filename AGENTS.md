@@ -18,7 +18,7 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `src/handoff.rs` | manifest of a download that another install left in the quarantine |
 | `src/autostart.rs` | the logon entry (Windows) |
 | `src/main.rs` | the `rsmagnet` binary; `rsmagnet worker` runs the background worker |
-| `vendor/` | patched copy of four rqbit crates; origin, patches and update steps in `vendor/PATCHES.md` |
+| `vendor/` | patched copy of five rqbit crates; origin, patches and update steps in `vendor/PATCHES.md` |
 | `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs |
 | `deny.toml` | allowed licences and sources, ignored advisories; CI runs `cargo deny check`, `.github/workflows/audit.yml` looks for advisories daily |
 | `skills/rsmagnet/SKILL.md` | agent skill: how an assistant drives the CLI with `--json` and what it must never do |

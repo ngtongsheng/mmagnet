@@ -40,6 +40,7 @@ toml_edit = "0.25.22"
 librqbit = { path = "vendor/librqbit" }
 librqbit-core = { path = "vendor/librqbit-core" }
 librqbit-dht = { path = "vendor/librqbit-dht" }
+librqbit-dualstack-sockets = { path = "vendor/librqbit-dualstack-sockets" }
 librqbit-tracker-comms = { path = "vendor/librqbit-tracker-comms" }
 
 [target.'cfg(windows)'.dependencies]
