@@ -1,4 +1,5 @@
 use std::num::{NonZeroU32, NonZeroUsize};
+use std::time::Instant;
 
 use rsmagnet::config::ConfigError;
 use rsmagnet::settings::{Saved, WorkerUpdate};
@@ -94,6 +95,7 @@ fn input_after_s_waits_for_the_modal() {
     read(
         &mut app,
         &mut Regions::default(),
+        Instant::now(),
         Duration::ZERO,
         |_| Ok(waiting.pop_front()),
         |request| panic!("sent {request:?}"),

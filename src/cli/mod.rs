@@ -2,6 +2,7 @@
 //! releases a held file or widens the allowlist; only the TUI does that. `config set` reaches the two
 //! settings that no safety check depends on, `vpn` the VPN lock, and nothing else in `config.toml`.
 
+mod open;
 mod output;
 mod vpn;
 
@@ -98,6 +99,13 @@ enum Command {
     },
     /// Open the terminal interface; also what runs without a command
     Tui,
+    /// Open the terminal interface on the files of one torrent, as a click on a link does
+    #[command(hide = true)]
+    Open {
+        /// A magnet link or the full path of a .torrent file; never read as an option
+        #[arg(last = true)]
+        target: Vec<OsString>,
+    },
     #[command(hide = true)]
     Worker,
 }
@@ -210,28 +218,45 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     match cli.command {
         Some(Command::Worker) => worker(),
         // It draws its own screen, so only a failure is printed.
-        None | Some(Command::Tui) => match open_tui() {
+        None | Some(Command::Tui) => match open_tui(None) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => output::finish(Err(error), cli.json),
+        },
+        Some(Command::Open { target }) => match open_tui(Some(open::check(&target))) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                let code = output::finish(Err(error), cli.json);
+                keep_window();
+                code
+            }
         },
         Some(command) => output::finish(execute(command), cli.json),
     }
 }
 
 /// Refused without a terminal: only a person may release files and widen the allowlist.
-fn open_tui() -> Result<(), CliError> {
+fn open_tui(opened: Option<Result<PathBuf, &str>>) -> Result<(), CliError> {
     if !(io::stdin().is_terminal() && io::stdout().is_terminal()) {
         return Err(CliError::new(
             ErrorCode::Refused,
             "the terminal interface needs a terminal; without one, see rsmagnet --help",
         ));
     }
-    tui::run(load_config()?).map_err(|e| {
+    tui::run(load_config()?, opened).map_err(|e| {
         CliError::new(
             ErrorCode::Failed,
             format!("the terminal interface failed: {e}"),
         )
     })
+}
+
+/// A window that a click opened closes with the program, so its error waits to be read.
+fn keep_window() {
+    if io::stdin().is_terminal() && io::stdout().is_terminal() {
+        eprintln!("Press Enter to close.");
+        // Closing is all that is left, whatever this returns.
+        let _ = io::stdin().read_line(&mut String::new());
+    }
 }
 
 fn worker() -> ExitCode {
@@ -272,7 +297,9 @@ fn execute(command: Command) -> Result<Output, CliError> {
         Command::Vpn { action } => vpn::run(action),
         #[cfg(windows)]
         Command::Autostart { action } => autostart(&action),
-        Command::Tui | Command::Worker => unreachable!("handled by the caller"),
+        Command::Tui | Command::Open { .. } | Command::Worker => {
+            unreachable!("handled by the caller")
+        }
     }
 }
 

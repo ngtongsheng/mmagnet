@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::time::Instant;
 
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -12,6 +13,7 @@ use super::super::view;
 use super::*;
 
 mod add;
+mod open;
 mod pause;
 mod settings;
 mod vpn;
@@ -177,6 +179,7 @@ fn input_that_was_waiting_cannot_answer_a_new_question() {
     read(
         &mut app,
         &mut Regions::default(),
+        Instant::now(),
         Duration::ZERO,
         |_| Ok(waiting.pop_front()),
         |request| sent.push(request),

@@ -6,7 +6,7 @@ use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
 use rsmagnet::worker::ipc::{Request, Source};
 
-use super::super::input::Action;
+use super::super::input::{Action, Shield};
 use super::super::modal::{Button, Modal, Passage};
 use super::super::theme;
 use super::super::torrents;
@@ -62,6 +62,23 @@ impl AddDialog {
 impl App {
     pub fn start_add(&mut self) {
         self.screen = Screen::Add(self.add_dialog(String::new()));
+    }
+
+    /// Starts a window that a click opened: on the way to the file picker of `target`, as after
+    /// typing it, or in the add dialog with the reason why it was refused.
+    pub fn open(&mut self, target: Result<PathBuf, &str>) -> Option<Request> {
+        self.shield = Shield::Armed;
+        match target {
+            Ok(path) => {
+                self.screen = Screen::Add(self.add_dialog(path.display().to_string()));
+                self.preview(&path)
+            }
+            Err(reason) => {
+                self.start_add();
+                self.notice = Some(reason.to_owned());
+                None
+            }
+        }
     }
 
     /// Looks into the downloads folder anew each time.

@@ -9,6 +9,7 @@ use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
 use super::field::Caret;
 use super::file_tree::FileTree;
+use super::input::Shield;
 use super::modal::{AlsoRemove, Modal};
 use super::view::questions;
 use super::widgets::Scroll;
@@ -99,6 +100,8 @@ pub struct App {
     /// What the worker said last about the VPN lock. None before it was asked.
     pub network: Option<Network>,
     pub quit: bool,
+    /// Whether the next picker is deaf at first, as in a window that a click opened.
+    pub shield: Shield,
     pub queue_scroll: Scroll,
     /// Of the files in the job view.
     pub file_scroll: Scroll,

@@ -2,7 +2,7 @@
 //! buttons and the hints in `view` name the keys.
 
 use std::io;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEventKind,
@@ -12,6 +12,21 @@ use rsmagnet::worker::ipc::Request;
 use super::app::{App, Screen};
 use super::clicks::Regions;
 use super::field::Caret;
+
+/// How long the picker of a window that a click opened must be on screen before it listens.
+const SHIELD: Duration = Duration::from_secs(1);
+
+/// A window that a click opened takes the focus while the user types elsewhere, so a stray Enter
+/// must not start the download.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Shield {
+    #[default]
+    Off,
+    /// The picker has yet to appear.
+    Armed,
+    /// The picker is on screen since then.
+    Since(Instant),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -64,14 +79,19 @@ pub enum Action {
 }
 
 /// Handles all input that is waiting, so a pasted link is drawn once and not once per character.
-/// `next` returns the next event if one arrives within the given time.
+/// `now` is the time of this call, after the screen was drawn. `next` returns the next event if one
+/// arrives within the given time.
 pub fn read(
     app: &mut App,
     regions: &mut Regions,
+    now: Instant,
     mut wait: Duration,
     mut next: impl FnMut(Duration) -> io::Result<Option<Event>>,
     mut send: impl FnMut(Request),
 ) -> io::Result<()> {
+    if let Some(wait) = deaf(app, regions, now, wait) {
+        return discard(app, wait, &mut next);
+    }
     while !app.quit {
         let Some(event) = next(wait)? else {
             break;
@@ -94,6 +114,43 @@ pub fn read(
             // The next click belongs to what this one puts on screen.
             break;
         }
+    }
+    Ok(())
+}
+
+/// Moves the shield on to what is on screen now. While it holds, returns how long to wait for input
+/// that is then thrown away.
+fn deaf(app: &mut App, regions: &Regions, now: Instant, wait: Duration) -> Option<Duration> {
+    if app.shield == Shield::Off || !matches!(app.screen, Screen::Picker(_)) {
+        return None;
+    }
+    match app.shield {
+        // Only a request for a larger window is on screen, so the picker is not.
+        _ if regions.is_blind() => app.shield = Shield::Armed,
+        Shield::Since(since) if now.duration_since(since) >= SHIELD => {
+            app.shield = Shield::Off;
+            // What is waiting arrived before the end, and goes too.
+            return Some(Duration::ZERO);
+        }
+        Shield::Since(_) => {}
+        Shield::Armed | Shield::Off => app.shield = Shield::Since(now),
+    }
+    Some(wait)
+}
+
+/// Throws away the input that arrives. Only Ctrl+C still quits.
+fn discard(
+    app: &mut App,
+    mut wait: Duration,
+    next: &mut impl FnMut(Duration) -> io::Result<Option<Event>>,
+) -> io::Result<()> {
+    while !app.quit {
+        let Some(event) = next(wait)? else {
+            break;
+        };
+        wait = Duration::ZERO;
+        // In a picker no other key means this.
+        app.quit = matches!(event, Event::Key(key) if key_action(app, key) == Some(Action::Quit));
     }
     Ok(())
 }

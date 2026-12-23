@@ -126,6 +126,35 @@ fn the_tui_is_exit_4_without_a_terminal() {
 }
 
 #[test]
+fn open_is_exit_4_without_a_terminal_and_hidden_from_help() {
+    let home = Home::new();
+    let torrent = home.file("t.torrent", b"d");
+    for target in [
+        &["magnet:?xt=urn:btih:aa"][..],
+        &[&torrent],
+        &["magnet:?x", "--json", ""],
+        &[],
+    ] {
+        // `--json` before `--`, where the link cannot put it.
+        let args = [&["open", "--json", "--"], target].concat();
+        let ran = home.run(&args);
+        assert_eq!(
+            error_of(ran.code, &document(&ran)),
+            (4, "refused".to_owned()),
+            "{args:?}"
+        );
+    }
+    assert!(!home.0.path().join("state").exists());
+    let help = home.run(&["--help"]).stdout;
+    assert!(
+        !help
+            .lines()
+            .any(|line| line.trim_start().starts_with("open ")),
+        "{help}"
+    );
+}
+
+#[test]
 fn settings_are_shown_and_changed_without_a_worker() {
     let home = Home::new();
     let path = home.0.path().join("config.toml");

@@ -18,6 +18,7 @@ mod widgets;
 use std::io::{self, stdout};
 use std::mem;
 use std::panic;
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -48,9 +49,10 @@ enum Answer {
 }
 
 /// Runs until the user quits. The terminal is restored on an error, and on a panic by the hooks that
-/// `open_terminal` installs.
-pub fn run(config: Config) -> io::Result<()> {
-    let result = open_terminal().and_then(|mut terminal| event_loop(&mut terminal, &config));
+/// `open_terminal` installs. `opened` is what a click asked for, or why that was refused.
+pub fn run(config: Config, opened: Option<Result<PathBuf, &str>>) -> io::Result<()> {
+    let result =
+        open_terminal().and_then(|mut terminal| event_loop(&mut terminal, &config, opened));
     // Before `restore`: on Windows this brings back the raw input mode that the capture replaced.
     let released = execute!(stdout(), DisableMouseCapture);
     ratatui::restore();
@@ -71,11 +73,18 @@ fn open_terminal() -> io::Result<DefaultTerminal> {
     Ok(terminal)
 }
 
-fn event_loop(terminal: &mut DefaultTerminal, config: &Config) -> io::Result<()> {
+fn event_loop(
+    terminal: &mut DefaultTerminal,
+    config: &Config,
+    opened: Option<Result<PathBuf, &str>>,
+) -> io::Result<()> {
     let mut app = App::default();
     app.downloads = downloads_dir();
     let mut regions = Regions::default();
     let (answers, received) = mpsc::channel();
+    if let Some(request) = opened.and_then(|target| app.open(target)) {
+        send(config, request, &answers);
+    }
     let mut listing = false;
     let mut listed_at: Option<Instant> = None;
     while !app.quit {
@@ -115,7 +124,8 @@ fn event_loop(terminal: &mut DefaultTerminal, config: &Config) -> io::Result<()>
             listed_at = Some(Instant::now());
         }
         terminal.draw(|frame| view::draw(frame, &app, &mut regions))?;
-        input::read(&mut app, &mut regions, TICK, next_event, |request| {
+        let now = Instant::now();
+        input::read(&mut app, &mut regions, now, TICK, next_event, |request| {
             send(config, request, &answers)
         })?;
         if mem::take(&mut app.settings_wanted) {
