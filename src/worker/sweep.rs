@@ -71,6 +71,7 @@ impl<S: Scanner + 'static> Worker<S> {
             .map(|job| job.id.clone())
             .collect();
         ids.retain(|id| {
+            self.remember_held(id);
             let reopened = queue.change(id, |job| {
                 job.state = JobState::Checking;
                 job.detail = None;
@@ -120,8 +121,13 @@ impl<S: Scanner + 'static> Worker<S> {
                 }
             };
             let state = job.state;
-            match lock(&self.queue).import(job) {
-                Ok(()) => imported.push((id.into_owned(), state)),
+            let added = lock(&self.queue).import(job.clone());
+            match added {
+                Ok(()) => {
+                    // A refused handoff has ended already.
+                    self.announce_end(&job);
+                    imported.push((id.into_owned(), state));
+                }
                 Err(e) => problems.push(format!("folder {name:?}: {e}")),
             }
         }

@@ -1,15 +1,14 @@
 //! The optional per-user entry that sweeps the quarantine at logon. It needs no admin rights.
 
 use std::io;
-use std::os::windows::process::CommandExt;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::path::Path;
+
+use crate::registry::{failure, reg, system_program};
 
 const LOGON_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 const VALUE: &str = "rsmagnet";
 /// Windows ignores longer entries.
 const MAX_COMMAND_UTF16: usize = 260;
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Points the entry at the running program, also if it pointed elsewhere before.
 pub fn enable() -> io::Result<()> {
@@ -74,27 +73,10 @@ fn sweep_command(program: &Path) -> io::Result<String> {
     Ok(command)
 }
 
-fn system_program(name: &str) -> io::Result<PathBuf> {
-    let root = std::env::var_os("SystemRoot")
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "%SystemRoot% is not set"))?;
-    Ok(PathBuf::from(root).join("System32").join(name))
-}
-
-fn reg(args: &[&str]) -> io::Result<Output> {
-    Command::new(system_program("reg.exe")?)
-        .args(args)
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
-        .output()
-}
-
-fn failure(what: &str, output: &Output) -> io::Error {
-    let problem = String::from_utf8_lossy(&output.stderr);
-    io::Error::other(format!("{what}: {}", problem.trim()))
-}
-
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     /// A key of its own, so the test never touches the user's real logon entries.

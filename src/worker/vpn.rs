@@ -1,8 +1,9 @@
 //! Holds all traffic to the network adapter that the user chose, and all jobs while it is away.
 
 use std::convert::Infallible;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, anyhow};
 use librqbit_dualstack_sockets::{Adapter, Error, adapters};
@@ -62,6 +63,8 @@ pub(super) struct Vpn {
     lock: Mutex<VpnLock>,
     /// Held while the network changes, so one change ends before the next begins.
     changing: tokio::sync::Mutex<()>,
+    /// A transfer found its network gone and ended before the next look at the adapters.
+    interrupted: AtomicBool,
 }
 
 impl Vpn {
@@ -72,6 +75,7 @@ impl Vpn {
             sources,
             lock: Mutex::new(VpnLock::Unknown),
             changing: tokio::sync::Mutex::new(()),
+            interrupted: AtomicBool::new(false),
         };
         let (chosen, adapter) = vpn.find(VpnLock::Unknown).await;
         *lock(&vpn.lock) = chosen;
@@ -164,6 +168,7 @@ impl<S: Scanner + 'static> Worker<S> {
         let _changing = self.vpn.changing.lock().await;
         let is_new = *lock(&self.vpn.lock) != wanted;
         if is_new {
+            // No notification: the user is the one who changes the network.
             self.follow(wanted).await;
         }
         Ok(self.network())
@@ -195,8 +200,10 @@ impl<S: Scanner + 'static> Worker<S> {
             tokio::time::sleep(LOOK_INTERVAL).await;
             let _changing = self.vpn.changing.lock().await;
             let chosen = lock(&self.vpn.lock).clone();
-            if chosen != VpnLock::Off {
-                self.follow(chosen).await;
+            if chosen != VpnLock::Off
+                && let Some(reason) = self.follow(chosen).await
+            {
+                self.notices.vpn_lost(&reason, Instant::now());
             }
         }
     }
@@ -212,13 +219,16 @@ impl<S: Scanner + 'static> Worker<S> {
                 Ok(_) => line.refuse(CHANGING),
                 Err(reason) => line.refuse(&reason),
             }
+            if line.held().is_some() {
+                self.vpn.interrupted.store(true, Ordering::Relaxed);
+            }
         }
         line.held().is_some()
     }
 
     /// Looks at the adapters and changes the network if it is not the wanted one. The caller holds
-    /// `changing`.
-    async fn follow(self: &Arc<Self>, wanted: VpnLock) {
+    /// `changing`. Returns what [`Self::change_network`] does.
+    async fn follow(self: &Arc<Self>, wanted: VpnLock) -> Option<String> {
         let (chosen, adapter) = self.vpn.find(wanted).await;
         let line = self.torrents.line();
         let same_lock = *lock(&self.vpn.lock) == chosen;
@@ -228,7 +238,7 @@ impl<S: Scanner + 'static> Worker<S> {
             _ => false,
         };
         if same_lock && fits && line.held().is_none() {
-            return;
+            return None;
         }
         let access = adapter.and_then(access);
         // A line with a route was refused by a transfer, and its session is still to be closed.
@@ -237,27 +247,35 @@ impl<S: Scanner + 'static> Worker<S> {
             && line.route().is_none()
             && line.held() == Some(reason)
         {
-            return;
+            return None;
         }
         drop(line);
-        self.change_network(chosen, access).await;
+        self.change_network(chosen, access).await
     }
 
-    async fn change_network(self: &Arc<Self>, chosen: VpnLock, access: Access) {
+    /// If this stopped running transfers and left the network held, returns why it is held.
+    async fn change_network(self: &Arc<Self>, chosen: VpnLock, access: Access) -> Option<String> {
+        let running;
         let reason = access.as_ref().err().map_or(CHANGING, String::as_str);
         let old = {
             // Whoever starts a transfer holds this lock, so all that use the old line are known.
-            let _transfers = lock(&self.transfers);
+            let transfers = lock(&self.transfers);
+            running = !transfers.is_empty();
             let mut current = lock(&self.vpn.lock);
             *current = chosen;
             self.torrents.replace(Err(reason.to_owned()))
         };
         old.refuse(reason);
         self.all_transfers_ended().await;
+        let interrupted = self.vpn.interrupted.swap(false, Ordering::Relaxed) || running;
         old.close().await;
-        if access.is_ok() {
-            self.torrents.replace(access);
-            self.start_transfers();
+        match access {
+            Ok(route) => {
+                self.torrents.replace(Ok(route));
+                self.start_transfers();
+                None
+            }
+            Err(reason) => interrupted.then_some(reason),
         }
     }
 

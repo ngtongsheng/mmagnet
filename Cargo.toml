@@ -51,6 +51,8 @@ librqbit-dualstack-sockets = { path = "vendor/librqbit-dualstack-sockets" }
 librqbit-tracker-comms = { path = "vendor/librqbit-tracker-comms" }
 
 [target.'cfg(windows)'.dependencies]
+# Shows the worker's notifications. It sets their texts as XML text, never as markup.
+tauri-winrt-notification = "0.9.0"
 # Releases before 5.4.1 delete a file permanently when the Recycle Bin cannot take it.
 trash = "5.4.2"
 # interprocess takes the pipe's access rules as a wide string.

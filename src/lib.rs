@@ -5,6 +5,8 @@ pub mod autostart;
 pub mod config;
 pub mod gate;
 pub mod handoff;
+#[cfg(windows)]
+mod registry;
 pub mod safety;
 pub mod settings;
 pub mod text;

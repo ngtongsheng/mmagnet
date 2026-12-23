@@ -6,6 +6,7 @@ mod http;
 pub mod ipc;
 mod leak_check;
 mod names;
+mod notify;
 mod panic;
 mod pause;
 pub mod queue;
@@ -40,6 +41,8 @@ use ipc::{
     Cleaned, Client, Connection, Failure, FailureKind, JobStatus, Preview, PreviewFile, Progress,
     Reply, Request, Response, Source,
 };
+use notify::Notices;
+pub use notify::{Notification, Notifier};
 use queue::{FileState, Job, JobFile, JobState, NewJob, Queue, QueueError};
 use stall::Activity;
 pub use torrent::Network;
@@ -70,6 +73,8 @@ pub struct Options<S> {
     pub vpn: VpnSources,
     /// Moves one file to the Recycle Bin, or fails and leaves it in place.
     pub trash: fn(&Path) -> io::Result<()>,
+    /// Shows the user what happened while they were not looking.
+    pub notifier: Notifier,
     /// The worker exits after this long without unfinished jobs and without clients.
     pub idle_timeout: Duration,
     /// The worker's own executable. Once an update replaces it, the worker does not wait for
@@ -100,6 +105,7 @@ pub fn main() -> anyhow::Result<()> {
         network: Network::Public,
         vpn: VpnSources::this_pc(),
         trash: delete::move_to_recycle_bin,
+        notifier: Notifier::this_pc(),
         idle_timeout: IDLE_TIMEOUT,
         program: std::env::current_exe().context("cannot find the worker's own program")?,
     };
@@ -182,6 +188,7 @@ async fn open<S: Scanner + 'static>(
         scanner: options.scanner,
         scan_patience: options.scan_patience,
         trash: options.trash,
+        notices: Notices::new(options.notifier),
         queue: Mutex::new(queue),
         transfers: Mutex::new(HashMap::new()),
         transfer_ended: Notify::new(),
@@ -290,6 +297,7 @@ struct Worker<S> {
     trash: fn(&Path) -> io::Result<()>,
     torrents: Torrents,
     vpn: Vpn,
+    notices: Notices,
     /// Tests put in a local server.
     leak_service: leak_check::Service,
     /// Lock order: `transfers` before `queue` and before the locks in `vpn` and `torrents`.
@@ -962,15 +970,23 @@ impl<S: Scanner + 'static> Worker<S> {
     /// Saves a change to a running job. If it returns false the job must not go on: it was
     /// cancelled meanwhile, or the change could not be saved.
     fn advance(&self, id: &str, edit: impl FnOnce(&mut Job)) -> bool {
-        let mut queue = lock(&self.queue);
-        match queue.change(id, edit) {
-            Ok(()) => true,
-            Err(e @ QueueError::Save(_)) => {
-                queue.fail_unsaved(id, &e);
-                false
-            }
-            Err(_) => false,
+        let (changed, was, job) = {
+            let mut queue = lock(&self.queue);
+            let was = queue.get(id).ok().cloned();
+            let changed = match queue.change(id, edit) {
+                Ok(()) => true,
+                Err(e @ QueueError::Save(_)) => {
+                    queue.fail_unsaved(id, &e);
+                    false
+                }
+                Err(_) => false,
+            };
+            (changed, was, queue.get(id).ok().cloned())
+        };
+        if let (Some(was), Some(job)) = (was, job) {
+            self.announce(&was, &job);
         }
+        changed
     }
 
     fn end(&self, id: &str, state: JobState, detail: Option<String>) -> bool {

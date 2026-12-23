@@ -18,6 +18,7 @@ mod delete;
 mod hostile;
 mod leak_check;
 mod limits;
+mod notify;
 mod pause;
 mod pinned_sockets;
 mod route;
@@ -67,6 +68,8 @@ fn no_vpn_lock() -> VpnSources {
 struct Home {
     root: tempfile::TempDir,
     config: Config,
+    /// The notifications of this home's workers.
+    told: Arc<Mutex<Vec<Notification>>>,
 }
 
 impl Home {
@@ -81,7 +84,14 @@ impl Home {
             max_active: NonZeroUsize::new(2).expect("nonzero"),
             vpn_adapter: None,
         };
-        Self { root, config }
+        let told = Arc::default();
+        Self { root, config, told }
+    }
+
+    /// Records instead of showing anything.
+    fn notifier(&self) -> Notifier {
+        let told = self.told.clone();
+        Notifier(Arc::new(move |notification| lock(&told).push(notification)))
     }
 
     /// A worker that has not begun its work yet.
@@ -101,6 +111,7 @@ impl Home {
             network,
             vpn,
             trash: fake_trash,
+            notifier: self.notifier(),
             idle_timeout: NEVER_IDLE,
             program: PathBuf::new(),
         };
@@ -756,6 +767,7 @@ async fn the_worker_exits_when_idle_but_not_under_a_client() {
             network: Network::Peers(vec![]),
             vpn: no_vpn_lock(),
             trash: fake_trash,
+            notifier: home.notifier(),
             idle_timeout,
             program: PathBuf::new(),
         };
@@ -789,6 +801,7 @@ async fn a_replaced_program_ends_the_worker_despite_a_polling_client() {
             network: Network::Peers(vec![]),
             vpn: no_vpn_lock(),
             trash: fake_trash,
+            notifier: home.notifier(),
             idle_timeout: NEVER_IDLE,
             program: program.clone(),
         };
@@ -825,6 +838,7 @@ async fn a_second_worker_steps_back() {
             network: Network::Peers(vec![]),
             vpn: no_vpn_lock(),
             trash: fake_trash,
+            notifier: home.notifier(),
             idle_timeout: NEVER_IDLE,
             program: PathBuf::new(),
         };

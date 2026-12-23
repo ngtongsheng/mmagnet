@@ -22,7 +22,7 @@ use rsmagnet::gate::defender::Defender;
 use rsmagnet::safety::allowlist::Allowlist;
 use rsmagnet::worker::ipc::{Client, JobStatus, Request, Response, Source};
 use rsmagnet::worker::queue::{FileState, Job, JobState};
-use rsmagnet::worker::{self, Network, Options, VpnSources};
+use rsmagnet::worker::{self, Network, Notifier, Options, VpnSources};
 
 /// Made with ffmpeg from its own test pattern.
 const VIDEO: &[u8] = include_bytes!("fixtures/video.mkv");
@@ -45,6 +45,8 @@ fn worker_process() {
         network: Network::Peers(vec![peer.parse().expect("peer address")]),
         vpn: VpnSources::this_pc(),
         trash: |_| Err(std::io::Error::other("tests never use the Recycle Bin")),
+        // Silent, because the tests move the install with RSMAGNET_HOME.
+        notifier: Notifier::this_pc(),
         idle_timeout: Duration::from_secs(60),
         program: PathBuf::new(),
     };
