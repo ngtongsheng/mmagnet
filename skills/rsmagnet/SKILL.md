@@ -53,7 +53,7 @@ With `--json` the output is one JSON document. Errors look like `{"error": {"cod
 | 1 | `failed` | Job or command failed: disk full, magnet link with no answer in 5 min, worker error, invalid `config.toml` |
 | 2 | `usage` | Bad arguments, unreadable .torrent, file number not in the torrent, setting not accepted |
 | 3 | `no-such-job` | No job with that id |
-| 4 | `refused` | Not allowlisted, or an action only the TUI may do |
+| 4 | `refused` | Not allowlisted, an action only the TUI may do, or a torrent or link that breaks a safety rule (the message names it) |
 | 5 | `worker-unavailable` | No background worker could be reached, or it did not take a saved setting |
 
 ## Other commands

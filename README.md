@@ -132,8 +132,22 @@ What the gate checks, for every selected file of every job:
 - Microsoft Defender scan (MpCmdRun). A file that Defender cannot scan is held as unscanned. A threat is never released.
 - Mark of the Web is written before a file leaves quarantine, and the move never replaces an existing file.
 
+What a hostile torrent, peer, tracker or DHT node can do is limited:
+- A torrent with a piece length of 0, more than 100,000 files or fewer piece hashes than pieces is refused with that
+  reason, and so is an unsafe path. A .torrent file above 16 MiB is not read.
+- Metadata for a magnet link stops at 16 MiB per peer and 64 MiB per lookup. A tracker reply stops at 2 MiB and 20 s. A
+  torrent asks at most 200 trackers and remembers at most 50,000 peers.
+- Trackers, redirects, peers and DHT nodes at addresses that are not public are never contacted: this PC, your local
+  network and other special ranges. There is no setting for it.
+- No port is opened, so nothing can connect to rsmagnet from outside.
+- A crash inside the BitTorrent code fails that torrent or request, not the background worker.
+
 What it does not protect against:
 - Your IP address is visible to the peers and trackers you connect to. There is no VPN binding and no anonymity.
+- Your router's public address, and home devices with public IPv6 addresses, count as public. Tracker names are looked
+  up by your system's DNS resolver.
+- The background worker runs with your full rights, the BitTorrent code included. A bug there that lets a peer run code
+  could read and change your files (`docs/debt.md`).
 - A file that passes every check can still be a valid video or subtitle that exploits a bug in the player that opens it.
 - Antivirus misses things. A clean scan means no known threat was found, not that a file is safe.
 - A local process or agent with shell access can move files out of quarantine. The TUI-only release is a rule of the

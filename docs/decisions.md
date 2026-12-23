@@ -165,3 +165,43 @@ a detection in a changed or localised format can never be released as `unscanned
 - The agent skill lets an assistant read the settings freely and change one only when the user asks for it.
 - In the Settings modal, Up and Down choose the field and a second Enter during a save is ignored. At 60 columns the
   queue buttons drop their key hints, because five buttons do not fit with them.
+
+## 2026-12-23 · loop 7 · our own copy of the engine
+- `vendor/` holds `librqbit`, `librqbit-core`, `librqbit-tracker-comms` and `librqbit-dht` 9.1.0, used through
+  `[patch.crates-io]`, because the upstream fixes are open with no date. The crates went in unchanged, then one commit
+  per patch, so an update can apply them one by one. `vendor/PATCHES.md` lists each patch, its reason, its upstream
+  state and the pull request it comes from. Nothing is sent upstream.
+
+## 2026-12-23 · loop 7 · limits for hostile input
+- .torrent file 16 MiB (first planned as 10 MiB, but 10 MiB of metadata is normal), 100,000 files, a piece hash for
+  every piece, a piece length above 0.
+- Metadata from peers: 16 MiB per peer, 64 MiB per lookup, asked for 16 pieces at a time.
+- HTTP tracker: reply 2 MiB, request 20 s, at least 5 s between requests. 200 trackers and 50,000 peers per torrent.
+- Peer exchange: 50 added and 50 dropped peers per message, 1,000 per connection. Magnet `so=`: 1,048,576 indices.
+- A refused torrent or link names the problem: `refused` (exit 4) from `ls` and `add --files`, job state `rejected`
+  after `add`, as for unsafe paths.
+- A panic in the engine fails the torrent or the request, not the worker.
+- Left as it is: a crafted torrent of 330 KB that claims 64 TiB can still make one job allocate about 512 MiB (an
+  estimate, not measured).
+
+## 2026-12-23 · loop 7 · only public addresses
+- Trackers, redirects, peers and DHT nodes at other than public addresses are always refused. There is no setting, so a
+  torrent can never reach a service on this PC or the router; only tests exempt their own network.
+- One check in the engine covers peers, UDP trackers and the DHT, from upstream pull request #733. The smaller hook of
+  #776 was not taken.
+- IPv4 refuses the special-purpose ranges, multicast and reserved space. IPv6 allows only `2000::/3` without its special
+  ranges; Teredo and `192.88.99.0/24` are refused. An IPv4 address inside an IPv6 one is judged by itself.
+- HTTP trackers use our own client: no proxy, DNS answers are filtered, at most 5 redirects, none from https to http.
+- Not covered: the router's public address, home devices with public IPv6, and tracker names, which the system DNS
+  resolver still looks up.
+
+## 2026-12-23 · loop 7 · dependency audit
+- CI runs `cargo deny check` (advisories, licences, bans, sources), and `audit.yml` checks advisories every day.
+- RUSTSEC-2026-0293 (`ringbuf`) is ignored: `librqbit-utp` only stores `u8` in it, so the faulty drop cannot panic.
+  Remove the entry when `librqbit-utp` moves to a fixed release.
+- The vendored crates are path dependencies, which the audit may not match. Their advisories are checked by hand at each
+  update.
+
+## 2026-12-23 · loop 7 · no worker with fewer rights yet
+- A split into a normal worker and an AppContainer engine worked in a spike (`docs/findings.md`), but needed 872 added
+  lines against a limit of about 500. Not built; the risk is in `docs/debt.md`.
