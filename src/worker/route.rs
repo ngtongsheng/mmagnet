@@ -13,6 +13,7 @@ const DNS_PORT: u16 = 53;
 
 /// One adapter, as it was when the list of adapters was read.
 pub struct Route {
+    adapter: Adapter,
     device: BindDevice,
     sources: Sources,
     names: NameLookup,
@@ -38,10 +39,31 @@ impl Route {
         let device = BindDevice::try_from(adapter).context("cannot use the network adapter")?;
         let names = names::through(&device, sources, servers)?;
         Ok(Self {
+            adapter: adapter.clone(),
             device,
             sources,
             names,
         })
+    }
+
+    /// The adapter's name.
+    pub(super) fn adapter(&self) -> &str {
+        &self.adapter.name
+    }
+
+    /// Without a DNS server that the adapter can reach, no name resolves.
+    pub(super) fn has_dns(&self) -> bool {
+        let mut servers = self.adapter.dns_servers.iter();
+        servers.any(|server| self.sources.towards(*server).is_some())
+    }
+
+    /// Whether the route still leads through this adapter as it is now. More addresses of a family
+    /// that the route has are no change, a first one of the other family is.
+    pub(super) fn fits(&self, now: &Adapter) -> bool {
+        let then = &self.adapter;
+        (then.index_v4, then.index_v6) == (now.index_v4, now.index_v6)
+            && then.dns_servers == now.dns_servers
+            && self.sources.are_among(&now.addresses)
     }
 
     pub(super) fn device(&self) -> &BindDevice {
@@ -79,6 +101,16 @@ impl Sources {
             // Private addresses do not reach the internet if there is a public one too.
             v6: v6.min_by_key(Ipv6Addr::is_unique_local),
         }
+    }
+
+    /// Whether these are still addresses of the adapter, and it has no other IP family.
+    fn are_among(self, addresses: &[IpAddr]) -> bool {
+        let same = |own: Option<IpAddr>, is_family: fn(&IpAddr) -> bool| match own {
+            Some(own) => addresses.contains(&own),
+            None => !addresses.iter().any(is_family),
+        };
+        same(self.v4.map(IpAddr::V4), IpAddr::is_ipv4)
+            && same(self.v6.map(IpAddr::V6), IpAddr::is_ipv6)
     }
 
     /// The HTTP client can be held to one address only, and so to one family.
@@ -145,6 +177,23 @@ mod tests {
                 assert!(!reaches("::ffff:8.8.8.8"), "{addresses:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_second_address_of_a_family_is_no_change() {
+        let is_unchanged = |before: &[&str], now: &[&str]| {
+            let now: Vec<_> = now.iter().map(|ip| ip.parse().expect("address")).collect();
+            sources(before).are_among(&now)
+        };
+        const V4: &str = "10.8.0.2";
+        const V6: &str = "2001:db8::2";
+        assert!(is_unchanged(&[V4, V6], &[V6, V4]));
+        assert!(is_unchanged(&[V4, V6], &["2001:db8::3", V4, V6]));
+        assert!(is_unchanged(&[V4, V6, "2001:db8::3"], &[V4, V6]));
+        assert!(!is_unchanged(&[V4, V6], &[V4, "2001:db8::3"]));
+        assert!(!is_unchanged(&[V4], &["10.8.0.3"]));
+        assert!(!is_unchanged(&[V4, V6], &[V4]));
+        assert!(!is_unchanged(&[V6], &[V6, V4]));
     }
 
     #[test]

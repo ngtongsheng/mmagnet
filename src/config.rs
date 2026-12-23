@@ -28,6 +28,8 @@ pub struct Config {
     pub allowlist: Allowlist,
     pub upload_limit_kbps: NonZeroU32,
     pub max_active: NonZeroUsize,
+    /// The network adapter that all traffic is held to, as Windows names it. `None` is no lock.
+    pub vpn_adapter: Option<String>,
 }
 
 #[derive(Debug)]
@@ -66,6 +68,7 @@ struct ConfigFile {
     allowlist: Option<Vec<String>>,
     upload_limit_kbps: Option<NonZeroU32>,
     max_active: Option<NonZeroUsize>,
+    vpn_adapter: Option<String>,
 }
 
 impl Config {
@@ -110,6 +113,14 @@ impl Config {
                 problem: format!("must be at least {MIN_UPLOAD_LIMIT_KBPS}"),
             });
         }
+        if let Some(name) = &file.vpn_adapter
+            && name.trim().is_empty()
+        {
+            return Err(ConfigError::BadValue {
+                key: "vpn_adapter",
+                problem: "must not be empty; leave the key out for no lock".to_owned(),
+            });
+        }
         let allowlist = file
             .allowlist
             .map(checked_allowlist)
@@ -149,6 +160,7 @@ impl Config {
             allowlist,
             upload_limit_kbps: file.upload_limit_kbps.unwrap_or(DEFAULT_UPLOAD_LIMIT_KBPS),
             max_active: file.max_active.unwrap_or(DEFAULT_MAX_ACTIVE),
+            vpn_adapter: file.vpn_adapter,
         })
     }
 }
@@ -256,6 +268,7 @@ mod tests {
                 allowlist: Allowlist::default(),
                 upload_limit_kbps: NonZeroU32::new(100).expect("nonzero"),
                 max_active: NonZeroUsize::new(2).expect("nonzero"),
+                vpn_adapter: None,
             }
         );
     }
@@ -273,7 +286,7 @@ mod tests {
         let (quarantine, output) = (dir.path().join("q"), dir.path().join("o"));
         let text = format!(
             "quarantine_dir = '{}'\noutput_dir = '{}'\nallowlist = ['flac']\n\
-             upload_limit_kbps = 50\nmax_active = 4\n",
+             upload_limit_kbps = 50\nmax_active = 4\nvpn_adapter = 'My VPN'\n",
             quarantine.display(),
             output.display()
         );
@@ -287,6 +300,7 @@ mod tests {
                 allowlist: Allowlist::new(["flac"]),
                 upload_limit_kbps: NonZeroU32::new(50).expect("nonzero"),
                 max_active: NonZeroUsize::new(4).expect("nonzero"),
+                vpn_adapter: Some("My VPN".to_owned()),
             }
         );
     }
@@ -301,6 +315,7 @@ mod tests {
             ("upload_limit_kbps = 'fast'".to_owned(), "upload_limit_kbps"),
             ("upload_limit_kbps = -1".to_owned(), "upload_limit_kbps"),
             ("upload_limit_kbps = 15".to_owned(), "upload_limit_kbps"),
+            ("vpn_adapter = ' '".to_owned(), "vpn_adapter"),
             ("allowlist = ['.mkv']".to_owned(), "allowlist"),
             ("quarantine_dir = 'q'".to_owned(), "quarantine_dir"),
             ("output_dir = 'o'".to_owned(), "output_dir"),

@@ -219,6 +219,7 @@ mod with_a_worker {
                 allowlist: Allowlist::default(),
                 upload_limit_kbps: 100.try_into().expect("nonzero"),
                 max_active: 2.try_into().expect("nonzero"),
+                vpn_adapter: None,
             })
         }
     }

@@ -21,6 +21,7 @@ mod pinned_sockets;
 mod route;
 mod selection;
 mod sweep;
+mod vpn;
 
 const LIMIT: Duration = Duration::from_secs(60);
 const NEVER_IDLE: Duration = Duration::from_secs(600);
@@ -53,6 +54,13 @@ fn fake_trash(path: &Path) -> io::Result<()> {
     fs::remove_file(path)
 }
 
+fn no_vpn_lock() -> VpnSources {
+    VpnSources {
+        adapters: Arc::new(|| panic!("without a lock nobody looks at the adapters")),
+        chosen: Arc::new(|| Ok(None)),
+    }
+}
+
 struct Home {
     root: tempfile::TempDir,
     config: Config,
@@ -68,16 +76,27 @@ impl Home {
             allowlist: Allowlist::default(),
             upload_limit_kbps: NonZeroU32::new(100).expect("nonzero"),
             max_active: NonZeroUsize::new(2).expect("nonzero"),
+            vpn_adapter: None,
         };
         Self { root, config }
     }
 
     /// A worker that has not begun its work yet.
     async fn open(&self, scanner: fn() -> FakeScanner, network: Network) -> Opened<FakeScanner> {
+        self.open_with(scanner, network, no_vpn_lock()).await
+    }
+
+    async fn open_with(
+        &self,
+        scanner: fn() -> FakeScanner,
+        network: Network,
+        vpn: VpnSources,
+    ) -> Opened<FakeScanner> {
         let options = Options {
             scanner,
             scan_patience: Duration::ZERO,
             network,
+            vpn,
             trash: fake_trash,
             idle_timeout: NEVER_IDLE,
             program: PathBuf::new(),
@@ -102,7 +121,10 @@ impl Home {
         scanner: fn() -> FakeScanner,
         network: Network,
     ) -> Arc<Worker<FakeScanner>> {
-        let (worker, listener, lock) = self.open(scanner, network).await;
+        Self::serve(self.open(scanner, network).await)
+    }
+
+    fn serve((worker, listener, lock): Opened<FakeScanner>) -> Arc<Worker<FakeScanner>> {
         worker.resume();
         let served = worker.clone();
         tokio::spawn(async move {
@@ -729,6 +751,7 @@ async fn the_worker_exits_when_idle_but_not_under_a_client() {
             scanner: NO_THREAT,
             scan_patience: Duration::ZERO,
             network: Network::Peers(vec![]),
+            vpn: no_vpn_lock(),
             trash: fake_trash,
             idle_timeout,
             program: PathBuf::new(),
@@ -761,6 +784,7 @@ async fn a_replaced_program_ends_the_worker_despite_a_polling_client() {
             scanner: NO_THREAT,
             scan_patience: Duration::ZERO,
             network: Network::Peers(vec![]),
+            vpn: no_vpn_lock(),
             trash: fake_trash,
             idle_timeout: NEVER_IDLE,
             program: program.clone(),
@@ -796,6 +820,7 @@ async fn a_second_worker_steps_back() {
             scanner: NO_THREAT,
             scan_patience: Duration::ZERO,
             network: Network::Peers(vec![]),
+            vpn: no_vpn_lock(),
             trash: fake_trash,
             idle_timeout: NEVER_IDLE,
             program: PathBuf::new(),

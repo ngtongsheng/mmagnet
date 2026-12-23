@@ -257,7 +257,8 @@ async fn a_torrent_with_only_refused_trackers_downloads_through_the_dht() {
 fn only_the_test_network_may_contact_this_machine() {
     let home = Home::new();
     let options = |network| {
-        Torrents::new(&home.config, network)
+        Torrents::new(&home.config, network, Ok(None))
+            .line()
             .options()
             .expect("options")
     };

@@ -135,6 +135,13 @@ pub enum Request {
         upload_limit_kbps: NonZeroU32,
         max_active: NonZeroUsize,
     },
+    /// Asks for the VPN lock and what it means for the network now.
+    Network,
+    /// Holds all traffic to this adapter, or ends that with `None`. The answer comes once nothing
+    /// uses the old network any more. It does not save the setting.
+    SetVpnLock {
+        adapter: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -165,6 +172,26 @@ pub enum Response {
     Cleaned(Cleaned),
     Swept(Swept),
     LimitsSet,
+    Network(NetworkStatus),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetworkStatus {
+    /// The adapter that all traffic is held to. Also missing if the setting could not be read; then
+    /// the state is `Held`.
+    pub vpn_adapter: Option<String>,
+    pub state: NetworkState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum NetworkState {
+    /// No lock.
+    Open,
+    /// All traffic uses the adapter. Without `dns` it has no DNS server, so no name resolves.
+    Locked { dns: bool },
+    /// Nothing goes out and all jobs wait.
+    Held { reason: String },
 }
 
 /// Names in it come from strangers and may hold control characters.
@@ -188,6 +215,9 @@ pub struct JobStatus {
     pub job: Job,
     /// Only while downloading.
     pub progress: Option<Progress>,
+    /// Why a queued job cannot start now. Missing from a worker that was started by an older version.
+    #[serde(default)]
+    pub waiting: Option<String>,
 }
 
 /// Counts whole pieces, so the total is a little more than the size of the picked files.
@@ -445,6 +475,17 @@ mod tests {
                     max_active: NonZeroUsize::MIN,
                 },
                 r#"{"op":"set-limits","upload_limit_kbps":1,"max_active":1}"#,
+            ),
+            (Request::Network, r#"{"op":"network"}"#),
+            (
+                Request::SetVpnLock {
+                    adapter: Some("My VPN".to_owned()),
+                },
+                r#"{"op":"set-vpn-lock","adapter":"My VPN"}"#,
+            ),
+            (
+                Request::SetVpnLock { adapter: None },
+                r#"{"op":"set-vpn-lock","adapter":null}"#,
             ),
             (
                 Request::Add {

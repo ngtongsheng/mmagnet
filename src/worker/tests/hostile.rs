@@ -264,7 +264,7 @@ async fn look_up(home: &Home, peers: Vec<SocketAddr>) {
     let worker = home.start(NO_THREAT, peers).await;
     tokio::spawn(async move {
         let link = format!("magnet:?xt=urn:btih:{}", "ab".repeat(20));
-        let found = worker.torrents.fetch(&link).await;
+        let found = worker.torrents.line().fetch(&link).await;
         assert!(found.is_err(), "nobody has it");
     });
 }

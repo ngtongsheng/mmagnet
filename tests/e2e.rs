@@ -22,7 +22,7 @@ use rsmagnet::gate::defender::Defender;
 use rsmagnet::safety::allowlist::Allowlist;
 use rsmagnet::worker::ipc::{Client, JobStatus, Request, Response, Source};
 use rsmagnet::worker::queue::{FileState, Job, JobState};
-use rsmagnet::worker::{self, Network, Options};
+use rsmagnet::worker::{self, Network, Options, VpnSources};
 
 /// Made with ffmpeg from its own test pattern.
 const VIDEO: &[u8] = include_bytes!("fixtures/video.mkv");
@@ -43,6 +43,7 @@ fn worker_process() {
         scanner: || Defender,
         scan_patience: LIMIT,
         network: Network::Peers(vec![peer.parse().expect("peer address")]),
+        vpn: VpnSources::this_pc(),
         trash: |_| Err(std::io::Error::other("tests never use the Recycle Bin")),
         idle_timeout: Duration::from_secs(60),
         program: PathBuf::new(),
@@ -82,6 +83,7 @@ impl Install {
             allowlist: Allowlist::default(),
             upload_limit_kbps: NonZeroU32::new(100).expect("nonzero"),
             max_active: 2.try_into().expect("nonzero"),
+            vpn_adapter: None,
         };
         Self { root, config }
     }

@@ -35,6 +35,8 @@ reqwest = { version = "0.13", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+# Stops a BitTorrent session with everything in it. librqbit takes this type of token.
+tokio-util = "0.7"
 toml = "1"
 toml_edit = "0.25.22"
 # Trusted roots for HTTPS through one adapter, where Windows must not check certificates itself.

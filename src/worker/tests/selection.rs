@@ -274,6 +274,7 @@ async fn an_impossible_choice_or_state_is_refused_and_changes_nothing() {
             scanner: NO_THREAT,
             scan_patience: Duration::ZERO,
             network: Network::Peers(vec![]),
+            vpn: no_vpn_lock(),
             trash: fake_trash,
             idle_timeout: NEVER_IDLE,
             program: PathBuf::new(),

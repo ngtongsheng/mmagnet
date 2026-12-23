@@ -12,6 +12,7 @@ mod selection;
 pub mod spawn;
 mod sweep;
 mod torrent;
+mod vpn;
 
 use std::collections::HashMap;
 use std::fs::{self, File, TryLockError};
@@ -38,7 +39,9 @@ use ipc::{
 };
 use queue::{FileState, Job, JobFile, JobState, NewJob, Queue, QueueError};
 pub use torrent::Network;
-use torrent::{Metadata, MetadataError, Torrents, parse_magnet};
+use torrent::{Line, Metadata, MetadataError, Torrents, parse_magnet};
+use vpn::Vpn;
+pub use vpn::VpnSources;
 
 /// A preview keeps a person waiting; a job in the queue can be more patient.
 const PREVIEW_TIMEOUT: Duration = Duration::from_secs(60);
@@ -57,6 +60,9 @@ pub struct Options<S> {
     /// How long a job goes on repeating failed scans.
     pub scan_patience: Duration,
     pub network: Network,
+    /// The VPN lock is read from here, never from the `Config` that the worker is given: that may
+    /// be older than the lock.
+    pub vpn: VpnSources,
     /// Moves one file to the Recycle Bin, or fails and leaves it in place.
     pub trash: fn(&Path) -> io::Result<()>,
     /// The worker exits after this long without unfinished jobs and without clients.
@@ -87,6 +93,7 @@ pub fn main() -> anyhow::Result<()> {
         scanner: || gate::defender::Defender,
         scan_patience: SCAN_PATIENCE,
         network: Network::Public,
+        vpn: VpnSources::this_pc(),
         trash: delete::move_to_recycle_bin,
         idle_timeout: IDLE_TIMEOUT,
         program: std::env::current_exe().context("cannot find the worker's own program")?,
@@ -114,7 +121,9 @@ pub async fn run<S: Scanner + 'static>(config: Config, options: Options<S>) -> a
     };
     worker.resume();
     worker.serve(listener, idle_timeout, &program).await;
-    worker.torrents.shut_down().await;
+    let line = worker.torrents.line();
+    line.refuse("the background worker is exiting");
+    line.close().await;
     Ok(())
 }
 
@@ -160,8 +169,10 @@ async fn open<S: Scanner + 'static>(
         }
         _ => {}
     }
+    let (vpn, access) = Vpn::new(options.vpn).await;
     let worker = Arc::new(Worker {
-        torrents: Torrents::new(&config, options.network),
+        torrents: Torrents::new(&config, options.network, access),
+        vpn,
         scanner: options.scanner,
         scan_patience: options.scan_patience,
         trash: options.trash,
@@ -260,7 +271,8 @@ struct Worker<S> {
     scan_patience: Duration,
     trash: fn(&Path) -> io::Result<()>,
     torrents: Torrents,
-    /// Lock order: `transfers` before `queue`.
+    vpn: Vpn,
+    /// Lock order: `transfers` before `queue` and before the locks in `vpn` and `torrents`.
     queue: Mutex<Queue>,
     transfers: Mutex<HashMap<String, Transfer>>,
     transfer_ended: Notify,
@@ -279,6 +291,19 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl<S: Scanner + 'static> Worker<S> {
     async fn serve(
+        self: &Arc<Self>,
+        listener: Listener,
+        idle_timeout: Duration,
+        program: &Program,
+    ) {
+        tokio::select! {
+            () = self.serve_clients(listener, idle_timeout, program) => {}
+            never = self.watch_network() => match never {},
+        }
+    }
+
+    /// Returns when the worker should exit.
+    async fn serve_clients(
         self: &Arc<Self>,
         listener: Listener,
         idle_timeout: Duration,
@@ -321,7 +346,9 @@ impl<S: Scanner + 'static> Worker<S> {
                         | Request::List
                         | Request::Clean
                         | Request::Sweep
-                        | Request::SetLimits { .. } => panic::FAILED_ON_REQUEST,
+                        | Request::SetLimits { .. }
+                        | Request::Network
+                        | Request::SetVpnLock { .. } => panic::FAILED_ON_REQUEST,
                         _ => panic::FAILED_ON_TORRENT,
                     };
                     panic::contain(self.answer(request))
@@ -371,6 +398,10 @@ impl<S: Scanner + 'static> Worker<S> {
             } => self
                 .set_limits(upload_limit_kbps, max_active)
                 .map(|()| Response::LimitsSet),
+            Request::Network => Ok(Response::Network(self.network())),
+            Request::SetVpnLock { adapter } => {
+                self.set_vpn_lock(adapter).await.map(Response::Network)
+            }
         }
     }
 
@@ -379,7 +410,8 @@ impl<S: Scanner + 'static> Worker<S> {
             Source::Torrent(torrent) => parse_added(torrent)??,
             Source::Magnet(link) => {
                 parse_magnet(&link).map_err(invalid)?;
-                self.fetch(&link, PREVIEW_TIMEOUT).await?
+                let line = self.torrents.line();
+                self.fetch(&line, &link, PREVIEW_TIMEOUT).await?
             }
         };
         self.describe(metadata)
@@ -410,8 +442,13 @@ impl<S: Scanner + 'static> Worker<S> {
         })
     }
 
-    async fn fetch(&self, magnet: &str, timeout: Duration) -> Result<Metadata, MetadataError> {
-        tokio::time::timeout(timeout, self.torrents.fetch(magnet))
+    async fn fetch(
+        &self,
+        line: &Line,
+        magnet: &str,
+        timeout: Duration,
+    ) -> Result<Metadata, MetadataError> {
+        tokio::time::timeout(timeout, line.fetch(magnet))
             .await
             .unwrap_or_else(|_| {
                 Err(MetadataError::Unavailable(format!(
@@ -475,12 +512,18 @@ impl<S: Scanner + 'static> Worker<S> {
 
     fn list(&self) -> Vec<JobStatus> {
         let transfers = lock(&self.transfers);
+        let line = self.torrents.line();
+        let waiting = |job: &Job| {
+            let reason = line.held().filter(|_| job.state == JobState::Queued);
+            reason.map(str::to_owned)
+        };
         lock(&self.queue)
             .jobs()
             .iter()
             .map(|job| JobStatus {
                 job: job.clone(),
                 progress: transfers.get(&job.id).and_then(|t| t.progress),
+                waiting: waiting(job),
             })
             .collect()
     }
@@ -629,9 +672,13 @@ impl<S: Scanner + 'static> Worker<S> {
         Ok(())
     }
 
-    /// Starts queued jobs, oldest first, while there is room.
+    /// Starts queued jobs, oldest first, while there is room and a network to use.
     fn start_transfers(self: &Arc<Self>) {
         let mut transfers = lock(&self.transfers);
+        let line = self.torrents.line();
+        if line.held().is_some() {
+            return;
+        }
         let queue = lock(&self.queue);
         for job in queue.jobs() {
             if transfers.len() >= self.max_active.load(Ordering::Relaxed) {
@@ -641,22 +688,25 @@ impl<S: Scanner + 'static> Worker<S> {
                 let transfer = Transfer::default();
                 let cancel = transfer.cancel.clone();
                 transfers.insert(job.id.clone(), transfer);
-                tokio::spawn(self.clone().transfer(job.clone(), cancel));
+                tokio::spawn(self.clone().transfer(job.clone(), line.clone(), cancel));
             }
         }
     }
 
-    /// Takes one job from the queue to the gate.
-    async fn transfer(self: Arc<Self>, job: Job, cancel: Arc<Notify>) {
+    /// Takes one job from the queue to the gate, or back in line if the network is lost.
+    async fn transfer(self: Arc<Self>, job: Job, line: Arc<Line>, cancel: Arc<Notify>) {
         let mut result = tokio::select! {
-            result = panic::contain(self.download(&job)) => {
+            // First, so that a download that is complete already does not go back in line.
+            biased;
+            result = panic::contain(self.download(&line, &job)) => {
                 result.unwrap_or_else(|_| Err(Ending::failed(panic::FAILED_ON_TORRENT)))
             }
             // The state is `Cancelled` already.
             () = cancel.notified() => Ok(None),
+            () = line.refused() => Err(Ending::failed("the network is gone")),
         };
         // Before anything else: the gate needs files that nobody writes to, and nothing may seed.
-        match panic::contain(self.torrents.stop(&job.info_hash)).await {
+        match panic::contain(line.stop(&job.info_hash)).await {
             Ok(Ok(())) => {}
             Ok(Err(e)) => {
                 result = Err(Ending::failed(format!("the download did not stop: {e:#}")));
@@ -664,12 +714,17 @@ impl<S: Scanner + 'static> Worker<S> {
             Err(_) => result = Err(Ending::failed(panic::FAILED_ON_TORRENT)),
         }
         let complete = result.is_ok();
+        let failed = matches!(&result, Err(ending) if ending.state == JobState::Failed);
+        let waits = failed && self.has_lost_network(&line).await;
+        // Its session must be gone once no transfer is left.
+        drop(line);
         let changed = match result {
             Ok(selection) => {
                 let changed = self.advance(&job.id, |job| job.state = JobState::Checking);
                 drop(selection);
                 changed
             }
+            Err(_) if waits => self.end(&job.id, JobState::Queued, None),
             Err(ending) => self.end(&job.id, ending.state, Some(ending.detail)),
         };
         lock(&self.transfers).remove(&job.id);
@@ -680,8 +735,12 @@ impl<S: Scanner + 'static> Worker<S> {
         }
     }
 
-    /// Returns with the choice of files locked, see [`Torrents::download`].
-    async fn download(&self, job: &Job) -> Result<Option<tokio::sync::MutexGuard<'_, ()>>, Ending> {
+    /// Returns with the choice of files locked, see [`Line::download`].
+    async fn download(
+        &self,
+        line: &Line,
+        job: &Job,
+    ) -> Result<Option<tokio::sync::MutexGuard<'_, ()>>, Ending> {
         let id = job.id.as_str();
         // A failed change means the job was cancelled or cannot be saved; either way it has ended.
         let ended = || Ending::failed("the job has already ended");
@@ -691,7 +750,7 @@ impl<S: Scanner + 'static> Worker<S> {
         let metadata = match (self.saved_torrent(id)?, &job.magnet) {
             (Some(torrent), _) => Metadata::parse(torrent)?,
             (None, Some(magnet)) => {
-                let metadata = self.fetch(magnet, FETCH_TIMEOUT).await?;
+                let metadata = self.fetch(line, magnet, FETCH_TIMEOUT).await?;
                 lock(&self.queue)
                     .save_torrent(id, &metadata.torrent)
                     .map_err(Ending::failed)?;
@@ -724,15 +783,14 @@ impl<S: Scanner + 'static> Worker<S> {
         if !started {
             return Err(ended());
         }
-        self.torrents
-            .download(&metadata, selected, &folder, &self.selection, |progress| {
-                if let Some(transfer) = lock(&self.transfers).get_mut(id) {
-                    transfer.progress = Some(progress);
-                }
-            })
-            .await
-            .map(Some)
-            .map_err(|e| Ending::failed(format!("{e:#}")))
+        line.download(&metadata, selected, &folder, &self.selection, |progress| {
+            if let Some(transfer) = lock(&self.transfers).get_mut(id) {
+                transfer.progress = Some(progress);
+            }
+        })
+        .await
+        .map(Some)
+        .map_err(|e| Ending::failed(format!("{e:#}")))
     }
 
     /// A folder that exists belongs to an interrupted download, which has claimed its space already.

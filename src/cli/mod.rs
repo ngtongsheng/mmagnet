@@ -505,6 +505,7 @@ mod tests {
                 allowlist: Allowlist::default(),
                 upload_limit_kbps: NonZeroU32::MIN,
                 max_active: NonZeroUsize::MIN,
+                vpn_adapter: None,
             },
             worker: WorkerUpdate::NotTaken("why".to_owned()),
         };

@@ -327,6 +327,7 @@ mod tests {
                 files: vec![held(HeldReason::TypeMismatch)],
             },
             progress: None,
+            waiting: None,
         };
         assert_eq!(
             job(&status, true),

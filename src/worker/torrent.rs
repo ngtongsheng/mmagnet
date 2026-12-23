@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
@@ -21,6 +21,7 @@ use librqbit::{
 use librqbit_core::torrent_metainfo::{MAX_FILES, torrent_outline};
 use tokio::sync::{Mutex, MutexGuard, OnceCell};
 use tokio::time::MissedTickBehavior;
+use tokio_util::sync::CancellationToken;
 
 use super::ipc::Progress;
 use super::route::{Route, reachable};
@@ -184,33 +185,180 @@ pub(super) fn guard_on(
     Ok(options)
 }
 
-pub struct Torrents {
-    /// Opened by the first job that needs it: an idle worker makes no connections.
-    session: OnceCell<Arc<Session>>,
+/// What a session may use: the route of a lock, or without one any adapter. The error says why it
+/// may use nothing.
+pub(super) type Access = Result<Option<Route>, String>;
+
+/// The same for every session of this worker.
+struct Settings {
     network: Network,
     /// Bytes per second.
     upload_limit: std::sync::Mutex<NonZeroU32>,
     quarantine_dir: PathBuf,
-    dht_file: PathBuf,
+    state_dir: PathBuf,
+}
+
+impl Settings {
+    fn apply_upload_limit(&self, session: &Session) {
+        // Held while the session is told, so an older value never lands after a newer one.
+        let limit = lock(&self.upload_limit);
+        // librqbit lets a second's worth out at once after every change, also to the same value.
+        if session.ratelimits.get_upload_bps() != Some(*limit) {
+            session.ratelimits.set_upload_bps(Some(*limit));
+        }
+    }
+}
+
+pub struct Torrents {
+    settings: Arc<Settings>,
+    line: std::sync::Mutex<Arc<Line>>,
 }
 
 impl Torrents {
-    pub fn new(config: &Config, network: Network) -> Self {
-        Self {
-            session: OnceCell::new(),
+    pub(super) fn new(config: &Config, network: Network, access: Access) -> Self {
+        let settings = Arc::new(Settings {
             network,
             upload_limit: bytes_per_second(config.upload_limit_kbps).into(),
             quarantine_dir: config.quarantine_dir.clone(),
-            dht_file: config.state_dir.join("dht.json"),
+            state_dir: config.state_dir.clone(),
+        });
+        let line = Arc::new(Line::new(settings.clone(), access));
+        Self {
+            settings,
+            line: line.into(),
+        }
+    }
+
+    /// The line in use now.
+    pub(super) fn line(&self) -> Arc<Line> {
+        lock(&self.line).clone()
+    }
+
+    /// Returns the old line, which the caller must close.
+    pub(super) fn replace(&self, access: Access) -> Arc<Line> {
+        let new = Arc::new(Line::new(self.settings.clone(), access));
+        std::mem::replace(&mut *lock(&self.line), new)
+    }
+
+    /// Caps all uploads from now on, also those of running downloads.
+    pub fn set_upload_limit(&self, kibibytes_per_second: NonZeroU32) {
+        *lock(&self.settings.upload_limit) = bytes_per_second(kibibytes_per_second);
+        if let Some(session) = self.line().session.get() {
+            self.settings.apply_upload_limit(session);
+        }
+    }
+
+    /// Verified bytes of each file on disk. `None` if the torrent cannot take another choice of
+    /// files now: it is not in the session, its files are still being checked, or it has failed.
+    pub fn file_progress(&self, info_hash: &str) -> anyhow::Result<Option<Vec<u64>>> {
+        let torrent = self.line().active(info_hash)?;
+        let progress = torrent.map(|t| t.stats().file_progress);
+        Ok(progress.filter(|files| !files.is_empty()))
+    }
+
+    /// Replaces the files that an active download gets. The caller holds the lock that
+    /// [`Line::download`] was given.
+    pub async fn select(&self, info_hash: &str, files: &[usize]) -> anyhow::Result<()> {
+        let line = self.line();
+        let (Some(session), Some(torrent)) = (line.session.get(), line.active(info_hash)?) else {
+            bail!("the torrent is not active");
+        };
+        let files: HashSet<usize> = files.iter().copied().collect();
+        session.update_only_files(&torrent, &files).await
+    }
+
+    /// The files that librqbit downloads.
+    #[cfg(test)]
+    pub fn selected(&self, info_hash: &str) -> Option<Vec<usize>> {
+        let mut files = self.line().active(info_hash).ok()??.only_files()?;
+        files.sort_unstable();
+        Some(files)
+    }
+
+    /// Uploaded bytes of each torrent in the session. `None` if BitTorrent was never started.
+    #[cfg(test)]
+    pub fn uploads(&self) -> Option<Vec<u64>> {
+        self.line().session.get().map(|session| {
+            session
+                .with_torrents(|torrents| torrents.map(|(_, t)| t.stats().uploaded_bytes).collect())
+        })
+    }
+}
+
+/// One librqbit session and the network that it is held to for life. Another network needs another
+/// line, opened after this one is closed: both would use the same DHT port.
+pub(super) struct Line {
+    settings: Arc<Settings>,
+    route: Option<Route>,
+    /// Opened by the first job that needs it: an idle worker makes no connections.
+    session: OnceCell<Arc<Session>>,
+    /// Why nothing may use the line any more. Set before `closed`.
+    refusal: OnceLock<String>,
+    /// Stops the session and its tasks.
+    closed: CancellationToken,
+}
+
+impl Line {
+    fn new(settings: Arc<Settings>, access: Access) -> Self {
+        let (route, refusal) = match access {
+            Ok(route) => (route, None),
+            Err(reason) => (None, Some(reason)),
+        };
+        let line = Self {
+            settings,
+            route,
+            session: OnceCell::new(),
+            refusal: OnceLock::new(),
+            closed: CancellationToken::new(),
+        };
+        if let Some(reason) = refusal {
+            line.refuse(&reason);
+        }
+        line
+    }
+
+    pub fn route(&self) -> Option<&Route> {
+        self.route.as_ref()
+    }
+
+    /// Why nothing may use this line, if so.
+    pub fn held(&self) -> Option<&str> {
+        self.refusal.get().map(String::as_str)
+    }
+
+    /// From now on nothing leaves through this line, and its connections close. The first reason
+    /// stays.
+    pub fn refuse(&self, reason: &str) {
+        self.refusal.get_or_init(|| reason.to_owned());
+        self.closed.cancel();
+    }
+
+    /// Returns once the line is refused.
+    pub async fn refused(&self) {
+        self.closed.cancelled().await;
+    }
+
+    /// Returns once the session of a refused line has let go of its sockets. The caller must have
+    /// ended all downloads on it.
+    pub async fn close(&self) {
+        // Waits for one that is just opening. A refused line opens none after that.
+        let session = self.session.get_or_try_init(|| async { Err(()) }).await;
+        if let Ok(session) = session {
+            session.stop().await;
         }
     }
 
     pub(super) fn options(&self) -> anyhow::Result<SessionOptions> {
-        let public = matches!(self.network, Network::Public);
+        let public = matches!(self.settings.network, Network::Public);
+        // The id and port in the file would link the address behind the lock to the normal one.
+        let dht_file = match self.route {
+            Some(_) => "dht-vpn.json",
+            None => "dht.json",
+        };
         let options = SessionOptions {
             dht: public.then(|| DhtSessionConfig {
                 persistence: Some(DhtPersistenceConfig {
-                    config_filename: Some(self.dht_file.clone()),
+                    config_filename: Some(self.settings.state_dir.join(dht_file)),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -221,50 +369,64 @@ impl Torrents {
             listen: None,
             persistence: None,
             ratelimits: LimitsConfig {
-                upload_bps: Some(*lock(&self.upload_limit)),
+                upload_bps: Some(*lock(&self.settings.upload_limit)),
                 download_bps: None,
             },
             ..Default::default()
         };
-        if public {
-            guard(options, is_public)
-        } else {
-            Ok(options)
+        match (public, &self.route) {
+            (true, None) => guard(options, is_public),
+            (true, Some(route)) => guard_on(options, is_public, Some(route)),
+            (false, None) => Ok(options),
+            (false, Some(route)) => guard_on(options, |_| true, Some(route)),
         }
     }
 
-    async fn session(&self) -> anyhow::Result<&Arc<Session>> {
-        let open =
-            || async { Session::new_with_opts(self.quarantine_dir.clone(), self.options()?).await };
-        let session = self
-            .session
-            .get_or_try_init(open)
-            .await
-            .context("cannot start BitTorrent")?;
-        // A change made while the session was opening found none to tell.
-        self.apply_upload_limit(session);
+    /// Refuses every address and tracker as soon as the line is refused.
+    fn revocable(&self, mut options: SessionOptions) -> SessionOptions {
+        let policy = options.outbound_policy.take();
+        let closed = self.closed.clone();
+        options.outbound_policy = Some(OutboundPolicy::new(move |address| {
+            !closed.is_cancelled() && policy.as_ref().is_none_or(|p| p.check(address).is_ok())
+        }));
+        let filter = options.tracker_url_filter.take();
+        let closed = self.closed.clone();
+        options.tracker_url_filter = Some(Arc::new(move |url| {
+            !closed.is_cancelled() && filter.as_ref().is_none_or(|filter| filter(url))
+        }));
+        options
+    }
+
+    async fn open(&self) -> anyhow::Result<Arc<Session>> {
+        if let Some(reason) = self.held() {
+            bail!("{reason}");
+        }
+        let running = self.closed.child_token();
+        // If opening fails half-way, this ends what runs already, such as the DHT node.
+        let unfinished = running.clone().drop_guard();
+        let options = SessionOptions {
+            cancellation_token: Some(running),
+            ..self.revocable(self.options()?)
+        };
+        let folder = self.settings.quarantine_dir.clone();
+        let session = Session::new_with_opts(folder, options).await?;
+        unfinished.disarm();
         Ok(session)
     }
 
-    /// Caps all uploads from now on, also those of running downloads.
-    pub fn set_upload_limit(&self, kibibytes_per_second: NonZeroU32) {
-        *lock(&self.upload_limit) = bytes_per_second(kibibytes_per_second);
-        if let Some(session) = self.session.get() {
-            self.apply_upload_limit(session);
-        }
-    }
-
-    fn apply_upload_limit(&self, session: &Session) {
-        // Held while the session is told, so an older value never lands after a newer one.
-        let limit = lock(&self.upload_limit);
-        // librqbit lets a second's worth out at once after every change, also to the same value.
-        if session.ratelimits.get_upload_bps() != Some(*limit) {
-            session.ratelimits.set_upload_bps(Some(*limit));
-        }
+    async fn session(&self) -> anyhow::Result<&Arc<Session>> {
+        let session = self
+            .session
+            .get_or_try_init(|| self.open())
+            .await
+            .context("cannot start BitTorrent")?;
+        // A change made while the session was opening found none to tell.
+        self.settings.apply_upload_limit(session);
+        Ok(session)
     }
 
     fn known_peers(&self) -> Vec<SocketAddr> {
-        match &self.network {
+        match &self.settings.network {
             Network::Public => Vec::new(),
             Network::Peers(peers) => peers.clone(),
             #[cfg(test)]
@@ -272,8 +434,19 @@ impl Torrents {
         }
     }
 
-    /// Asks peers for a magnet link's metadata. Waits for as long as it takes and writes no files.
+    /// Asks peers for a magnet link's metadata. Waits until the line is refused, if need be, and
+    /// writes no files.
     pub async fn fetch(&self, magnet: &str) -> Result<Metadata, MetadataError> {
+        tokio::select! {
+            biased;
+            () = self.refused() => {
+                Err(MetadataError::Unavailable(self.held().unwrap_or_default().to_owned()))
+            }
+            fetched = self.ask_peers(magnet) => fetched,
+        }
+    }
+
+    async fn ask_peers(&self, magnet: &str) -> Result<Metadata, MetadataError> {
         let options = AddTorrentOptions {
             list_only: true,
             initial_peers: Some(self.known_peers()),
@@ -308,7 +481,7 @@ impl Torrents {
     /// Downloads the files into `folder`, continuing with what is already there. Returns when they
     /// are complete; the caller must then call [`Self::stop`], also after dropping this future.
     ///
-    /// [`Self::select`] can change the files meanwhile, under the `selection` lock. The lock is
+    /// [`Torrents::select`] can change the files meanwhile, under the `selection` lock. The lock is
     /// returned, so the download stays complete for as long as the caller holds it.
     pub async fn download<'a>(
         &self,
@@ -374,24 +547,6 @@ impl Torrents {
         }
     }
 
-    /// Verified bytes of each file on disk. `None` if the torrent cannot take another choice of
-    /// files now: it is not in the session, its files are still being checked, or it has failed.
-    pub fn file_progress(&self, info_hash: &str) -> anyhow::Result<Option<Vec<u64>>> {
-        let progress = self.active(info_hash)?.map(|t| t.stats().file_progress);
-        Ok(progress.filter(|files| !files.is_empty()))
-    }
-
-    /// Replaces the files that an active download gets. The caller holds the lock that
-    /// [`Self::download`] was given.
-    pub async fn select(&self, info_hash: &str, files: &[usize]) -> anyhow::Result<()> {
-        let session = self.session().await?;
-        let torrent = self
-            .active(info_hash)?
-            .context("the torrent is not active")?;
-        let files: HashSet<usize> = files.iter().copied().collect();
-        session.update_only_files(&torrent, &files).await
-    }
-
     fn active(&self, info_hash: &str) -> anyhow::Result<Option<Arc<ManagedTorrent>>> {
         let id = TorrentIdOrHash::Hash(Id20::from_str(info_hash)?);
         Ok(self.session.get().and_then(|session| session.get(id)))
@@ -407,29 +562,6 @@ impl Torrents {
             session.delete(id, false).await?;
         }
         Ok(())
-    }
-
-    pub async fn shut_down(&self) {
-        if let Some(session) = self.session.get() {
-            session.stop().await;
-        }
-    }
-
-    /// The files that librqbit downloads.
-    #[cfg(test)]
-    pub fn selected(&self, info_hash: &str) -> Option<Vec<usize>> {
-        let mut files = self.active(info_hash).ok()??.only_files()?;
-        files.sort_unstable();
-        Some(files)
-    }
-
-    /// Uploaded bytes of each torrent in the session. `None` if BitTorrent was never started.
-    #[cfg(test)]
-    pub fn uploads(&self) -> Option<Vec<u64>> {
-        self.session.get().map(|session| {
-            session
-                .with_torrents(|torrents| torrents.map(|(_, t)| t.stats().uploaded_bytes).collect())
-        })
     }
 }
 

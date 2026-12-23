@@ -44,6 +44,7 @@ pub fn config(upload_limit_kbps: u32, max_active: usize) -> Config {
         allowlist: Allowlist::default(),
         upload_limit_kbps: NonZeroU32::new(upload_limit_kbps).expect("nonzero"),
         max_active: NonZeroUsize::new(max_active).expect("nonzero"),
+        vpn_adapter: None,
     }
 }
 
@@ -79,6 +80,7 @@ pub fn job(id: &str, name: &str, state: JobState, files: Vec<JobFile>) -> JobSta
             bytes_per_second: 1_300_000,
             upload_bytes_per_second: 51_200,
         }),
+        waiting: None,
     }
 }
 

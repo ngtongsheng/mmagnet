@@ -42,8 +42,9 @@ impl JobState {
         use JobState::*;
         match self {
             Queued => matches!(next, Fetching | Failed | Cancelled),
-            Fetching => matches!(next, Downloading | Rejected | Failed | Cancelled),
-            Downloading => matches!(next, Checking | Failed | Cancelled),
+            // Back in line when the network is lost.
+            Fetching => matches!(next, Queued | Downloading | Rejected | Failed | Cancelled),
+            Downloading => matches!(next, Queued | Checking | Failed | Cancelled),
             // Not cancellable: files are already leaving quarantine one by one.
             Checking => matches!(next, Done | Held | Rejected | Failed),
             // The last held file was released, or a failed scan gets another try.
@@ -377,8 +378,11 @@ pub(super) mod tests {
         use JobState::*;
         let allowed = [
             (Queued, vec![Fetching, Failed, Cancelled]),
-            (Fetching, vec![Downloading, Rejected, Failed, Cancelled]),
-            (Downloading, vec![Checking, Failed, Cancelled]),
+            (
+                Fetching,
+                vec![Queued, Downloading, Rejected, Failed, Cancelled],
+            ),
+            (Downloading, vec![Queued, Checking, Failed, Cancelled]),
             (Checking, vec![Done, Held, Rejected, Failed]),
             (Held, vec![Done, Checking]),
             (Done, vec![]),
