@@ -4,6 +4,7 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -22,6 +23,21 @@ pub enum Answers {
     NotFound,
     /// With as many bytes, but all of them wrong.
     WrongData,
+}
+
+impl FromStr for Answers {
+    type Err = String;
+
+    fn from_str(name: &str) -> Result<Self, String> {
+        match name {
+            "exact" => Ok(Self::Exact),
+            "whole-file" => Ok(Self::WholeFile),
+            "too-short" => Ok(Self::TooShort),
+            "not-found" => Ok(Self::NotFound),
+            "wrong-data" => Ok(Self::WrongData),
+            _ => Err(format!("no such way to answer: {name}")),
+        }
+    }
 }
 
 /// One request. The path is decoded and has no leading slash.
