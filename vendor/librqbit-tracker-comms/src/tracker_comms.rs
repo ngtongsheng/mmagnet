@@ -137,6 +137,15 @@ async fn udp_tracker_to_socket_addrs(
     Ok(res)
 }
 
+/// The most time one HTTP tracker request takes, from connecting to the end of the response.
+const HTTP_TRACKER_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// The least time between two requests to one tracker, whatever interval it asks for.
+const MIN_TRACKER_INTERVAL_SECS: u64 = 5;
+
+/// The most trackers of one torrent that are asked. Every one of them costs a task.
+const MAX_TRACKERS: usize = 200;
+
 /// The most of an HTTP tracker's response that is read. A response naming a few hundred peers
 /// is a few KB.
 const MAX_TRACKER_RESPONSE_BYTES: usize = 2 << 20;
@@ -182,6 +191,7 @@ impl TrackerComms {
                     None
                 }
             })
+            .take(MAX_TRACKERS)
             .collect::<Vec<_>>();
         if trackers.is_empty() {
             debug!(?info_hash, "trackers list is empty");
@@ -312,7 +322,12 @@ impl TrackerComms {
         }
         url.set_query(Some(&queries));
 
-        let response: reqwest::Response = self.reqwest_client.get(url).send().await?;
+        let response: reqwest::Response = self
+            .reqwest_client
+            .get(url)
+            .timeout(HTTP_TRACKER_TIMEOUT)
+            .send()
+            .await?;
         if !response.status().is_success() {
             anyhow::bail!("tracker responded with {:?}", response.status());
         }
@@ -336,7 +351,10 @@ impl TrackerComms {
             self.tx.send(peer).await?;
         }
         Ok(Duration::from_secs(
-            response.min_interval.unwrap_or(response.interval),
+            response
+                .min_interval
+                .unwrap_or(response.interval)
+                .max(MIN_TRACKER_INTERVAL_SECS),
         ))
     }
 

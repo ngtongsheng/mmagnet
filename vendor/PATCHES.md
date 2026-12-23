@@ -22,6 +22,7 @@ Left out of the published crates because the build does not need them: `webui/`,
 | `librqbit-core/src/{error,lengths}.rs` | a piece length of 0, and more pieces or chunks than a `u32` counts, are errors | division by zero; wrong piece counts | pull request ikatson/rqbit#776 by Ahmed Nefzaoui, commit `e5b0c50b1`, open |
 | `librqbit-core/src/magnet.rs` | `so=` selects at most 1,048,576 file indices | one short link could fill the memory | pull request ikatson/rqbit#776 by Ahmed Nefzaoui, commit `5f9670e6b`, open |
 | `librqbit-tracker-comms/{Cargo.toml,src/tracker_comms.rs}` | at most 2 MiB of an HTTP tracker's reply is read | a tracker that never stops sending filled the memory | pull request ikatson/rqbit#776 by Ahmed Nefzaoui, commit `abd0d19e3`, open; its test module is adapted to 9.1.0 |
+| `librqbit-tracker-comms/src/tracker_comms.rs` | an HTTP tracker request ends after 20 s in total; requests to one tracker are at least 5 s apart, as for UDP; at most 200 trackers of a torrent are asked | a tracker that never answers held its task for ever; an interval of 0 made a busy loop | own patch, not sent |
 
 Code taken from an upstream pull request is credited in its row. Never copy code from GPL or AGPL projects.
 
