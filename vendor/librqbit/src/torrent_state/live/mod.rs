@@ -351,11 +351,30 @@ impl TorrentStateLive {
 
     #[track_caller]
     pub(crate) fn spawn(
-        &self,
+        self: &Arc<Self>,
         span: tracing::Span,
         name: impl Into<Cow<'static, str>>,
         fut: impl std::future::Future<Output = crate::Result<()>> + Send + 'static,
     ) {
+        use futures::FutureExt;
+
+        // Without one of its tasks a download could wait for ever, so a panic stops the torrent.
+        let state = Arc::downgrade(self);
+        let fut = async move {
+            match std::panic::AssertUnwindSafe(fut).catch_unwind().await {
+                Ok(result) => result,
+                Err(_) => {
+                    if let Some(state) = state.upgrade() {
+                        state
+                            .on_fatal_error(anyhow::anyhow!(
+                                "rsmagnet failed on this torrent: panic while downloading"
+                            ))
+                            .map_err(Error::Anyhow)?;
+                    }
+                    Ok(())
+                }
+            }
+        };
         spawn_with_cancel(span, name, self.cancellation_token.clone(), fut);
     }
 

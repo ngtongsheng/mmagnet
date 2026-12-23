@@ -377,7 +377,13 @@ impl ManagedTorrent {
                                 .await
                                 .context("bug: concurrent init semaphore was closed")?;
 
-                            let check_result = init.check().await;
+                            // A panic must not leave the torrent initializing for ever.
+                            let check_result = std::panic::AssertUnwindSafe(init.check())
+                                .catch_unwind()
+                                .await
+                                .unwrap_or_else(|_| {
+                                    bail!("rsmagnet failed on this torrent: panic while checking the files")
+                                });
                             init.finish_check();
 
                             match check_result {

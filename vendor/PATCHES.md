@@ -28,6 +28,7 @@ Left out of the published crates because the build does not need them: `webui/`,
 | `librqbit/src/session.rs` | peers asked for a magnet link's metadata are held to the blocklist and allowlist | only the download's own connections were | pull request ikatson/rqbit#776 by Ahmed Nefzaoui, commit `4a225944b`, open |
 | `librqbit/src/{peer_info_reader/mod,dht_utils}.rs` | metadata pieces are stored as they arrive and asked for 16 at a time; at most 16 MiB per peer and 64 MiB per lookup; new peer addresses wait while 128 peers are asked | memory followed the size a peer claims, up to 32 MiB for each of 128 peers, and the queue of addresses had no limit | own patch, not sent |
 | `librqbit-core/src/{error,torrent_metainfo}.rs` | a torrent with more than 100,000 files or fewer piece hashes than pieces is refused; `torrent_outline` gives info hash and file count without building the file list | 200 bytes could claim 4 billion pieces, each of which costs memory | own patch, not sent |
+| `librqbit/src/torrent_state/{mod,live/mod}.rs` | a panic in a task of a torrent puts the torrent into its error state | the task was gone and the download waited for ever | own patch, not sent |
 
 Code taken from an upstream pull request is credited in its row. Never copy code from GPL or AGPL projects.
 
