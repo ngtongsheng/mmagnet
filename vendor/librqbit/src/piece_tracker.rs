@@ -15,7 +15,7 @@ use std::{
 };
 
 use buffers::ByteBuf;
-use librqbit_core::lengths::ValidPieceIndex;
+use librqbit_core::lengths::{ChunkInfo, ValidPieceIndex};
 use peer_binary_protocol::Piece;
 
 use crate::{
@@ -29,6 +29,18 @@ use crate::{
 pub struct InflightPiece {
     pub peer: PeerHandle,
     pub started: Instant,
+    /// Whether it was taken over with chunks that another peer sent and that are not asked for
+    /// again: a failed hash check then does not say which peer sent the bad data.
+    pub shared: bool,
+    /// Whether it was stolen. The thief asks for all chunks again.
+    stolen: bool,
+}
+
+/// Where the chunks of a queued piece came from that arrived before their peer choked us.
+struct KeptChunks {
+    peer: PeerHandle,
+    /// Whether other peers sent some of them.
+    shared: bool,
 }
 
 /// Result of attempting to acquire a piece.
@@ -79,6 +91,11 @@ where
 pub struct PieceTracker {
     chunks: ChunkTracker,
     inflight: HashMap<ValidPieceIndex, InflightPiece>,
+    /// Queued pieces of which some chunks have arrived.
+    kept: HashMap<ValidPieceIndex, KeptChunks>,
+    /// Pieces that failed the hash check with chunks of several peers. Their chunks are not kept
+    /// again, so that the next failure shows who sends bad data.
+    not_kept: HashSet<ValidPieceIndex>,
 }
 
 impl PieceTracker {
@@ -89,6 +106,8 @@ impl PieceTracker {
         Self {
             chunks,
             inflight: HashMap::new(),
+            kept: HashMap::new(),
+            not_kept: HashSet::new(),
         }
     }
 
@@ -103,7 +122,7 @@ impl PieceTracker {
     /// need to be put back in the queue so they can be re-downloaded on resume.
     pub fn into_chunks(mut self) -> ChunkTracker {
         // Requeue all in-flight pieces so they'll be re-downloaded on resume
-        for piece in self.inflight.into_keys() {
+        for piece in self.inflight.into_keys().chain(self.kept.into_keys()) {
             self.chunks.mark_piece_broken_if_not_have(piece);
         }
         self.chunks
@@ -166,11 +185,17 @@ impl PieceTracker {
     /// Reserve a piece: remove from queue, add to inflight.
     fn reserve_piece(&mut self, piece: ValidPieceIndex, peer: PeerHandle) -> AcquireResult {
         self.chunks.reserve_needed_piece(piece);
+        let shared = self
+            .kept
+            .remove(&piece)
+            .is_some_and(|kept| kept.shared || kept.peer != peer);
         self.inflight.insert(
             piece,
             InflightPiece {
                 peer,
                 started: Instant::now(),
+                shared,
+                stolen: false,
             },
         );
         AcquireResult::Reserved(piece)
@@ -210,6 +235,7 @@ impl PieceTracker {
         let info = self.inflight.get_mut(&piece)?;
         info.peer = req.peer;
         info.started = Instant::now();
+        info.stolen = true;
 
         Some(AcquireResult::Stolen {
             piece,
@@ -237,6 +263,29 @@ impl PieceTracker {
     /// Mark piece as failed after hash verification failure - requeues the piece.
     pub fn mark_piece_hash_failed(&mut self, piece: ValidPieceIndex) {
         self.chunks.mark_piece_broken_if_not_have(piece);
+    }
+
+    /// Like [`Self::mark_piece_hash_failed`], for a piece that was [`InflightPiece::shared`].
+    pub fn mark_shared_piece_hash_failed(&mut self, piece: ValidPieceIndex) {
+        self.not_kept.insert(piece);
+        self.mark_piece_hash_failed(piece);
+    }
+
+    /// Moves all pieces owned by a peer that choked us from IN_FLIGHT back to QUEUED, with the
+    /// chunks that have arrived: whoever reserves such a piece needs only its
+    /// [`Self::missing_chunks`]. Returns the number of pieces released.
+    pub fn release_pieces_of_choking_peer(&mut self, peer: PeerHandle) -> usize {
+        let released: Vec<_> = self.inflight.extract_if(|_, info| info.peer == peer).collect();
+        let count = released.len();
+        for (piece, info) in released {
+            if self.not_kept.contains(&piece) {
+                self.chunks.mark_piece_broken_if_not_have(piece);
+            } else if self.chunks.requeue_piece_keeping_chunks(piece) {
+                let shared = info.shared || info.stolen;
+                self.kept.insert(piece, KeptChunks { peer, shared });
+            }
+        }
+        count
     }
 
     /// Release all pieces owned by a peer (on peer death).
@@ -280,6 +329,11 @@ impl PieceTracker {
     }
 
     // === PASS-THROUGH METHODS ===
+
+    /// The chunks of a piece that have not arrived yet.
+    pub fn missing_chunks(&self, piece: ValidPieceIndex) -> Vec<ChunkInfo> {
+        self.chunks.missing_chunks(piece)
+    }
 
     /// Mark a chunk as downloaded. Returns the result indicating if the piece is complete.
     pub fn mark_chunk_downloaded(
@@ -812,6 +866,99 @@ mod tests {
             }
             _ => panic!("Expected Stolen, got {:?}", result),
         }
+    }
+
+    /// Two pieces of four chunks each, and the first piece reserved by `peer(1)`.
+    fn tracker_with_a_piece_of_peer_1() -> (PieceTracker, Lengths, ValidPieceIndex) {
+        let lengths = Lengths::new(16384 * 8, 16384 * 4).unwrap();
+        let bf = |byte: u8| {
+            BF::from_boxed_slice(vec![byte; lengths.piece_bitfield_bytes()].into_boxed_slice())
+        };
+        let chunks =
+            ChunkTracker::new(bf(0).into_dyn(), bf(0xff), lengths, &make_test_file_infos(2))
+                .unwrap();
+        let mut tracker = PieceTracker::new(chunks);
+        let piece = lengths.validate_piece_index(0).unwrap();
+        assert!(tracker.reserve_queued(piece, peer(1)));
+        (tracker, lengths, piece)
+    }
+
+    fn chunk_arrives(tracker: &mut PieceTracker, chunk: u32) -> ChunkMarkingResult {
+        let block = [0u8; 16384];
+        let piece = Piece::from_data(0, chunk * 16384, &block[..]);
+        tracker.mark_chunk_downloaded(&piece).unwrap()
+    }
+
+    fn missing(tracker: &PieceTracker, piece: ValidPieceIndex) -> Vec<u32> {
+        let chunks = tracker.missing_chunks(piece);
+        chunks.iter().map(|chunk| chunk.chunk_index).collect()
+    }
+
+    #[test]
+    fn a_choking_peer_gives_its_piece_back_with_the_chunks_that_arrived() {
+        let (mut tracker, lengths, piece) = tracker_with_a_piece_of_peer_1();
+        let other = lengths.validate_piece_index(1).unwrap();
+        assert!(tracker.reserve_queued(other, peer(2)));
+        chunk_arrives(&mut tracker, 0);
+        chunk_arrives(&mut tracker, 2);
+
+        assert_eq!(tracker.release_pieces_of_choking_peer(peer(1)), 1);
+        assert_eq!(tracker.release_pieces_of_choking_peer(peer(1)), 0);
+        assert!(tracker.get_inflight(piece).is_none());
+        assert_eq!(tracker.get_inflight(other).unwrap().peer, peer(2));
+
+        // The same peer again: nobody else sent any of it.
+        assert!(tracker.reserve_queued(piece, peer(1)));
+        assert!(!tracker.get_inflight(piece).unwrap().shared);
+        assert_eq!(missing(&tracker, piece), [1, 3]);
+        tracker.release_pieces_of_choking_peer(peer(1));
+
+        assert!(tracker.reserve_queued(piece, peer(2)));
+        assert!(tracker.get_inflight(piece).unwrap().shared);
+        assert_eq!(missing(&tracker, piece), [1, 3]);
+        assert!(matches!(
+            chunk_arrives(&mut tracker, 1),
+            ChunkMarkingResult::NotCompleted
+        ));
+        assert!(matches!(
+            chunk_arrives(&mut tracker, 3),
+            ChunkMarkingResult::Completed
+        ));
+    }
+
+    #[test]
+    fn a_piece_without_chunks_is_not_shared_after_a_choke() {
+        let (mut tracker, _, piece) = tracker_with_a_piece_of_peer_1();
+        tracker.release_pieces_of_choking_peer(peer(1));
+        assert!(tracker.reserve_queued(piece, peer(2)));
+        assert!(!tracker.get_inflight(piece).unwrap().shared);
+        assert_eq!(missing(&tracker, piece), [0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn chunks_of_a_piece_that_failed_with_several_peers_are_not_kept_again() {
+        let (mut tracker, _, piece) = tracker_with_a_piece_of_peer_1();
+        chunk_arrives(&mut tracker, 0);
+        tracker.release_pieces_of_choking_peer(peer(1));
+        assert!(tracker.reserve_queued(piece, peer(2)));
+        tracker.take_inflight(piece);
+        tracker.mark_shared_piece_hash_failed(piece);
+
+        assert!(tracker.reserve_queued(piece, peer(1)));
+        assert_eq!(missing(&tracker, piece), [0, 1, 2, 3]);
+        chunk_arrives(&mut tracker, 0);
+        tracker.release_pieces_of_choking_peer(peer(1));
+        assert!(tracker.reserve_queued(piece, peer(2)));
+        assert!(!tracker.get_inflight(piece).unwrap().shared);
+        assert_eq!(missing(&tracker, piece), [0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn a_pause_forgets_the_chunks_kept_from_a_choking_peer() {
+        let (mut tracker, _, piece) = tracker_with_a_piece_of_peer_1();
+        chunk_arrives(&mut tracker, 0);
+        tracker.release_pieces_of_choking_peer(peer(1));
+        assert_eq!(tracker.into_chunks().missing_chunks(piece).len(), 4);
     }
 
     #[test]

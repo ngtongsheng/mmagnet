@@ -1114,7 +1114,7 @@ impl PeerConnectionHandler for &'_ PeerHandler {
             Message::Bitfield(b) => self
                 .on_bitfield(b.clone_to_owned(None))
                 .context("on_bitfield")?,
-            Message::Choke => self.on_i_am_choked(),
+            Message::Choke => self.on_i_am_choked().context("on_i_am_choked")?,
             Message::Unchoke => self.on_i_am_unchoked(),
             Message::Interested => self.on_peer_interested(),
             Message::Piece(piece) => self
@@ -1464,8 +1464,9 @@ impl PeerHandler {
 
     /// Acquire a piece for this peer: try steal (10x) → reserve → steal (3x).
     ///
-    /// Returns the piece index to download, or None if no pieces are available.
-    fn acquire_next_piece(&self) -> crate::Result<Option<ValidPieceIndex>> {
+    /// Returns the piece index to download and which of its chunks to ask for, or None if no
+    /// pieces are available.
+    fn acquire_next_piece(&self) -> crate::Result<Option<(ValidPieceIndex, Vec<ChunkInfo>)>> {
         if self.is_choked() {
             debug!("we are choked, can't acquire piece");
             return Ok(None);
@@ -1505,13 +1506,14 @@ impl PeerHandler {
                 match result {
                     AcquireResult::Reserved(piece) => {
                         trace!("reserved piece {}", piece);
-                        Ok(Some(piece))
+                        Ok(Some((piece, pieces.missing_chunks(piece))))
                     }
                     AcquireResult::Stolen { piece, from_peer } => {
                         debug!("stole piece {} from {}", piece, from_peer);
                         // Store steal info to process after releasing peer lock to avoid deadlock
                         steal_info = Some((from_peer, piece));
-                        Ok(Some(piece))
+                        let chunks = self.state.lengths.iter_chunk_infos(piece).collect();
+                        Ok(Some((piece, chunks)))
                     }
                     AcquireResult::NoneAvailable => Ok(None),
                 }
@@ -1721,7 +1723,7 @@ impl PeerHandler {
 
             // Acquire a piece using the strategy: try steal (10x) → reserve → steal (3x).
             let new_piece_notify = self.state.new_pieces_notify.notified();
-            let next = match self.acquire_next_piece()? {
+            let (next, chunks) = match self.acquire_next_piece()? {
                 Some(next) => next,
                 None => {
                     debug!("no pieces to request");
@@ -1739,7 +1741,7 @@ impl PeerHandler {
                 }
             };
 
-            for chunk in self.state.lengths.iter_chunk_infos(next) {
+            for chunk in chunks {
                 let request = Request {
                     index: next.get(),
                     begin: chunk.offset,
@@ -1766,10 +1768,24 @@ impl PeerHandler {
                     .state
                     .peers
                     .with_live_mut(handle, "add chunk request", |live| {
-                        live.add_inflight_request(chunk)
-                    }) {
-                    Some(true) => {}
-                    Some(false) => {
+                        // While we waited, the peer may have choked us, which gives the piece
+                        // back, or someone may have stolen it.
+                        let is_ours = self
+                            .state
+                            .lock_read("add chunk request")
+                            .get_pieces()?
+                            .get_inflight(next)
+                            .is_some_and(|inflight| inflight.peer == handle);
+                        Ok::<_, Error>(is_ours.then(|| live.add_inflight_request(chunk)))
+                    })
+                    .transpose()?
+                {
+                    Some(Some(true)) => {}
+                    Some(None) => {
+                        debug!("piece {} is no longer ours", next);
+                        break;
+                    }
+                    Some(Some(false)) => {
                         // This request was already in-flight for this peer for this chunk.
                         // This might happen in theory, but not very likely.
                         //
@@ -1800,9 +1816,26 @@ impl PeerHandler {
         }
     }
 
-    fn on_i_am_choked(&self) {
+    /// The peer has dropped our open requests: gives its pieces back, so that other peers can take
+    /// them now and this one is asked again after it unchokes.
+    fn on_i_am_choked(&self) -> crate::Result<()> {
         self.lock_flow_control("i_am_choked = true").i_am_choked = true;
-        self.notify_request_slots_changed();
+        let released = self
+            .state
+            .peers
+            .with_live_mut(self.addr, "on_i_am_choked", |live| {
+                live.forget_inflight_requests();
+                let mut g = self.state.lock_write("on_i_am_choked");
+                let pieces = g.get_pieces_mut()?;
+                Ok::<_, Error>(pieces.release_pieces_of_choking_peer(self.addr))
+            })
+            .transpose()?
+            .unwrap_or_default();
+        trace!(released, "we are choked");
+        if released > 0 {
+            self.state.new_pieces_notify.notify_waiters();
+        }
+        Ok(())
     }
 
     fn on_peer_interested(&self) {
@@ -1877,7 +1910,8 @@ impl TorrentStateLive {
     /// Counts, writes and, when it completes its piece, verifies a chunk that `addr` (a peer
     /// or a web seed) sent; `received` of its bytes came over the network (a web seed does not
     /// ask for the zeros of padding files). Fails with [`crate::webseed::PieceHashFailed`] when
-    /// the piece it completed failed the hash check (the piece is back in the queue then).
+    /// the piece it completed failed the hash check (the piece is back in the queue then), unless
+    /// some of its chunks came from a peer that choked us, which may be the one to blame.
     pub(crate) async fn process_received_chunk(
         &self,
         addr: PeerHandle,
@@ -1957,7 +1991,7 @@ impl TorrentStateLive {
                 };
             }
 
-            let full_piece_download_time = {
+            let completed = {
                 let mut g = state.lock_write("mark_chunk_downloaded");
                 let chunk_marking_result = g.get_pieces_mut()?.mark_chunk_downloaded(piece);
                 trace!(?piece, chunk_marking_result=?chunk_marking_result);
@@ -1966,7 +2000,13 @@ impl TorrentStateLive {
                     Some(ChunkMarkingResult::Completed) => {
                         trace!("piece={} done, will write and checksum", piece.index);
                         // Remove from inflight to prevent others from stealing it during hash check.
-                        g.get_pieces_mut()?.take_inflight(chunk_info.piece_index)
+                        let pieces = g.get_pieces_mut()?;
+                        let shared = pieces
+                            .get_inflight(chunk_info.piece_index)
+                            .is_some_and(|inflight| inflight.shared);
+                        pieces
+                            .take_inflight(chunk_info.piece_index)
+                            .map(|time| (time, shared))
                     }
                     Some(ChunkMarkingResult::PreviouslyCompleted) => {
                         // TODO: we might need to send cancellations here.
@@ -1987,8 +2027,8 @@ impl TorrentStateLive {
             // It shouldn't impact perf anyway, but dropping just in case.
             drop(ppl_guard);
 
-            let full_piece_download_time = match full_piece_download_time {
-                Some(t) => t,
+            let (full_piece_download_time, shared) = match completed {
+                Some(completed) => completed,
                 None => return Ok(()),
             };
 
@@ -2037,6 +2077,17 @@ impl TorrentStateLive {
                     state.on_piece_completed(chunk_info.piece_index)?;
 
                     state.transmit_haves(chunk_info.piece_index);
+                }
+                false if shared => {
+                    debug!(
+                        "checksum for piece={} with chunks of several peers did not validate",
+                        index
+                    );
+                    state
+                        .lock_write("mark_piece_broken")
+                        .get_pieces_mut()?
+                        .mark_shared_piece_hash_failed(chunk_info.piece_index);
+                    state.new_pieces_notify.notify_waiters();
                 }
                 false => {
                     warn!(

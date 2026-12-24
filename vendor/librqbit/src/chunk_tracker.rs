@@ -274,6 +274,29 @@ impl ChunkTracker {
         }
     }
 
+    /// Puts a piece we do not have back into the queue, if it is still selected, without
+    /// forgetting the chunks of it that arrived. Returns whether there are any.
+    pub(crate) fn requeue_piece_keeping_chunks(&mut self, index: ValidPieceIndex) -> bool {
+        if self.is_piece_have(index) {
+            return false;
+        }
+        let id = index.get() as usize;
+        let selected = self.selected[id];
+        self.queue_pieces.set(id, selected);
+        self.chunk_status
+            .get(self.lengths.chunk_range(index))
+            .is_some_and(|s| s.any())
+    }
+
+    /// The chunks of a piece that have not arrived yet.
+    pub(crate) fn missing_chunks(&self, index: ValidPieceIndex) -> Vec<ChunkInfo> {
+        let arrived = &self.chunk_status[self.lengths.chunk_range(index)];
+        self.lengths
+            .iter_chunk_infos(index)
+            .filter(|chunk| !arrived[chunk.chunk_index as usize])
+            .collect()
+    }
+
     pub fn mark_piece_downloaded(&mut self, idx: ValidPieceIndex) {
         let id = idx.get() as usize;
         // While its hash was being checked the piece was neither in-flight nor have, and

@@ -358,6 +358,17 @@ impl LivePeerState {
         }
     }
 
+    /// A peer that chokes us drops our open requests (BEP 3). A block it had already sent, or sends
+    /// because it unchoked before a request reached it, may still arrive.
+    pub fn forget_inflight_requests(&mut self) {
+        let forgotten = u32::try_from(self.inflight_requests.len()).unwrap_or(u32::MAX);
+        self.late_cancelled_request_tolerance = self
+            .late_cancelled_request_tolerance
+            .saturating_add(forgotten);
+        self.inflight_requests.clear();
+        self.request_slots_changed.notify_waiters();
+    }
+
     pub fn inflight_requests(&self) -> impl Iterator<Item = &InflightRequest> {
         self.inflight_requests.iter()
     }
