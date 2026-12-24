@@ -582,9 +582,13 @@ mod tests {
                     paused,
                     detail: None,
                     files: Vec::new(),
+                    reached: None,
                 },
                 progress,
                 waiting: Some(HOSTILE.to_owned()),
+                cause: None,
+                peers: None,
+                check: None,
             };
             let output = Output::Jobs {
                 jobs: vec![status],
@@ -626,9 +630,13 @@ mod tests {
                 paused: None,
                 detail: Some(HOSTILE.to_owned()),
                 files: vec![held(HeldReason::TypeMismatch)],
+                reached: None,
             },
             progress: None,
             waiting: None,
+            cause: None,
+            peers: None,
+            check: None,
         };
         assert_eq!(
             job(&status, true),

@@ -78,6 +78,7 @@ pub fn job(id: &str, name: &str, state: JobState, files: Vec<JobFile>) -> JobSta
             paused: None,
             detail: None,
             files,
+            reached: None,
         },
         progress: (state == JobState::Downloading).then_some(Progress {
             done_bytes: 45,
@@ -86,6 +87,9 @@ pub fn job(id: &str, name: &str, state: JobState, files: Vec<JobFile>) -> JobSta
             upload_bytes_per_second: 51_200,
         }),
         waiting: None,
+        cause: None,
+        peers: None,
+        check: None,
     }
 }
 

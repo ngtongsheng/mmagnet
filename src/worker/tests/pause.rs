@@ -57,6 +57,12 @@ async fn a_paused_download_keeps_its_data_and_continues_from_it() {
         home.pause(&id).await;
         home.assert_paused(&id).await;
         assert!(lock(&worker.transfers).is_empty());
+        let status = home.status(&id).await;
+        assert_eq!((status.progress, status.peers), (None, None));
+        let reached = status.job.reached.expect("numbers");
+        assert!(reached.done_bytes > 0 && reached.done_bytes <= reached.total_bytes);
+        let reopened = Queue::open(&home.config.state_dir).expect("reopen");
+        assert_eq!(reopened.get(&id).expect("job").reached, Some(reached));
         disconnected(&slow).await;
         assert!(home.files_dir(&id).join("a.srt").exists());
         assert!(!home.config.output_dir.exists());

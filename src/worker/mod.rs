@@ -38,12 +38,12 @@ use crate::gate::{self, FinishedJob, Gate, HeldReason, JobError, ReleaseError, V
 use crate::safety::allowlist::{FileClass, classify};
 use crate::safety::paths::{EntryKind, TorrentEntry, check_paths};
 use ipc::{
-    Cleaned, Client, Connection, Failure, FailureKind, JobStatus, Preview, PreviewFile, Progress,
-    Reply, Request, Response, Source,
+    Check, Cleaned, Client, Connection, Failure, FailureKind, JobStatus, Preview, PreviewFile,
+    Progress, Reply, Request, Response, Source,
 };
 use notify::Notices;
 pub use notify::{Notification, Notifier};
-use queue::{FileState, Job, JobFile, JobState, NewJob, Queue, QueueError};
+use queue::{FileState, Job, JobFile, JobState, NewJob, Queue, QueueError, Reached};
 use stall::Activity;
 pub use torrent::Network;
 use torrent::{Line, Metadata, MetadataError, Torrents, parse_magnet};
@@ -192,6 +192,7 @@ async fn open<S: Scanner + 'static>(
         queue: Mutex::new(queue),
         transfers: Mutex::new(HashMap::new()),
         transfer_ended: Notify::new(),
+        checks: Mutex::new(HashMap::new()),
         max_active: AtomicUsize::new(config.max_active.get()),
         stall_limit: stall::LIMIT,
         user_changes: tokio::sync::Mutex::new(()),
@@ -304,6 +305,8 @@ struct Worker<S> {
     queue: Mutex<Queue>,
     transfers: Mutex<HashMap<String, Transfer>>,
     transfer_ended: Notify,
+    /// The gate's progress on each job it is checking. Nothing else is locked while this is.
+    checks: Mutex<HashMap<String, Check>>,
     /// Held while the user releases, deletes, cleans or sweeps, so no two of them touch the same job
     /// at once.
     user_changes: tokio::sync::Mutex<()>,
@@ -546,29 +549,33 @@ impl<S: Scanner + 'static> Worker<S> {
         let transfers = lock(&self.transfers);
         let line = self.torrents.line();
         let max_active = self.max_active.load(Ordering::Relaxed);
-        let waiting = |job: &Job| {
+        let status = |job: &Job| {
             let queued = job.state == JobState::Queued;
             let transfer = transfers.get(&job.id);
             let no_slot = queued && transfer.is_none() && transfers.len() >= max_active;
             // A job that is being checked or has ended can still have its transfer for a moment.
             let moving = matches!(job.state, JobState::Fetching | JobState::Downloading);
+            let activity = transfer.filter(|_| moving).and_then(|t| t.activity);
             let conditions = stall::Conditions {
                 paused: job.paused,
                 held: line.held().filter(|_| queued),
                 no_slot: no_slot.then_some(max_active),
-                activity: transfer.filter(|_| moving).and_then(|t| t.activity),
+                activity,
             };
-            stall::reason(&conditions, self.stall_limit)
-        };
-        lock(&self.queue)
-            .jobs()
-            .iter()
-            .map(|job| JobStatus {
+            let (cause, waiting) = stall::reason(&conditions, self.stall_limit).unzip();
+            JobStatus {
                 job: job.clone(),
-                progress: transfers.get(&job.id).and_then(|t| t.progress),
-                waiting: waiting(job),
-            })
-            .collect()
+                progress: transfer.and_then(|t| t.progress),
+                waiting,
+                cause,
+                peers: match activity {
+                    Some(Activity::Online { peers, .. }) => Some(peers.live),
+                    _ => None,
+                },
+                check: lock(&self.checks).get(&job.id).cloned(),
+            }
+        };
+        lock(&self.queue).jobs().iter().map(status).collect()
     }
 
     /// Returns once the download has stopped. Its data stays until the user cleans.
@@ -787,7 +794,7 @@ impl<S: Scanner + 'static> Worker<S> {
                 drop(selection);
                 changed
             }
-            Err(_) if waits => self.end(&job.id, JobState::Queued, None),
+            Err(_) if waits => self.back_in_line(&job.id),
             Err(ending) => self.end(&job.id, ending.state, Some(ending.detail)),
         };
         lock(&self.transfers).remove(&job.id);
@@ -796,6 +803,20 @@ impl<S: Scanner + 'static> Worker<S> {
         if complete && changed {
             self.clone().check(job.id).await;
         }
+    }
+
+    /// Puts an unfinished job back in line, with the numbers its transfer reported last.
+    fn back_in_line(&self, id: &str) -> bool {
+        let progress = lock(&self.transfers).get(id).and_then(|t| t.progress);
+        let reached = progress.map(|progress| Reached {
+            done_bytes: progress.done_bytes,
+            total_bytes: progress.total_bytes,
+        });
+        self.advance(id, |job| {
+            job.state = JobState::Queued;
+            job.detail = None;
+            job.reached = reached.or(job.reached);
+        })
     }
 
     /// Returns with the choice of files locked, see [`Line::download`].
@@ -896,6 +917,8 @@ impl<S: Scanner + 'static> Worker<S> {
         let worker = self.clone();
         let job_id = id.clone();
         let result = tokio::task::spawn_blocking(move || worker.check_blocking(&job_id)).await;
+        // Here, so that it goes also after an error or a panic.
+        lock(&self.checks).remove(&id);
         let (state, detail) = match result {
             Ok(Ok(ending)) => ending,
             Ok(Err(ending)) => (ending.state, Some(ending.detail)),
@@ -925,12 +948,18 @@ impl<S: Scanner + 'static> Worker<S> {
         for file in files {
             // One file at a time, so a restart repeats only the check that was interrupted.
             let state = if file.state == FileState::Pending {
-                let verdicts = gate
-                    .process(&finished, &[file.index])
-                    .map_err(|e| match e {
-                        JobError::Unsafe(_) => Ending::rejected(e),
-                        JobError::NoSuchFile(_) => Ending::failed(e),
-                    })?;
+                lock(&self.checks).insert(id.to_owned(), Check::new(file.index));
+                let report = |event| {
+                    if let Some(check) = lock(&self.checks).get_mut(id) {
+                        check.record(event);
+                    }
+                };
+                let verdicts =
+                    gate.process(&finished, &[file.index], report)
+                        .map_err(|e| match e {
+                            JobError::Unsafe(_) => Ending::rejected(e),
+                            JobError::NoSuchFile(_) => Ending::failed(e),
+                        })?;
                 let state = verdicts.into_iter().next().map_or_else(
                     || FileState::Held {
                         reason: HeldReason::Unscanned,

@@ -156,6 +156,7 @@ pub(super) fn ready_job(handoff: Handoff) -> Job {
                 state: FileState::Pending,
             })
             .collect(),
+        reached: None,
     }
 }
 
@@ -173,5 +174,6 @@ fn rejected_job(id: &str, problem: &HandoffError) -> Job {
         paused: None,
         detail: Some(problem.to_string()),
         files: Vec::new(),
+        reached: None,
     }
 }

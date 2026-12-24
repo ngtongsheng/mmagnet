@@ -1,6 +1,8 @@
-//! Why a job makes no progress, in words for the user.
+//! Why a job makes no progress, as a code for programs and in words for the user.
 
 use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
 
 use super::queue::PauseReason;
 
@@ -30,6 +32,22 @@ pub enum Activity {
     },
 }
 
+/// The short form of the sentence that [`reason`] gives with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Cause {
+    Paused,
+    DiskFull,
+    NetworkHeld,
+    NoSlot,
+    FileList,
+    DiskCheck,
+    NoPeers,
+    NoAnswer,
+    NoCompleteCopy,
+    PeersSilent,
+}
+
 /// What can keep one job from moving.
 #[derive(Debug, Default)]
 pub struct Conditions<'a> {
@@ -42,27 +60,39 @@ pub struct Conditions<'a> {
 }
 
 /// The first of the conditions that holds. `None` for a job that moves.
-pub fn reason(conditions: &Conditions<'_>, limit: Duration) -> Option<String> {
+pub fn reason(conditions: &Conditions<'_>, limit: Duration) -> Option<(Cause, String)> {
     if let Some(paused) = conditions.paused {
-        return Some(paused.to_string());
+        let cause = match paused {
+            PauseReason::User => Cause::Paused,
+            PauseReason::DiskFull => Cause::DiskFull,
+        };
+        return Some((cause, paused.to_string()));
     }
     if let Some(held) = conditions.held {
-        return Some(held.to_owned());
+        return Some((Cause::NetworkHeld, held.to_owned()));
     }
     if let Some(max_active) = conditions.no_slot {
-        return Some(format!(
-            "waits until another download ends (max_active is {max_active})"
-        ));
+        let told = format!("waits until another download ends (max_active is {max_active})");
+        return Some((Cause::NoSlot, told));
     }
-    match conditions.activity? {
-        Activity::FetchingFileList => Some("asking peers for the file list".to_owned()),
-        Activity::CheckingFiles => Some("checking the data on disk".to_owned()),
+    let (cause, told) = match conditions.activity? {
+        Activity::FetchingFileList => {
+            (Cause::FileList, "asking peers for the file list".to_owned())
+        }
+        Activity::CheckingFiles => (Cause::DiskCheck, "checking the data on disk".to_owned()),
         Activity::Online {
             peers,
             web_seeds,
             silent,
-        } => (silent >= limit).then(|| stalled(peers) + silent_web_seeds(web_seeds)),
-    }
+        } => {
+            if silent < limit {
+                return None;
+            }
+            let (cause, told) = stalled(peers);
+            (cause, told + silent_web_seeds(web_seeds))
+        }
+    };
+    Some((cause, told))
 }
 
 fn stalled(
@@ -71,23 +101,26 @@ fn stalled(
         live,
         seeders,
     }: Peers,
-) -> String {
+) -> (Cause, String) {
     let counted = |count| {
         let noun = if count == 1 { "peer" } else { "peers" };
         format!("{count} {noun}")
     };
     if seen == 0 {
-        "no peers found yet".to_owned()
+        (Cause::NoPeers, "no peers found yet".to_owned())
     } else if live == 0 {
-        format!("found {}, but none answers", counted(seen))
+        let told = format!("found {}, but none answers", counted(seen));
+        (Cause::NoAnswer, told)
     } else if seeders == 0 {
-        format!(
+        let told = format!(
             "connected to {}, but none has a complete copy",
             counted(live)
-        )
+        );
+        (Cause::NoCompleteCopy, told)
     } else {
         let send = if live == 1 { "it sends" } else { "they send" };
-        format!("connected to {}, but {send} nothing", counted(live))
+        let told = format!("connected to {}, but {send} nothing", counted(live));
+        (Cause::PeersSilent, told)
     }
 }
 
@@ -121,7 +154,63 @@ mod tests {
     }
 
     fn told(conditions: &Conditions<'_>) -> Option<String> {
-        reason(conditions, LIMIT)
+        reason(conditions, LIMIT).map(|(_, told)| told)
+    }
+
+    #[test]
+    fn each_cause_goes_with_its_sentence() {
+        let doing = |activity| Conditions {
+            activity: Some(activity),
+            ..Default::default()
+        };
+        let paused = |paused| Conditions {
+            paused: Some(paused),
+            ..Default::default()
+        };
+        let held = Conditions {
+            held: Some("the VPN is off"),
+            ..Default::default()
+        };
+        let no_slot = Conditions {
+            no_slot: Some(2),
+            ..Default::default()
+        };
+        for (conditions, cause, start) in [
+            (paused(PauseReason::User), Cause::Paused, "paused until"),
+            (
+                paused(PauseReason::DiskFull),
+                Cause::DiskFull,
+                "paused because the disk is full",
+            ),
+            (held, Cause::NetworkHeld, "the VPN is off"),
+            (no_slot, Cause::NoSlot, "waits until another download ends"),
+            (
+                doing(Activity::FetchingFileList),
+                Cause::FileList,
+                "asking peers for the file list",
+            ),
+            (
+                doing(Activity::CheckingFiles),
+                Cause::DiskCheck,
+                "checking the data on disk",
+            ),
+            (online(0, 0, 0, LIMIT), Cause::NoPeers, "no peers found yet"),
+            (online(7, 0, 0, LIMIT), Cause::NoAnswer, "found 7 peers"),
+            (
+                online(7, 2, 0, LIMIT),
+                Cause::NoCompleteCopy,
+                "connected to 2 peers, but none has",
+            ),
+            (
+                online(7, 2, 1, LIMIT),
+                Cause::PeersSilent,
+                "connected to 2 peers, but they send",
+            ),
+        ] {
+            let (given, told) = reason(&conditions, LIMIT).expect("waits");
+            assert_eq!(given, cause, "{told}");
+            assert!(told.starts_with(start), "{cause:?}: {told}");
+        }
     }
 
     #[test]

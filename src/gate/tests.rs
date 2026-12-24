@@ -63,6 +63,15 @@ impl Fixture {
     }
 
     fn process(&self, scan: FakeScan, selected: &[usize]) -> Result<Vec<Verdict>, JobError> {
+        self.process_reporting(scan, selected, |_| {})
+    }
+
+    fn process_reporting(
+        &self,
+        scan: FakeScan,
+        selected: &[usize],
+        report: impl FnMut(GateEvent),
+    ) -> Result<Vec<Verdict>, JobError> {
         let config = Config {
             quarantine_dir: self.root.path().join("quarantine"),
             output_dir: self.output_dir(),
@@ -73,7 +82,14 @@ impl Fixture {
             vpn_adapter: None,
         };
         let mut gate = Gate::new(&config, FakeScanner(scan)).expect("magika session");
-        gate.process(&self.job(&self.job_dir()), selected)
+        gate.process(&self.job(&self.job_dir()), selected, report)
+    }
+
+    fn events(&self, scan: FakeScan) -> Vec<GateEvent> {
+        let mut events = Vec::new();
+        self.process_reporting(scan, &[0], |event| events.push(event))
+            .expect("safe job");
+        events
     }
 
     fn job<'a>(&'a self, dir: &'a Path) -> FinishedJob<'a> {
@@ -113,6 +129,28 @@ fn files_are_held_with_the_matching_reason() {
         assert_eq!(fixture.held(scan).reason, expected, "{name}");
         assert_eq!(fixture.quarantined(name), expected != Missing, "{name}");
     }
+}
+
+#[test]
+fn the_scan_is_reported_before_the_type_and_a_failed_one_never_as_passed() {
+    use GateEvent::{Passed, Started};
+    use GateStep::{AllowedType, Content, Scan};
+    let not_allowed = Fixture::new(&[("a.exe", SRT)]);
+    assert_eq!(
+        not_allowed.events(NO_THREAT),
+        [Started(Scan), Passed(Scan), Started(AllowedType)]
+    );
+    assert_eq!(not_allowed.events(THREAT), [Started(Scan)]);
+    assert_eq!(
+        Fixture::new(&[("a.srt", SRT)]).events(FAILED),
+        [
+            Started(Scan),
+            Started(AllowedType),
+            Passed(AllowedType),
+            Started(Content),
+            Passed(Content),
+        ]
+    );
 }
 
 #[test]
@@ -201,6 +239,21 @@ mod moving {
         assert!(!fixture.quarantined("subs/a.srt"));
         assert!(fixture.quarantined("b.srt"));
         assert!(!fixture.output_dir().join(TORRENT).join("b.srt").exists());
+    }
+
+    #[test]
+    fn a_delivered_file_has_passed_every_step_and_one_that_stays_has_not_moved() {
+        use GateEvent::{Passed, Started};
+        use GateStep::Move;
+        let fixture = Fixture::new(&[("a.srt", SRT)]);
+        let events = fixture.events(NO_THREAT);
+        assert_eq!(events[events.len() - 2..], [Started(Move), Passed(Move)]);
+
+        let fixture = Fixture::new(&[("a.srt", SRT)]);
+        let existing = fixture.output_dir().join(TORRENT).join("a.srt");
+        fs::create_dir_all(existing.parent().expect("parent")).expect("create dir");
+        fs::write(&existing, "mine").expect("write");
+        assert_eq!(fixture.events(NO_THREAT).last(), Some(&Started(Move)));
     }
 
     #[test]

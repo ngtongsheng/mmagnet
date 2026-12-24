@@ -17,7 +17,10 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
 use super::queue::Job;
+pub use super::stall::Cause;
 use crate::config::Config;
+use crate::gate::GateEvent;
+pub use crate::gate::GateStep;
 
 /// Largest accepted .torrent file. Peers may send as much metadata for a magnet link.
 pub const MAX_TORRENT_BYTES: usize = 16 << 20;
@@ -271,6 +274,46 @@ pub struct JobStatus {
     /// from a worker that was started by an older version.
     #[serde(default)]
     pub waiting: Option<String>,
+    /// Which kind of reason `waiting` gives. Set exactly when that is.
+    #[serde(default)]
+    pub cause: Option<Cause>,
+    /// Peers that are connected now. Only while the job is online.
+    #[serde(default)]
+    pub peers: Option<u32>,
+    /// What the gate is doing. Only while the job is being checked.
+    #[serde(default)]
+    pub check: Option<Check>,
+}
+
+/// The gate's work on one file of a job.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Check {
+    /// Position in the torrent's file list.
+    pub file: usize,
+    /// The step that was started last and has not passed.
+    pub running: Option<GateStep>,
+    /// In the order they passed. A step that failed is not in it.
+    pub passed: Vec<GateStep>,
+}
+
+impl Check {
+    pub(super) fn new(file: usize) -> Self {
+        Self {
+            file,
+            running: None,
+            passed: Vec::new(),
+        }
+    }
+
+    pub(super) fn record(&mut self, event: GateEvent) {
+        match event {
+            GateEvent::Started(step) => self.running = Some(step),
+            GateEvent::Passed(step) => {
+                self.running = None;
+                self.passed.push(step);
+            }
+        }
+    }
 }
 
 /// Counts whole pieces, so the total is a little more than the size of the picked files.
@@ -499,6 +542,23 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reply_of_an_older_worker_still_parses() {
+        let reply = r#"{"Ok":{"jobs":[{"progress":null,"job":{"id":"1","name":null,
+            "info_hash":"a","magnet":null,"requested":null,"state":"queued","detail":null,
+            "files":[]}}]}}"#;
+        let reply: Reply = serde_json::from_str(reply).expect("parse");
+        let Ok(Response::Jobs(jobs)) = reply else {
+            panic!("no list: {reply:?}");
+        };
+        let status = &jobs[0];
+        assert_eq!(
+            (&status.waiting, status.cause, status.peers, &status.check),
+            (&None, None, None, &None)
+        );
+        assert_eq!(status.job.reached, None);
+    }
 
     #[test]
     fn only_a_torrent_file_has_an_origin() {

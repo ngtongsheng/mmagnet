@@ -105,6 +105,13 @@ impl fmt::Display for PauseReason {
     }
 }
 
+/// How far an unfinished download got before it went back in line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reached {
+    pub done_bytes: u64,
+    pub total_bytes: u64,
+}
+
 /// A file the job downloads. Names come from strangers and may hold control characters.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobFile {
@@ -141,6 +148,9 @@ pub struct Job {
     pub detail: Option<String>,
     /// The picked files. Empty until the file list is known.
     pub files: Vec<JobFile>,
+    /// Kept while the download is not complete, so a job in line still has its numbers.
+    #[serde(default)]
+    pub reached: Option<Reached>,
 }
 
 impl Job {
@@ -253,6 +263,7 @@ impl Queue {
             paused: None,
             detail: None,
             files: Vec::new(),
+            reached: None,
         })?;
         Ok(id)
     }
@@ -282,6 +293,10 @@ impl Queue {
         }
         if to == JobState::Checking || to.is_final() {
             job.paused = None;
+        }
+        // The download is complete.
+        if to == JobState::Checking {
+            job.reached = None;
         }
         let previous = std::mem::replace(&mut self.jobs[index], job);
         self.save().inspect_err(|_| self.jobs[index] = previous)
@@ -488,10 +503,12 @@ pub(super) mod tests {
         let job = jobs[0].as_object_mut().expect("job");
         assert!(job.remove("origin").is_some());
         assert!(job.remove("paused").is_some());
+        assert!(job.remove("reached").is_some());
         fs::write(jobs_file(dir.path()), jobs.to_string()).expect("write");
         let queue = Queue::open(dir.path()).expect("open");
         assert_eq!(queue.jobs()[0].origin, None);
         assert_eq!(queue.jobs()[0].paused, None);
+        assert_eq!(queue.jobs()[0].reached, None);
     }
 
     #[test]

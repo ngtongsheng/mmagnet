@@ -127,6 +127,24 @@ impl Held {
     }
 }
 
+/// The checks a file goes through, in the order the gate runs them: scan, allowed type, content, move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GateStep {
+    AllowedType,
+    Content,
+    Scan,
+    /// Marked and moved out of quarantine.
+    Move,
+}
+
+/// What the gate tells while it checks a file. A step that does not pass is only ever started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GateEvent {
+    Started(GateStep),
+    Passed(GateStep),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     /// Passed every check and now lives at this path.
@@ -152,11 +170,13 @@ impl<S: Scanner> Gate<S> {
     }
 
     /// Checks the files the user selected, and moves out those that pass. Verdicts are in the order
-    /// of `selected`. Other files in the folder are fragments and are never touched.
+    /// of `selected`. Other files in the folder are fragments and are never touched. `report` is
+    /// told about each step of each file.
     pub fn process(
         &mut self,
         job: &FinishedJob<'_>,
         selected: &[usize],
+        mut report: impl FnMut(GateEvent),
     ) -> Result<Vec<Verdict>, JobError> {
         let paths = selected
             .iter()
@@ -165,13 +185,18 @@ impl<S: Scanner> Gate<S> {
         Ok(paths
             .into_iter()
             .map(|path| {
-                self.pass(job, path)
+                self.pass(job, path, &mut report)
                     .map_or_else(Verdict::Held, Verdict::Clean)
             })
             .collect())
     }
 
-    fn pass(&mut self, job: &FinishedJob<'_>, path: &[String]) -> Result<PathBuf, Held> {
+    fn pass(
+        &mut self,
+        job: &FinishedJob<'_>,
+        path: &[String],
+        report: &mut impl FnMut(GateEvent),
+    ) -> Result<PathBuf, Held> {
         let source: PathBuf = job
             .dir
             .iter()
@@ -182,12 +207,16 @@ impl<S: Scanner> Gate<S> {
 
         // Scan first and always: a file held for another reason can be released later, and the user
         // must not be offered one that holds a threat.
+        report(GateEvent::Started(GateStep::Scan));
         let scan_failure = match self.scanner.scan(&source) {
-            ScanOutcome::NoThreat => None,
+            ScanOutcome::NoThreat => {
+                report(GateEvent::Passed(GateStep::Scan));
+                None
+            }
             ScanOutcome::Threat(name) => return Err(Held::new(HeldReason::Threat, name)),
             ScanOutcome::Failed(problem) => Some(problem),
         };
-        let content = self.check_content(&source, path);
+        let content = self.check_content(&source, path, report);
         match (content, scan_failure) {
             (Ok(()), None) => {}
             (Ok(()), Some(problem)) => {
@@ -205,12 +234,21 @@ impl<S: Scanner> Gate<S> {
                 return Err(Held::new(held.reason, detail));
             }
         }
-        release::move_out(job, path, &self.output_dir)
-            .map_err(|e| Held::from_io(&e, &source, HeldReason::NotMoved))
+        report(GateEvent::Started(GateStep::Move));
+        let moved = release::move_out(job, path, &self.output_dir)
+            .map_err(|e| Held::from_io(&e, &source, HeldReason::NotMoved))?;
+        report(GateEvent::Passed(GateStep::Move));
+        Ok(moved)
     }
 
-    fn check_content(&mut self, source: &Path, path: &[String]) -> Result<(), Held> {
+    fn check_content(
+        &mut self,
+        source: &Path,
+        path: &[String],
+        report: &mut impl FnMut(GateEvent),
+    ) -> Result<(), Held> {
         let name = path.last().map_or("", String::as_str);
+        report(GateEvent::Started(GateStep::AllowedType));
         match classify(name, &self.allowlist) {
             FileClass::Allowlisted => {}
             FileClass::NotAllowlisted => {
@@ -222,7 +260,9 @@ impl<S: Scanner> Gate<S> {
                 return Err(Held::new(HeldReason::NotAllowlisted, detail));
             }
         }
+        report(GateEvent::Passed(GateStep::AllowedType));
         let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
+        report(GateEvent::Started(GateStep::Content));
         self.type_checker
             .check(source, extension)
             .map_err(|e| match e {
@@ -230,7 +270,9 @@ impl<S: Scanner> Gate<S> {
                 TypeCheckError::Unreadable(e) => {
                     Held::from_io(&e, source, HeldReason::TypeMismatch)
                 }
-            })
+            })?;
+        report(GateEvent::Passed(GateStep::Content));
+        Ok(())
     }
 }
 

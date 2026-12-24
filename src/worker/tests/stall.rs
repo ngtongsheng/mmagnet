@@ -3,7 +3,8 @@
 use super::addresses::tcp_server;
 use super::vpn::Slow;
 use super::*;
-use queue::PauseReason;
+use ipc::{Cause, Check, GateStep};
+use queue::{FileState, JobFile, PauseReason};
 
 const SHORT: Duration = Duration::from_millis(500);
 
@@ -45,6 +46,13 @@ async fn downloads_without_peers_say_so_and_the_third_waits_for_a_slot() {
             "waits until another download ends (max_active is 2)",
         )
         .await;
+        let stalled = home.status(&ids[0]).await;
+        assert_eq!(
+            (stalled.cause, stalled.peers),
+            (Some(Cause::NoPeers), Some(0))
+        );
+        let in_line = home.status(&ids[2]).await;
+        assert_eq!((in_line.cause, in_line.peers), (Some(Cause::NoSlot), None));
     })
     .await;
 }
@@ -93,6 +101,42 @@ async fn a_peer_with_part_of_the_files_is_no_complete_copy() {
         let id = home.add(torrent.source(), None).await;
         home.says(&id, "connected to 1 peer, but none has a complete copy")
             .await;
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_in_the_gate_tells_its_step_until_the_checks_end() {
+    bounded(async {
+        let home = Home::new();
+        let content = subtitles("gate");
+        let torrent = home.torrent("Gate", &[("a.srt", &content)]).await;
+        let file = JobFile {
+            index: 0,
+            path: vec!["a.srt".to_owned()],
+            size: content.len() as u64,
+            state: FileState::Pending,
+        };
+        let state_dir = &home.config.state_dir;
+        let id = plant(state_dir, torrent.new_job(), JobState::Checking, vec![file]);
+        fs::create_dir_all(home.files_dir(&id)).expect("create dir");
+        fs::write(home.files_dir(&id).join("a.srt"), content).expect("write");
+
+        let broken = || FakeScanner(ScanOutcome::Failed("not ready".to_owned()));
+        let mut opened = home.open(broken, Network::Peers(vec![])).await;
+        let worker = Arc::get_mut(&mut opened.0).expect("not shared yet");
+        worker.scan_patience = Duration::from_secs(2);
+        Home::serve(opened);
+        let scanning = Check {
+            file: 0,
+            running: Some(GateStep::Scan),
+            passed: vec![],
+        };
+        while home.status(&id).await.check.as_ref() != Some(&scanning) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        home.wait_for(&id, |state| state == JobState::Held).await;
+        assert_eq!(home.status(&id).await.check, None);
     })
     .await;
 }
