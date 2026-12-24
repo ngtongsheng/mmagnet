@@ -475,3 +475,28 @@ one stopped run only the client's count (447,232,968) was known; 480,000,000 was
 - One evening and night, one connection. The swarms' peers change from run to run.
 - qBittorrent runs for 2 s before the torrent is added, so its DHT has a head start; rsmagnet's starts with the torrent.
 - qBittorrent is asked every 200 ms, so its times can be that much late; rsmagnet logs every 100 ms.
+
+# Loop 11-swarm-speed task 03: ask again after a choke
+
+Run 2026-12-25 04:06 to 05:40 (UTC+8), `scripts/benchmark.ps1` on the same PC, over loopback. "Before" is task 01 for
+`difficult` (engine of commit f66e21f) and loop 10 task 06 for the others. Medians of 5 runs, lowest and highest in brackets.
+
+The fix (`vendor/PATCHES.md`): when a peer chokes us, its open requests are forgotten and its unfinished pieces go back to the
+queue with the blocks that arrived. Before, the peer was never asked for them again.
+
+| Scenario | Program | Time s before | Time s after | Private MiB after | CPU s after |
+|---|---|---|---|---|---|
+| `difficult` | rsmagnet | 154.66 (152.00-170.44) | **134.32 (125.98-136.18)** | 7.8 (7.5-22.9) | 4.60 (1.31-26.42) |
+| `difficult` | qBittorrent | 91.29 (91.07-93.50) | 93.56 (93.36-93.59) | 22.9 (22.7-23.6) | 1.88 (0.66-8.56) |
+| `distant` | rsmagnet | 25.36 (25.35-25.39) | 25.37 (25.35-25.38) | 9.7 (9.0-32.3) | 4.95 (4.11-5.50) |
+| `distant` | qBittorrent | 27.93 (27.91-27.95) | 27.88 (27.83-27.91) | 28.4 (27.8-29.2) | 1.97 (1.75-2.31) |
+| `fast` | rsmagnet | 2.43 (2.38-2.48) | 2.93 (2.84-3.44) | 9.4 (8.6-23.5) | 9.34 (9.09-10.17) |
+| `fast` | qBittorrent | 2.44 (2.38-2.51) | 2.58 (2.31-3.33) | 50.4 (35.8-139.2) | 2.97 (2.70-3.41) |
+
+- `difficult`: 13 % less time than before, still 44 % more than qBittorrent. Silent peers are still dropped after 10 s (task 04).
+- `distant`: no change.
+- `fast` is outside its earlier spread, but not because of this fix. The engine without it (commit 69fa246) and with it,
+  alternating on the same evening, 6 runs each: 2.91 s (2.58-3.30) without, 2.88 s (2.53-3.44) with. What made both slower than
+  on 2026-12-23 was not looked into; other programs were busy on the PC.
+- Builds of other programs kept starting, so the rounds ran in separate calls of the script, and rsmagnet went first in each.
+  16 runs were thrown away for a build, by the script's own rule.

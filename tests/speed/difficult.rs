@@ -30,6 +30,8 @@ pub struct Behaviour {
     pub last_piece: bool,
     /// Chokes again and again, and forgets every open request when it does.
     pub chokes: Option<Chokes>,
+    /// How many of the open requests it still answers right after a choke.
+    pub late_blocks: usize,
     /// How long it says nothing after its bitfield, before it unchokes.
     pub silence: Duration,
     /// Resets the connection, once, after this many blocks. It accepts again afterwards.
@@ -45,6 +47,7 @@ impl Behaviour {
             bytes_per_second,
             last_piece: true,
             chokes: None,
+            late_blocks: 0,
             silence: Duration::ZERO,
             reset_after: None,
             keep_alive: Duration::from_secs(120),
@@ -223,9 +226,11 @@ async fn upload(
             () = sleep_until(switch.unwrap_or_else(Instant::now)), if switch.is_some() => {
                 choked = !choked;
                 if choked {
-                    queue.clear();
                     send(write, &Message::Choke).await?;
                     peer.tell(Event::Choked);
+                    for request in queue.drain(..).take(behaviour.late_blocks) {
+                        send_block(peer, write, &request).await?;
+                    }
                 } else {
                     send(write, &Message::Unchoke).await?;
                     peer.tell(Event::Unchoked);
@@ -240,12 +245,7 @@ async fn upload(
                 let Some(request) = queue.pop_front() else {
                     continue;
                 };
-                let from = request.index as usize * peer.piece_length as usize
-                    + request.begin as usize;
-                let block = &peer.data[from..from + request.length as usize];
-                let piece = Piece::from_data(request.index, request.begin, block);
-                send(write, &Message::Piece(piece)).await?;
-                peer.tell(Event::Served((request.index, request.begin)));
+                send_block(peer, write, &request).await?;
                 let takes = f64::from(request.length) / f64::from(behaviour.bytes_per_second);
                 due = due.max(Instant::now() - CATCH_UP) + Duration::from_secs_f64(takes);
                 keep_alive = Instant::now() + behaviour.keep_alive;
@@ -262,6 +262,15 @@ async fn upload(
             }
         }
     }
+}
+
+async fn send_block(peer: &Peer, write: &mut WriteHalf<'_>, request: &Request) -> io::Result<()> {
+    let from = request.index as usize * peer.piece_length as usize + request.begin as usize;
+    let block = &peer.data[from..from + request.length as usize];
+    let piece = Piece::from_data(request.index, request.begin, block);
+    send(write, &Message::Piece(piece)).await?;
+    peer.tell(Event::Served((request.index, request.begin)));
+    Ok(())
 }
 
 async fn send(write: &mut WriteHalf<'_>, message: &Message<'_>) -> io::Result<()> {

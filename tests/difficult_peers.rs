@@ -19,6 +19,7 @@ use rsmagnet::config::Config;
 use rsmagnet::gate::defender::Defender;
 use rsmagnet::safety::allowlist::Allowlist;
 use rsmagnet::worker::ipc::{Client, Request, Response, Source};
+use rsmagnet::worker::queue::JobState;
 use rsmagnet::worker::{self, Network, Notifier, Options, VpnSources};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
@@ -34,7 +35,6 @@ const SOON: Duration = Duration::from_secs(5);
 const LIMIT: Duration = Duration::from_secs(60);
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "turned on by loop 11 task 03: blocks are not asked for again after a choke"]
 async fn asks_again_after_a_choke() {
     let chokes = Chokes {
         after: (Duration::from_secs(2), Duration::from_secs(2)),
@@ -90,6 +90,33 @@ async fn asks_again_after_a_choke() {
         "{} dropped blocks were not asked for again after the unchoke",
         dropped.len()
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_late_block_after_a_choke_does_no_harm() {
+    let download = Download::start(Behaviour {
+        chokes: Some(Chokes {
+            after: (Duration::from_secs(1), Duration::from_secs(1)),
+            lasts: Duration::from_millis(500),
+        }),
+        late_blocks: 8,
+        ..Behaviour::plain(1 << 20)
+    })
+    .await;
+    download.ends_on_its_first_connection().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_choke_and_an_unchoke_at_once_do_no_harm() {
+    let download = Download::start(Behaviour {
+        chokes: Some(Chokes {
+            after: (Duration::from_secs(1), Duration::from_secs(1)),
+            lasts: Duration::ZERO,
+        }),
+        ..Behaviour::plain(1 << 20)
+    })
+    .await;
+    download.ends_on_its_first_connection().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -155,6 +182,7 @@ impl Drop for Worker {
 /// A worker in an install of its own that downloads 4 MiB from one difficult peer.
 struct Download {
     events: UnboundedReceiver<Event>,
+    client: Client,
     // Before the folder, which the worker must let go of first.
     _worker: Worker,
     _home: tempfile::TempDir,
@@ -184,6 +212,7 @@ impl Download {
         assert!(matches!(reply, Ok(Response::Added { .. })), "{reply:?}");
         Self {
             events,
+            client,
             _worker: worker,
             _home: home,
         }
@@ -192,6 +221,39 @@ impl Download {
     async fn next(&mut self) -> Event {
         let event = timeout(LIMIT, self.events.recv()).await;
         event.expect("something happens").expect("the peer runs")
+    }
+
+    /// Checks that every piece arrives and passes its hash check, through at least two chokes and
+    /// without a new connection.
+    async fn ends_on_its_first_connection(mut self) {
+        let mut chokes = 0;
+        loop {
+            match self.next().await {
+                Event::Choked => chokes += 1,
+                Event::Closed => break,
+                _ => {}
+            }
+        }
+        assert!(chokes >= 2, "over after {chokes} chokes");
+        let deadline = Instant::now() + LIMIT;
+        while self.is_downloading() {
+            assert!(Instant::now() < deadline, "the download does not end");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let more = self.events.try_recv();
+        assert!(more.is_err(), "the peer was dropped, and then {more:?}");
+    }
+
+    fn is_downloading(&mut self) -> bool {
+        let reply = self.client.request(&Request::List).expect("reply");
+        let Ok(Response::Jobs(jobs)) = reply else {
+            panic!("no list: {reply:?}");
+        };
+        let state = jobs.first().expect("the job").job.state;
+        matches!(
+            state,
+            JobState::Queued | JobState::Fetching | JobState::Downloading
+        )
     }
 }
 
