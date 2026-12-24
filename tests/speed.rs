@@ -11,6 +11,8 @@ mod difficult;
 mod forwarder;
 #[path = "speed/seeders.rs"]
 mod seeders;
+#[path = "speed/swarm.rs"]
+mod swarm;
 #[path = "support/web_server.rs"]
 mod web_server;
 
@@ -48,6 +50,9 @@ const ANSWERS: &str = "RSMAGNET_SPEED_ANSWERS";
 const PEERS: &str = "RSMAGNET_SPEED_PEERS";
 /// `download`: the .torrent file.
 const TORRENT: &str = "RSMAGNET_SPEED_TORRENT";
+
+/// `swarm`: the file that gets what happens to the torrent.
+const LOG: &str = "RSMAGNET_SPEED_LOG";
 
 /// How often `download` asks, and how often it tries to reach a worker that is starting.
 const POLL: Duration = Duration::from_millis(50);
@@ -193,6 +198,16 @@ fn download() {
         "ended_ms": ended.as_millis(),
         "state": job.state,
     }));
+}
+
+#[test]
+#[ignore = "a part of the swarm benchmark"]
+fn swarm() {
+    let Some(log) = env::var_os(LOG) else {
+        return;
+    };
+    let torrent = env::var_os(TORRENT).expect(TORRENT);
+    swarm::run(separate_install(), torrent.into(), log.into());
 }
 
 /// The install that RSMAGNET_HOME names. Without it this would be the user's own.

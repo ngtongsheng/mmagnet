@@ -65,3 +65,5 @@ unsafe_code = "forbid"
 # The wire types for the difficult peers of the tests. Already in the program through librqbit.
 librqbit-peer-protocol = "9.1.0"
 tempfile = "3"
+# Reads the engine's log lines in the swarm benchmark. Already in the program through librqbit.
+tracing = "0.1"

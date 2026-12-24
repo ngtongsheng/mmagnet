@@ -378,3 +378,100 @@ table of task 05.
 
 What is left is in `docs/debt.md`: writing in 16 KiB blocks. rsmagnet still uses 2.6 times the CPU time of qBittorrent in
 `fast`.
+
+# Loop 11-swarm-speed task 02: real torrents, baseline
+
+Run 2026-12-24 23:33 to 2026-12-25 03:40 (UTC+8) on the same PC, over Wi-Fi, no VPN. Script:
+`scripts/benchmark-swarm.ps1`. Engine: commit f66e21f plus one debug line every 100 ms (`vendor/PATCHES.md`).
+
+Median over 12 pairs: rsmagnet took **0.62** of qBittorrent's time (0.25-1.01). The program's goal of at most 1.10 is met
+in this baseline.
+
+## Settings
+
+- Both: the same .torrent file without `url-list` and `httpseeds` (same info hash, same trackers), 100 KiB/s upload cap,
+  no forwarded port, a new profile or home for each run, deleted right after the download.
+- qBittorrent 5.3.1, unpacked and not installed: DHT, PeX, uTP and encryption on, UPnP off, otherwise defaults.
+- rsmagnet: its worker on the public network (DHT and trackers), run by the `swarm` part of `tests/speed.rs` to read the
+  engine's log, with `iso` and `xz` on the allowlist. The virus scan after the download is left out: it is not measured.
+- Time starts when the torrent is added and ends when every piece has passed its hash check.
+- Pairs in rounds 61 minutes apart, order swapped every round. A run stops after 30 minutes; none did.
+- A pair is thrown away only if a program did not start, the PC was not quiet (under 4 GiB free, 50 % CPU load or more,
+  a build, or a download of the own rsmagnet) or the network was down.
+
+## Torrents
+
+| Name | File, from its publisher | Bytes | Info hash | Licence | Seeders at the start |
+|---|---|---|---|---|---|
+| debian | `debian-13.8.0-amd64-netinst.iso`, cdimage.debian.org | 794,820,608 | `e75a1a6b922815d64cfa9b8904208d3a85143495` | DFSG free software | very many (tracker did not answer; up to 99 connected) |
+| raspios | `2026-12-20-raspios-bookworm-arm64-lite.img.xz`, downloads.raspberrypi.com | 445,184,968 | `2bcc6717f765f79abe86ff3d81963068856c5a1d` | free software and redistributable firmware | 23 at the tracker |
+| raspios-old | `2026-12-01-raspios-bookworm-arm64-lite.img.xz`, same site | 449,040,384 | `fa4bba3e1be61ead9981b009b05ee3eec38e2a9a` | as above | 6 at the tracker |
+
+## Time against qBittorrent
+
+| Torrent | Pairs | rsmagnet / qBittorrent: median (lowest-highest) | Each pair |
+|---|---|---|---|
+| debian | 3 | 0.49 (0.33-0.69) | 0.49, 0.33, 0.69 |
+| raspios | 5 | 0.62 (0.58-0.81) | 0.58, 0.62, 0.81, 0.62, 0.80 |
+| raspios-old | 4 | 0.62 (0.25-1.01) | 0.39, 0.84, 1.01, 0.25 |
+| all | 12 | 0.62 (0.25-1.01) | |
+
+Debian has 3 pairs, not 5: one was thrown away (network down) and the last did not fit into the 18 GB. The old image has 4:
+the fifth did not fit either.
+
+## Times, median (lowest-highest), seconds
+
+| Torrent | Program | First peer | 10 peers | 10 % | 50 % | 90 % | 100 % |
+|---|---|---|---|---|---|---|---|
+| debian | rsmagnet | 1.2 (1.1-1.9) | 1.9 (1.2-2.3) | 5 (4.9-5.8) | 13.2 (12.9-14.1) | 20.8 (20.4-21.7) | 28 (23.7-29.3) |
+| debian | qBittorrent | 2.1 (1.8-4.4) | 5.4 (4.5-5.6) | 11.4 (9-16.3) | 23.4 (21.4-46.6) | 33 (32.5-77.3) | 48.5 (42.5-85.1) |
+| raspios | rsmagnet | 1.2 (1-1.3) | 1.6 (1.5-2) | 4.4 (4.2-4.6) | 10.5 (9.7-11.3) | 16.7 (16.1-19.8) | 20.4 (19-26.8) |
+| raspios | qBittorrent | 1.8 (1.6-2.1) | 3.5 (3.4-4.6) | 7.1 (6-8.2) | 14.7 (11.6-15.2) | 22.3 (20.7-23.5) | 32.8 (28.2-33.3) |
+| raspios-old | rsmagnet | 1 (1-1.3) | never (0 of 4) | 5.5 (4.6-6.8) | 15.4 (12.7-16) | 24.1 (21.5-25) | 27.7 (26.6-33.5) |
+| raspios-old | qBittorrent | 1.8 (1.8-2) | 36.9 (6.3-67.5), 2 of 4 | 8 (6.5-15.1) | 16.7 (12.7-33.3) | 29.5 (17.2-52.4) | 53.8 (28.4-105) |
+
+## Connected peers, median over the runs
+
+| Torrent | Program | At 10 s | At 30 s | Mean over the run | Most |
+|---|---|---|---|---|---|
+| debian | rsmagnet | 25 | run over | 35.1 | 52 |
+| debian | qBittorrent | 24 | 50 | 37.2 | 61 |
+| raspios | rsmagnet | 13 | run over | 11.9 | 14 |
+| raspios | qBittorrent | 16 | 12.5 | 12.9 | 17 |
+| raspios-old | rsmagnet | 7 | 7 (1 run) | 6 | 7.5 |
+| raspios-old | qBittorrent | 8.5 | 8 | 7.6 | 9.5 |
+
+## Why rsmagnet dropped peers
+
+Counts over all runs, from the engine's `error managing peer` lines. A peer that is tried again counts again.
+
+| Reason | debian | raspios | raspios-old | all |
+|---|---|---|---|---|
+| timeout connecting | 483 | 244 | 20 | 747 |
+| reset while reading the handshake (10054) | 158 | 21 | 3 | 182 |
+| disconnected while reading the handshake | 71 | 62 | 11 | 144 |
+| connection refused (10061) | 73 | 44 | 3 | 120 |
+| peer disconnected | 12 | 15 | 11 | 38 |
+| reset while writing (10054) | 4 | 13 | 17 | 34 |
+| disconnect requested | 1 | 17 | 4 | 22 |
+| timeout reading | 9 | 1 | 2 | 12 |
+| no answer to connect | 1 | 0 | 1 | 2 |
+| address refused by the address rule | 1 | 0 | 0 | 1 |
+
+## Bytes
+
+17,545,994,958 of the 18 GB, counted for each run as the larger of what the client received and what came in over Wi-Fi,
+so traffic of other programs is in it. Included: the qBittorrent installer twice (50,567,475 each; the second time for a
+loopback check of `scripts/benchmark.ps1` afterwards), the trial runs, and two calls
+that were stopped because of faults in the script (no DHT for qBittorrent through a reserved UDP port; a JSON error). Of
+one stopped run only the client's count (447,232,968) was known; 480,000,000 was counted for it.
+
+## Limits
+
+- qBittorrent got incoming connections, against the settings' "no incoming port": Windows asked about its firewall
+  access during the first trial and it was allowed. Most in a run: 34 (debian, round 2, its slowest run at 85.1 s), 2
+  (debian, round 1), 1 (raspios, round 1), 0 in the others. rsmagnet opens no port.
+- Builds of other programs ran during 7 of the 24 counted runs.
+- One evening and night, one connection. The swarms' peers change from run to run.
+- qBittorrent runs for 2 s before the torrent is added, so its DHT has a head start; rsmagnet's starts with the torrent.
+- qBittorrent is asked every 200 ms, so its times can be that much late; rsmagnet logs every 100 ms.
