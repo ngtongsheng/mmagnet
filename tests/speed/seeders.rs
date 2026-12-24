@@ -1,4 +1,5 @@
-//! Other BitTorrent clients on this machine that have the data.
+//! Other BitTorrent clients on this machine that have the data: seeders made from rsmagnet's own
+//! engine, and peers that behave like those of a real swarm.
 
 use std::fs;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -10,7 +11,13 @@ use std::time::Duration;
 use librqbit::limits::LimitsConfig;
 use librqbit::{AddTorrent, AddTorrentOptions, ListenerOptions, Session, SessionOptions};
 
+use super::difficult::{self, Behaviour, Chokes};
 use super::{data, forwarder};
+
+/// The seed of every time of the difficult peers.
+const SEED: u64 = 11;
+/// Of a piece of `data::PIECE_LENGTH`.
+const BLOCKS_PER_PIECE: u32 = data::PIECE_LENGTH / (16 << 10);
 
 /// Starts `count` seeders of what `make` wrote into `folder` and returns their addresses. Each is a
 /// session of its own with an own loopback address: a client may drop a second peer with the same id
@@ -42,6 +49,62 @@ pub async fn start(
         sessions.push(session);
     }
     (addresses, sessions)
+}
+
+/// Starts `count` difficult peers with what `make` wrote into `folder`, each on a loopback address of
+/// its own, and returns their addresses. They run as long as the runtime.
+pub async fn difficult(folder: &Path, count: u8) -> Vec<SocketAddr> {
+    let data: Arc<[u8]> = fs::read(folder.join(data::FILE))
+        .expect("read the data")
+        .into();
+    let mut addresses = Vec::new();
+    for number in 0..count {
+        let last = number.checked_add(2).expect("few peers");
+        let (address, _) = difficult::start(
+            Ipv4Addr::new(127, 0, 0, last),
+            Arc::clone(&data),
+            data::PIECE_LENGTH,
+            mixed(number),
+            SEED + u64::from(number),
+        )
+        .await;
+        addresses.push(address);
+    }
+    addresses
+}
+
+/// The mix of every eight peers: one is slow and alone has the last piece, two choke, two say
+/// nothing at first, two reset their connection once, and one does all three of these.
+fn mixed(number: u8) -> Behaviour {
+    let plain = Behaviour {
+        last_piece: false,
+        ..Behaviour::plain(512 << 10)
+    };
+    let chokes = Some(Chokes {
+        after: (Duration::from_secs(10), Duration::from_secs(30)),
+        lasts: Duration::from_secs(5),
+    });
+    let silence = Duration::from_secs(40);
+    let reset_after = |pieces| Some(pieces * BLOCKS_PER_PIECE);
+    match number % 8 {
+        0 => Behaviour::plain(256 << 10),
+        1 | 2 => Behaviour { chokes, ..plain },
+        3 | 4 => Behaviour { silence, ..plain },
+        5 => Behaviour {
+            reset_after: reset_after(4),
+            ..plain
+        },
+        6 => Behaviour {
+            reset_after: reset_after(8),
+            ..plain
+        },
+        _ => Behaviour {
+            chokes,
+            silence,
+            reset_after: reset_after(12),
+            ..plain
+        },
+    }
 }
 
 async fn seeder(

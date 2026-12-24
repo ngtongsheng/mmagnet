@@ -62,4 +62,6 @@ widestring = "1"
 unsafe_code = "forbid"
 
 [dev-dependencies]
+# The wire types for the difficult peers of the tests. Already in the program through librqbit.
+librqbit-peer-protocol = "9.1.0"
 tempfile = "3"

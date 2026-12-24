@@ -8,8 +8,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use librqbit::spawn_utils::BlockingSpawner;
 use librqbit::{CreateTorrentOptions, create_torrent};
 
-const FILE: &str = "speed.mkv";
+pub const FILE: &str = "speed.mkv";
 pub const TORRENT: &str = "speed.torrent";
+pub const PIECE_LENGTH: u32 = 1 << 20;
 
 /// Writes both into `folder` and returns the path of the .torrent file.
 pub async fn make(folder: &Path, mib: u64, web_seed: Option<String>) -> PathBuf {
@@ -18,7 +19,7 @@ pub async fn make(folder: &Path, mib: u64, web_seed: Option<String>) -> PathBuf 
     write_random(&data, mib).expect("write the data");
     let options = CreateTorrentOptions {
         name: Some(FILE),
-        piece_length: Some(1 << 20),
+        piece_length: Some(PIECE_LENGTH),
         ..Default::default()
     };
     let mut torrent = create_torrent(&data, options, &BlockingSpawner::new(1))

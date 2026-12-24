@@ -3161,6 +3161,7 @@ dependencies = [
  "librqbit",
  "librqbit-core",
  "librqbit-dualstack-sockets",
+ "librqbit-peer-protocol",
  "magika",
  "ort",
  "ratatui",

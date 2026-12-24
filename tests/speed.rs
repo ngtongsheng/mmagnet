@@ -5,6 +5,8 @@
 
 #[path = "speed/data.rs"]
 mod data;
+#[path = "speed/difficult.rs"]
+mod difficult;
 #[path = "speed/forwarder.rs"]
 mod forwarder;
 #[path = "speed/seeders.rs"]
@@ -34,7 +36,7 @@ const DATA: &str = "RSMAGNET_SPEED_DATA";
 const MIB: &str = "RSMAGNET_SPEED_MIB";
 /// `make`, optional: the address that `web_server` printed, to become the torrent's web seed.
 const WEB_SEED: &str = "RSMAGNET_SPEED_WEB_SEED";
-/// `seeders`: how many.
+/// `seeders` and `difficult_seeders`: how many.
 const SEEDERS: &str = "RSMAGNET_SPEED_SEEDERS";
 /// `seeders`, optional: the upload limit of each, in KiB per second.
 const UPLOAD_KIB: &str = "RSMAGNET_SPEED_UPLOAD_KIB";
@@ -73,6 +75,18 @@ async fn seeders() {
     let upload_kib = number(UPLOAD_KIB).map(|kib| u32::try_from(kib).expect("upload limit"));
     let delay = number(DELAY_MS).map(Duration::from_millis);
     let (addresses, _sessions) = seeders::start(&folder(), count, upload_kib, delay).await;
+    report(&json!({ "peers": addresses }));
+    wait_for_end_of_input();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a part of the speed benchmark"]
+async fn difficult_seeders() {
+    let Some(count) = number(SEEDERS) else {
+        return;
+    };
+    let count = u8::try_from(count).expect("few enough for one loopback address each");
+    let addresses = seeders::difficult(&folder(), count).await;
     report(&json!({ "peers": addresses }));
     wait_for_end_of_input();
 }

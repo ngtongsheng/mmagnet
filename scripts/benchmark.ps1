@@ -2,14 +2,14 @@
 # qBittorrent is not installed: winget fetches its installer and checks the hash, 7-Zip unpacks it into the temp
 # folder, and it runs from there with its own profile. Everything this script starts or writes is removed at the
 # end, also after a failure, Ctrl+C or a killed script; only the CSV stays. The programs of rsmagnet's side are
-# the ignored tests in tests/speed.rs. A full run writes about 35 GB.
+# the ignored tests in tests/speed.rs. A full run writes about 38 GB.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/benchmark.ps1 -SevenZip <path to 7z.exe>
 param(
     # Needed only while qBittorrent is not unpacked yet. Default: 7z on the PATH.
     [string]$SevenZip,
     # Separated by commas.
-    [string]$Scenarios = 'fast,distant,web',
+    [string]$Scenarios = 'fast,distant,web,difficult',
     [int]$Rounds = 5,
     # For a trial run: this size instead of each scenario's own.
     [int]$MiB = 0,
@@ -31,11 +31,13 @@ $qbittorrent = Join-Path $unpacked 'qbittorrent.exe'
 $pidFile = Join-Path $root 'pids.txt'
 $started = New-Object Collections.ArrayList
 
-# Upload limit in KiB/s for each seeder and delay in each direction; 0 is none. `web` has no seeder.
+# Upload limit in KiB/s for each seeder and delay in each direction; 0 is none. `web` has no seeder. The peers of
+# `difficult` choke, stay silent, reset and are slow: tests/speed/seeders.rs has their limits and times.
 $known = @{
-    fast    = @{ MiB = 2048; Seeders = 4; UploadKiB = 0; DelayMs = 0 }
-    distant = @{ MiB = 512; Seeders = 10; UploadKiB = 2048; DelayMs = 40 }
-    web     = @{ MiB = 1024; Seeders = 0; UploadKiB = 0; DelayMs = 0 }
+    fast      = @{ MiB = 2048; Part = 'seeders'; Seeders = 4; UploadKiB = 0; DelayMs = 0 }
+    distant   = @{ MiB = 512; Part = 'seeders'; Seeders = 10; UploadKiB = 2048; DelayMs = 40 }
+    web       = @{ MiB = 1024; Part = 'seeders'; Seeders = 0; UploadKiB = 0; DelayMs = 0 }
+    difficult = @{ MiB = 256; Part = 'difficult_seeders'; Seeders = 8; UploadKiB = 0; DelayMs = 0 }
 }
 
 function Get-FreeBytes { (New-Object Microsoft.VisualBasic.Devices.ComputerInfo).AvailablePhysicalMemory }
@@ -365,7 +367,7 @@ function Invoke-Scenario($name) {
         $variables = @{ RSMAGNET_SPEED_DATA = $data; RSMAGNET_SPEED_SEEDERS = $scenario.Seeders }
         if ($scenario.UploadKiB) { $variables.RSMAGNET_SPEED_UPLOAD_KIB = $scenario.UploadKiB }
         if ($scenario.DelayMs) { $variables.RSMAGNET_SPEED_DELAY_MS = $scenario.DelayMs }
-        $source = Start-Part 'seeders' $variables
+        $source = Start-Part $scenario.Part $variables
         $peers = (Read-Report $source).peers -join ','
     }
     # Read once, so that both programs get the data from the file cache from the first run on.
