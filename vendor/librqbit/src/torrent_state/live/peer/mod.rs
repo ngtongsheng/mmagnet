@@ -3,6 +3,7 @@ pub mod stats;
 use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::sync::{Arc, atomic::Ordering};
+use std::time::{Duration, Instant};
 
 use librqbit_core::hash_id::Id20;
 use librqbit_core::lengths::{ChunkInfo, ValidPieceIndex};
@@ -280,6 +281,14 @@ pub(crate) struct LivePeerState {
     pub tx: PeerTx,
 
     pub connection_kind: ConnectionKind,
+
+    connected: Instant,
+    last_block: Option<Instant>,
+    // When requests were last sent while none was open.
+    asked: Instant,
+
+    // Whether it was told to disconnect, to free its slot.
+    pub giving_way: bool,
 }
 
 impl LivePeerState {
@@ -300,7 +309,28 @@ impl LivePeerState {
             request_slots_changed: Default::default(),
             tx,
             connection_kind,
+            connected: Instant::now(),
+            last_block: None,
+            asked: Instant::now(),
+            giving_way: false,
         }
+    }
+
+    pub fn has_sent_blocks(&self) -> bool {
+        self.last_block.is_some()
+    }
+
+    /// How long ago the peer last sent a block, or connected if it never did.
+    pub fn gave_nothing_for(&self) -> Duration {
+        self.last_block.unwrap_or(self.connected).elapsed()
+    }
+
+    /// How long our open requests have brought nothing. Zero if none is open.
+    pub fn unanswered_for(&self) -> Duration {
+        if self.inflight_requests.is_empty() {
+            return Duration::ZERO;
+        }
+        self.gave_nothing_for().min(self.asked.elapsed())
     }
 
     pub fn has_full_torrent(&self, total_pieces: usize) -> bool {
@@ -316,11 +346,15 @@ impl LivePeerState {
     }
 
     pub fn add_inflight_request(&mut self, chunk: ChunkInfo) -> bool {
+        if self.inflight_requests.is_empty() {
+            self.asked = Instant::now();
+        }
         self.inflight_requests.insert(chunk)
     }
 
     pub fn remove_inflight_request(&mut self, chunk: &ChunkInfo) -> RemoveInflightRequestResult {
         if self.inflight_requests.remove(chunk) {
+            self.last_block = Some(Instant::now());
             self.request_slots_changed.notify_waiters();
             return RemoveInflightRequestResult::Expected;
         }
@@ -329,6 +363,7 @@ impl LivePeerState {
             // This may be any unexpected chunk, not necessarily the exact canceled
             // one, but the tolerance is bounded by cancels we sent.
             self.late_cancelled_request_tolerance -= 1;
+            self.last_block = Some(Instant::now());
             RemoveInflightRequestResult::LateCanceled
         } else {
             RemoveInflightRequestResult::Unexpected

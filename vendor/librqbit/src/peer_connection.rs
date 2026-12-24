@@ -23,7 +23,7 @@ use peer_binary_protocol::{
 };
 use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
-use tokio::time::timeout;
+use tokio::time::{timeout, timeout_at};
 use tracing::{Instrument, debug, trace, trace_span};
 
 use crate::{
@@ -74,6 +74,10 @@ pub struct PeerConnectionOptions {
 
     #[serde_as(as = "Option<serde_with::DurationSeconds>")]
     pub read_write_timeout: Option<Duration>,
+
+    /// How long a peer may send nothing after its handshake (default: `read_write_timeout`).
+    #[serde_as(as = "Option<serde_with::DurationSeconds>")]
+    pub max_silence: Option<Duration>,
 
     #[serde_as(as = "Option<serde_with::DurationSeconds>")]
     pub keep_alive_interval: Option<Duration>,
@@ -297,6 +301,8 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
             .read_write_timeout
             .unwrap_or_else(|| Duration::from_secs(10));
 
+        let max_silence = self.options.max_silence.unwrap_or(rwtimeout);
+
         let extended_handshake: RwLock<Option<PeerExtendedMessageIds>> = RwLock::new(None);
         let extended_handshake_ref = &extended_handshake;
         let supports_extended = handshake_supports_extended;
@@ -320,10 +326,11 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
         }
 
         let writer = async move {
+            // Peers may close a connection that was silent for 2 minutes.
             let keep_alive_interval = self
                 .options
                 .keep_alive_interval
-                .unwrap_or_else(|| Duration::from_secs(120));
+                .unwrap_or_else(|| Duration::from_secs(90));
 
             if self.handler.should_send_bitfield() {
                 let len = self
@@ -351,6 +358,9 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
             let mut broadcast_closed = false;
 
             loop {
+                // Counts from the last message sent: pieces that the peer is not told about must
+                // not put the keepalive off.
+                let keep_alive_at = tokio::time::Instant::now() + keep_alive_interval;
                 let req = loop {
                     break tokio::select! {
                         r = have_broadcast.recv(), if !broadcast_closed => match r {
@@ -368,7 +378,7 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
                             },
                             _ => continue
                         },
-                        r = timeout(keep_alive_interval, outgoing_chan.recv()) => match r {
+                        r = timeout_at(keep_alive_at, outgoing_chan.recv()) => match r {
                             Ok(Some(msg)) => msg,
                             Ok(None) => {
                                 return Err(Error::TorrentIsNotLive);
@@ -477,7 +487,7 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
 
         let reader = async move {
             loop {
-                let message = read_buf.read_message(&mut read, rwtimeout).await?;
+                let message = read_buf.read_message(&mut read, max_silence).await?;
                 trace!("received: {:?}", &message);
 
                 tokio::task::yield_now().await;
@@ -520,3 +530,6 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

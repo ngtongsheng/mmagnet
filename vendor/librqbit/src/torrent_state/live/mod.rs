@@ -42,6 +42,7 @@
 pub mod peer;
 pub mod peers;
 pub mod stats;
+mod waiting_peers;
 mod web_seed;
 
 use std::{
@@ -110,6 +111,7 @@ use self::{
     },
     peers::PeerStates,
     stats::{atomic::AtomicStats, snapshot::StatsSnapshot},
+    waiting_peers::WaitingPeers,
 };
 
 use super::{
@@ -118,6 +120,24 @@ use super::{
     streaming::TorrentStreams,
     utils::{TimedExistence, timeit},
 };
+
+/// How long a peer may send nothing at all. Peers that have nothing to say send a keepalive about
+/// every 2 minutes (BEP 3).
+const MAX_SILENCE: Duration = Duration::from_secs(150);
+
+/// How long a peer may leave all our requests unanswered.
+const MAX_UNANSWERED: Duration = Duration::from_secs(30);
+
+/// How often that is looked at.
+const UNANSWERED_CHECK: Duration = Duration::from_secs(5);
+
+/// When all slots are taken, a peer that gave nothing for this long gives way to an untried one. It is
+/// the usual time between two optimistic unchokes.
+const IDLE_BEFORE_GIVING_WAY: Duration = Duration::from_secs(30);
+
+/// The shortest time between two peers that give way. Many addresses lead nowhere, and trying them
+/// must not cost all connections at once.
+const GIVE_WAY_INTERVAL: Duration = Duration::from_secs(1);
 
 fn make_piece_bitfield(lengths: &Lengths) -> BF {
     BF::from_boxed_slice(vec![0; lengths.piece_bitfield_bytes()].into_boxed_slice())
@@ -525,6 +545,7 @@ impl TorrentStateLive {
         let options = PeerConnectionOptions {
             connect_timeout: self.shared.options.peer_connect_timeout,
             read_write_timeout: self.shared.options.peer_read_write_timeout,
+            max_silence: Some(MAX_SILENCE),
             ..Default::default()
         };
         let peer_connection = PeerConnection::new(
@@ -545,6 +566,7 @@ impl TorrentStateLive {
                 checked_peer,
                 self.have_broadcast_tx.subscribe()
             ) => {r}
+            e = handler.requests_unanswered() => Err(e),
         };
 
         match res {
@@ -592,6 +614,7 @@ impl TorrentStateLive {
         let options = PeerConnectionOptions {
             connect_timeout: state.shared.options.peer_connect_timeout,
             read_write_timeout: state.shared.options.peer_read_write_timeout,
+            max_silence: Some(MAX_SILENCE),
             ..Default::default()
         };
         let peer_connection = PeerConnection::new(
@@ -621,6 +644,7 @@ impl TorrentStateLive {
         let res = tokio::select! {
             r = requester => {r}
             r = conn_manager => {r}
+            e = handler.requests_unanswered() => Err(e),
         };
 
         match res {
@@ -642,13 +666,41 @@ impl TorrentStateLive {
         mut peer_queue_rx: UnboundedReceiver<SocketAddr>,
     ) -> crate::Result<()> {
         let state = self;
+        let mut waiting = WaitingPeers::default();
+        let mut next_gives_way = tokio::time::Instant::now();
         loop {
-            let addr = peer_queue_rx.recv().await.ok_or(Error::TorrentIsNotLive)?;
-            if state.shared.options.disable_upload() && state.is_finished_and_no_active_streams() {
-                debug!(?addr, "ignoring peer as we are finished");
-                state.peers.mark_peer_not_needed(addr);
-                continue;
-            }
+            // In this order, so that a free slot goes to the best of all peers known by now, and
+            // nobody gives way while a slot is free.
+            let addr = tokio::select! {
+                biased;
+                addr = peer_queue_rx.recv() => addr.ok_or(Error::TorrentIsNotLive)?,
+                permit = state.peer_semaphore.clone().acquire_owned(), if !waiting.is_empty() => {
+                    let permit = permit?;
+                    let Some(addr) = waiting.pop() else {
+                        continue;
+                    };
+                    if state.shared.options.disable_upload()
+                        && state.is_finished_and_no_active_streams()
+                    {
+                        debug!(?addr, "ignoring peer as we are finished");
+                        state.peers.mark_peer_not_needed(addr);
+                        continue;
+                    }
+                    state.spawn(
+                        debug_span!(parent: state.shared.span.clone(), "manage_peer", peer = ?addr),
+                        format!("[{}][addr={addr}]manage_peer", state.shared.id),
+                        aframe!(state.clone().task_manage_outgoing_peer(addr, permit)),
+                    );
+                    continue;
+                }
+                () = tokio::time::sleep_until(next_gives_way), if waiting.has_untried() => {
+                    next_gives_way = tokio::time::Instant::now() + GIVE_WAY_INTERVAL;
+                    if !state.is_finished_and_no_active_streams() {
+                        state.peers.disconnect_idlest(IDLE_BEFORE_GIVING_WAY);
+                    }
+                    continue;
+                }
+            };
 
             let session = state
                 .shared
@@ -690,12 +742,7 @@ impl TorrentStateLive {
                 continue;
             }
 
-            let permit = state.peer_semaphore.clone().acquire_owned().await?;
-            state.spawn(
-                debug_span!(parent: state.shared.span.clone(), "manage_peer", peer = ?addr),
-                format!("[{}][addr={addr}]manage_peer", state.shared.id),
-                aframe!(state.clone().task_manage_outgoing_peer(addr, permit)),
-            );
+            waiting.push(addr, state.peers.history(addr));
         }
     }
 
@@ -1321,10 +1368,16 @@ impl PeerHandler {
             }
         };
         let prev = pe.value_mut().take_state(peers);
+        // A peer that sent a bad piece does not count as one that works, whatever else it sent.
+        let sent_bad_piece = matches!(&error, Some(Error::Anyhow(e))
+            if e.downcast_ref::<crate::webseed::PieceHashFailed>().is_some());
 
         match prev {
             PeerState::Connecting(_) => {}
             PeerState::Live(live) => {
+                if live.has_sent_blocks() && !sent_bad_piece {
+                    pe.value_mut().stats.on_worked();
+                }
                 let mut g = self.state.lock_write("mark_chunk_requests_canceled");
 
                 // Release all pieces owned by this peer (fixes the bug where pieces
@@ -1663,6 +1716,22 @@ impl PeerHandler {
                 return;
             }
             notified.await;
+        }
+    }
+
+    /// Returns once the peer has left our requests unanswered for too long. Its pieces are then
+    /// better asked of others.
+    async fn requests_unanswered(&self) -> Error {
+        loop {
+            let unanswered = self
+                .state
+                .peers
+                .with_live(self.addr, |live| live.unanswered_for())
+                .unwrap_or_default();
+            if unanswered >= MAX_UNANSWERED {
+                return Error::Timeout("waiting for requested blocks");
+            }
+            tokio::time::sleep(UNANSWERED_CHECK).await;
         }
     }
 
@@ -2070,7 +2139,6 @@ impl TorrentStateLive {
 
                     // Per-peer piece counters.
                     counters.on_piece_completed(piece_len, full_piece_download_time);
-                    state.peers.reset_peer_backoff(addr);
 
                     trace!(piece = index, "successfully downloaded and verified");
 

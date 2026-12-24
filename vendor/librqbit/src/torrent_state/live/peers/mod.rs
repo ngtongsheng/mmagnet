@@ -1,4 +1,9 @@
-use std::{collections::HashSet, net::SocketAddr, sync::Arc};
+use std::{
+    collections::HashSet,
+    net::SocketAddr,
+    sync::{Arc, atomic::Ordering},
+    time::Duration,
+};
 
 use dashmap::DashMap;
 use librqbit_core::lengths::ValidPieceIndex;
@@ -6,13 +11,17 @@ use parking_lot::RwLock;
 
 use crate::{
     Error,
+    peer_connection::WriterRequest,
     torrent_state::utils::{TimedExistence, atomic_inc},
     type_aliases::{BF, PeerHandle},
 };
 
 use self::stats::{AggregatePeerStats, AggregatePeerStatsAtomic};
 
-use super::peer::{LivePeerState, Peer, PeerRx, PeerState, PeerTx};
+use super::{
+    peer::{LivePeerState, Peer, PeerRx, PeerState, PeerTx},
+    waiting_peers::PeerHistory,
+};
 
 pub mod stats;
 
@@ -153,9 +162,40 @@ impl PeerStates {
         Ok(rx)
     }
 
-    pub fn reset_peer_backoff(&self, handle: PeerHandle) {
-        self.with_peer_mut(handle, "reset_peer_backoff", |p| {
-            p.stats.reset_backoff();
+    pub(super) fn history(&self, handle: PeerHandle) -> PeerHistory {
+        self.with_peer(handle, |peer| {
+            let attempts = &peer.stats.counters.outgoing_connection_attempts;
+            if peer.stats.worked {
+                PeerHistory::Worked
+            } else if attempts.load(Ordering::Relaxed) == 0 {
+                PeerHistory::Untried
+            } else {
+                PeerHistory::Failed
+            }
+        })
+        .unwrap_or(PeerHistory::Failed)
+    }
+
+    /// Disconnects the live peer that has given nothing for the longest time, if that is at least
+    /// `patience`. It is tried again later, like any peer whose connection broke.
+    pub fn disconnect_idlest(&self, patience: Duration) {
+        let idle = |peer: &Peer| {
+            let live = peer.get_live().filter(|live| !live.giving_way)?;
+            Some(live.gave_nothing_for()).filter(|idle| *idle >= patience)
+        };
+        let idlest = self
+            .states
+            .iter()
+            .filter_map(|entry| Some((*entry.key(), idle(entry.value())?)))
+            .max_by_key(|(_, idle)| *idle);
+        let Some((handle, _)) = idlest else {
+            return;
+        };
+        self.with_live_mut(handle, "disconnect_idlest", |live| {
+            live.giving_way = true;
+            let reason = anyhow::anyhow!("it gave nothing for long, and others wait for a slot");
+            // Fails only if the connection has ended, which frees the slot too.
+            let _ = live.tx.send(WriterRequest::Disconnect(Err(reason)));
         });
     }
 
@@ -235,6 +275,22 @@ mod tests {
             assert!(peers.add_if_not_seen((ip, 1).into()).is_some());
         }
         assert!(peers.add_if_not_seen(([1, 2, 3, 4], 1).into()).is_none());
+    }
+
+    #[test]
+    fn the_idlest_peer_gives_way_once() {
+        let peers = make_peer_states();
+        let (_, mut older) = add_live_peer(&peers, "127.0.0.1:1");
+        std::thread::sleep(Duration::from_millis(20));
+        let (_, mut newer) = add_live_peer(&peers, "127.0.0.1:2");
+        let is_told = |rx: &mut PeerRx| matches!(rx.try_recv(), Ok(WriterRequest::Disconnect(_)));
+
+        peers.disconnect_idlest(Duration::from_secs(3600));
+        assert!(!is_told(&mut older) && !is_told(&mut newer));
+        peers.disconnect_idlest(Duration::ZERO);
+        assert!(is_told(&mut older) && !is_told(&mut newer));
+        peers.disconnect_idlest(Duration::ZERO);
+        assert!(!is_told(&mut older) && is_told(&mut newer));
     }
 
     fn live_seeders(peers: &PeerStates) -> (u32, u32) {

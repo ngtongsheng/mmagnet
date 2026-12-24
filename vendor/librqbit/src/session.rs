@@ -1139,6 +1139,7 @@ impl Session {
             read_write_timeout: other
                 .read_write_timeout
                 .or(self.peer_opts.read_write_timeout),
+            max_silence: other.max_silence.or(self.peer_opts.max_silence),
             keep_alive_interval: other
                 .keep_alive_interval
                 .or(self.peer_opts.keep_alive_interval),

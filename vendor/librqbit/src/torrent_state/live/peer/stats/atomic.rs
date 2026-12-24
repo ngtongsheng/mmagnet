@@ -49,12 +49,18 @@ impl PeerCountersAtomic {
     }
 }
 
-fn backoff() -> ExponentialBackoff {
+/// How long to wait before each new attempt. The jitter adds up to the same again.
+fn backoff(worked: bool) -> ExponentialBackoff {
+    let (factor, max_delay) = if worked {
+        (2., Duration::from_secs(5 * 60))
+    } else {
+        (3., Duration::from_secs(3600))
+    };
     ExponentialBuilder::new()
-        .with_min_delay(Duration::from_secs(10))
-        .with_factor(6.)
+        .with_min_delay(Duration::from_secs(2))
+        .with_factor(factor)
         .with_jitter()
-        .with_max_delay(Duration::from_secs(3600))
+        .with_max_delay(max_delay)
         .with_total_delay(Some(Duration::from_secs(86400)))
         .without_max_times()
         .build()
@@ -64,19 +70,49 @@ fn backoff() -> ExponentialBackoff {
 pub(crate) struct PeerStats {
     pub counters: Arc<PeerCountersAtomic>,
     pub backoff: ExponentialBackoff,
+    /// Whether it has ever sent us data.
+    pub worked: bool,
 }
 
 impl Default for PeerStats {
     fn default() -> Self {
         Self {
             counters: Arc::new(Default::default()),
-            backoff: backoff(),
+            backoff: backoff(false),
+            worked: false,
         }
     }
 }
 
 impl PeerStats {
-    pub fn reset_backoff(&mut self) {
-        self.backoff = backoff();
+    /// The connection that just ended has brought data: the peer is tried again soon.
+    pub fn on_worked(&mut self) {
+        self.worked = true;
+        self.backoff = backoff(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn delays(stats: &mut PeerStats) -> Vec<Duration> {
+        stats.backoff.by_ref().take(12).collect()
+    }
+
+    #[test]
+    fn a_peer_that_worked_is_tried_again_sooner() {
+        let within = |delay: Duration, seconds: u64| {
+            (Duration::from_secs(seconds)..=Duration::from_secs(2 * seconds)).contains(&delay)
+        };
+        let mut stats = PeerStats::default();
+        let failed = delays(&mut stats);
+        assert!(within(failed[0], 2), "{failed:?}");
+        assert!(within(failed[11], 3600), "{failed:?}");
+
+        stats.on_worked();
+        let worked = delays(&mut stats);
+        assert!(within(worked[0], 2), "{worked:?}");
+        assert!(within(worked[11], 300), "{worked:?}");
     }
 }
