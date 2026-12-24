@@ -320,6 +320,13 @@ impl TorrentStateLive {
                         let now = Instant::now();
                         let stats = state.stats_snapshot();
                         let fetched = stats.fetched_bytes;
+                        debug!(
+                            live = stats.peer_stats.live,
+                            seen = stats.peer_stats.seen,
+                            fetched,
+                            verified = stats.downloaded_and_checked_bytes,
+                            "progress"
+                        );
                         let remaining = state
                             .lock_read("get_remaining_bytes")
                             .get_chunks()?
