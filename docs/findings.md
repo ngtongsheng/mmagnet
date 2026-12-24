@@ -525,3 +525,9 @@ untried one; a lost peer is tried again after 2 to 4 s instead of 10 to 20.
   `difficult` resets its connection only once in its life, so with the script as it is only the first run of a call meets the
   resets. And in `difficult` a build on the PC did not end a run, because the peers' own limits set its pace; before that
   rule was changed, one run of the engine before (128.18 s, not in the table) had passed and three runs had been thrown away.
+
+# Loop 11-swarm-speed: what was not measured
+
+The fixes of tasks 03 and 04 are measured in the simulation on loopback only, not on real torrents. The real-torrent
+numbers (task 02, 0.62 of qBittorrent's time) are from the engine before them. A second round on real torrents was not
+run: the speed was judged good enough. What is left is in `docs/debt.md`.

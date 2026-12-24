@@ -314,3 +314,14 @@ a detection in a changed or localised format can never be released as `unscanned
   session, and pieces are hashed with `aws-lc-rs`, already there for HTTPS. Every piece is still read back from disk and
   checked before it counts.
 - The next cause, one write call for each 16 KiB block, stays (`docs/debt.md`). CPU time is not part of the target.
+
+## 2026-12-25 · loop 11 · peers that are not friendly
+- A peer that chokes us loses its open requests, and its unfinished pieces go back to the queue with the blocks that
+  arrived.
+- After the handshake a peer may be silent for 150 s. One that leaves requests unanswered for 30 s is still dropped,
+  and with all 128 slots taken, one that gave nothing for 30 s gives way to an untried peer.
+- A lost peer is tried again after 2 to 4 s, with a growing wait after that.
+- Real torrents are compared in pairs with `scripts/benchmark-swarm.ps1`: a few legal images from their publishers,
+  web seeds removed. The goal is a median of at most 1.10 of qBittorrent's time.
+- The second round on real torrents was not run: the first gave 0.62, so the speed is good enough. The fixes are
+  measured in the simulation only (`docs/debt.md`).

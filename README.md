@@ -271,7 +271,7 @@ What it does not protect against:
 See `AGENTS.md` for the code layout.
 
 `scripts/benchmark.ps1` (Windows) measures download time, memory and CPU time of rsmagnet and qBittorrent, over
-loopback only:
+loopback only, also with peers that pause, stay silent or break off (`difficult`):
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/benchmark.ps1 -SevenZip <path to 7z.exe>
@@ -279,8 +279,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/benchmark.ps1 -Seven
 
 It fetches the qBittorrent installer with winget, unpacks it with 7-Zip into the temp folder and runs it from there,
 never installed. When it ends it removes everything but the CSV with the runs; `-Keep` leaves the unpacked qBittorrent
-for the next run. A full run writes about 35 GB. Close builds first: a run starts only with 4 GiB of free memory and
+for the next run. A full run writes about 38 GB. Close builds first: a run starts only with 4 GiB of free memory and
 little CPU load. `-Scenarios` and `-Rounds` shorten it. Results are in `docs/findings.md`.
+
+`scripts/benchmark-swarm.ps1` compares the download time of both on real, legal torrents from their public swarms,
+in pairs that run one after the other:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/benchmark-swarm.ps1 -SevenZip <path to 7z.exe>
+```
+
+It downloads up to 18 GB over your normal connection (`-BudgetBytes`), which shows your IP address to the swarms. It
+deletes each download at once and keeps the results in a folder below the temp folder.
 
 ## Licence
 
