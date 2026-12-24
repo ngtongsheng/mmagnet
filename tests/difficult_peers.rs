@@ -1,5 +1,5 @@
-//! What a download should do with a peer that pauses or says nothing: the worker against one such
-//! peer, on loopback only. The times are as short as the defects allow.
+//! What a download should do with a peer that pauses, says nothing or breaks off: the worker against
+//! such peers, on loopback only. The times are as short as the defects allow.
 #![cfg(windows)]
 
 #[path = "speed/data.rs"]
@@ -12,6 +12,7 @@ use std::fs;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use difficult::{Behaviour, Chokes, Event};
@@ -24,13 +25,15 @@ use rsmagnet::worker::{self, Network, Notifier, Options, VpnSources};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 
-/// Tells the worker process where the only peer is.
-const PEER: &str = "RSMAGNET_DIFFICULT_PEER";
+/// Tells the worker process where the only peers are, separated by commas.
+const PEERS: &str = "RSMAGNET_DIFFICULT_PEERS";
 const SEED: u64 = 11;
 /// Slow enough that the download is not over before the peer has done what it does.
 const RATE: u32 = 256 << 10;
 /// For what should happen at once.
 const SOON: Duration = Duration::from_secs(5);
+/// How many peers of one torrent the engine is connected to at most.
+const SLOTS: usize = 128;
 /// Generous: for what must happen at all.
 const LIMIT: Duration = Duration::from_secs(60);
 
@@ -120,7 +123,6 @@ async fn a_choke_and_an_unchoke_at_once_do_no_harm() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "turned on by loop 11 task 04: a silent peer is dropped after 10 s"]
 async fn a_silent_peer_is_still_connected() {
     let mut download = Download::start(Behaviour {
         silence: Duration::from_secs(15),
@@ -143,17 +145,73 @@ async fn a_silent_peer_is_still_connected() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_peer_that_breaks_off_is_tried_again_soon() {
+    let mut download = Download::start(Behaviour {
+        reset_after: Some(2),
+        ..Behaviour::plain(RATE)
+    })
+    .await;
+    let mut served = 0;
+    while served < 2 {
+        if let Event::Served(_) = download.next().await {
+            served += 1;
+        }
+    }
+    let again = timeout(SOON, async {
+        while download.next().await != Event::Unchoked {}
+    })
+    .await;
+    assert!(again.is_ok(), "no new connection {SOON:?} after the reset");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_peer_that_stops_answering_is_given_up() {
+    let mut download = Download::start(Behaviour {
+        mute_after: Some(2),
+        ..Behaviour::plain(RATE)
+    })
+    .await;
+    while download.next().await != Event::Closed {}
+    let again = timeout(SOON, async {
+        while !matches!(download.next().await, Event::Served(_)) {}
+    })
+    .await;
+    assert!(again.is_ok(), "nothing more was asked of the peer");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn silent_peers_in_all_slots_do_not_keep_a_good_one_out() {
+    let silent = Behaviour {
+        silence: Duration::from_secs(3600),
+        ..Behaviour::plain(RATE)
+    };
+    let mut behaviours = vec![silent; SLOTS];
+    behaviours.push(Behaviour::plain(RATE));
+    let mut download = Download::start_with(&behaviours).await;
+    let added = Instant::now();
+    // The events of the good peer: it is the last.
+    while !matches!(download.next().await, Event::Served(_)) {}
+    let waited = added.elapsed();
+    assert!(
+        waited > SOON,
+        "there was a free slot after {waited:?}, so this shows nothing"
+    );
+}
+
 /// Not a test of its own: the worker process of the tests above, started by them.
 #[test]
 #[ignore = "started by the other tests as their worker process"]
 fn worker_process() {
-    let Ok(peer) = std::env::var(PEER) else {
+    let Ok(peers) = std::env::var(PEERS) else {
         return;
     };
+    let peers = peers.split(',').map(|peer| peer.parse());
+    let peers: Result<Vec<SocketAddr>, _> = peers.collect();
     let options = Options {
         scanner: || Defender,
         scan_patience: LIMIT,
-        network: Network::Peers(vec![peer.parse().expect("peer address")]),
+        network: Network::Peers(peers.expect("peer addresses")),
         vpn: VpnSources::this_pc(),
         trash: |_| Err(std::io::Error::other("tests never use the Recycle Bin")),
         // Silent, because the tests move the install with RSMAGNET_HOME.
@@ -179,8 +237,9 @@ impl Drop for Worker {
     }
 }
 
-/// A worker in an install of its own that downloads 4 MiB from one difficult peer.
+/// A worker in an install of its own that downloads 4 MiB from difficult peers.
 struct Download {
+    /// Of the last peer.
     events: UnboundedReceiver<Event>,
     client: Client,
     // Before the folder, which the worker must let go of first.
@@ -190,19 +249,33 @@ struct Download {
 
 impl Download {
     async fn start(behaviour: Behaviour) -> Self {
+        Self::start_with(&[behaviour]).await
+    }
+
+    /// With one peer for each behaviour, named to the worker in this order.
+    async fn start_with(behaviours: &[Behaviour]) -> Self {
         let home = tempfile::tempdir().expect("temp dir");
         let folder = home.path().join("seed");
         let torrent = data::make(&folder, 4, None).await;
-        let data = fs::read(folder.join(data::FILE)).expect("read the data");
-        let (address, events) = difficult::start(
-            Ipv4Addr::LOCALHOST,
-            data.into(),
-            data::PIECE_LENGTH,
-            behaviour,
-            SEED,
-        )
-        .await;
-        let (worker, mut client) = start_worker(home.path().to_path_buf(), address);
+        let data: Arc<[u8]> = fs::read(folder.join(data::FILE))
+            .expect("read the data")
+            .into();
+        let mut addresses = Vec::new();
+        let mut last = None;
+        for (seed, behaviour) in (SEED..).zip(behaviours) {
+            let (address, events) = difficult::start(
+                Ipv4Addr::LOCALHOST,
+                Arc::clone(&data),
+                data::PIECE_LENGTH,
+                *behaviour,
+                seed,
+            )
+            .await;
+            addresses.push(address.to_string());
+            last = Some(events);
+        }
+        let events = last.expect("a peer");
+        let (worker, mut client) = start_worker(home.path().to_path_buf(), &addresses.join(","));
         let request = Request::Add {
             source: Source::Torrent(fs::read(torrent).expect("read the torrent")),
             files: None,
@@ -257,11 +330,11 @@ impl Download {
     }
 }
 
-fn start_worker(home: PathBuf, peer: SocketAddr) -> (Worker, Client) {
+fn start_worker(home: PathBuf, peers: &str) -> (Worker, Client) {
     let child = Command::new(std::env::current_exe().expect("test binary"))
         .args(["--exact", "worker_process", "--ignored", "--nocapture"])
         .env("RSMAGNET_HOME", &home)
-        .env(PEER, peer.to_string())
+        .env(PEERS, peers)
         .stdout(Stdio::null())
         .spawn()
         .expect("start worker");

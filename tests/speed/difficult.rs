@@ -36,6 +36,9 @@ pub struct Behaviour {
     pub silence: Duration,
     /// Resets the connection, once, after this many blocks. It accepts again afterwards.
     pub reset_after: Option<u32>,
+    /// Sends nothing more, once, after this many blocks, and leaves the connection open. It answers
+    /// on the next one.
+    pub mute_after: Option<u32>,
     /// How long it may send nothing before it sends a keepalive.
     pub keep_alive: Duration,
 }
@@ -50,6 +53,7 @@ impl Behaviour {
             late_blocks: 0,
             silence: Duration::ZERO,
             reset_after: None,
+            mute_after: None,
             keep_alive: Duration::from_secs(120),
         }
     }
@@ -81,6 +85,7 @@ struct Peer {
     behaviour: Behaviour,
     seed: u64,
     has_reset: AtomicBool,
+    was_mute: AtomicBool,
     events: UnboundedSender<Event>,
 }
 
@@ -115,6 +120,7 @@ pub async fn start(
         behaviour,
         seed,
         has_reset: AtomicBool::new(false),
+        was_mute: AtomicBool::new(false),
         events,
     });
     tokio::spawn(async move {
@@ -254,6 +260,12 @@ async fn upload(
                     && !peer.has_reset.swap(true, Ordering::Relaxed)
                 {
                     return Ok(());
+                }
+                if behaviour.mute_after == Some(served)
+                    && !peer.was_mute.swap(true, Ordering::Relaxed)
+                {
+                    // `listen` notices when the client closes the connection.
+                    std::future::pending::<()>().await;
                 }
             }
             () = sleep_until(keep_alive) => {

@@ -500,3 +500,28 @@ queue with the blocks that arrived. Before, the peer was never asked for them ag
   on 2026-12-23 was not looked into; other programs were busy on the PC.
 - Builds of other programs kept starting, so the rounds ran in separate calls of the script, and rsmagnet went first in each.
   16 runs were thrown away for a build, by the script's own rule.
+
+# Loop 11-swarm-speed task 04: silent peers stay, lost ones are tried sooner
+
+Run 2026-12-25 06:11 to 06:55 (UTC+8) on the same PC, over loopback. rsmagnet only: the engine of commit e478d4a ("before") and
+with this change ("after"), alternating. Medians, lowest and highest in brackets.
+
+What changed (`vendor/PATCHES.md`): a peer may be silent for 150 s after its handshake instead of 10; one that leaves requests
+unanswered for 30 s is still dropped; when all 128 slots are taken, a peer that gave nothing for 30 s gives way to an
+untried one; a lost peer is tried again after 2 to 4 s instead of 10 to 20.
+
+| Scenario | Runs each | Time s before | Time s after | Private MiB after | CPU s after |
+|---|---|---|---|---|---|
+| `difficult` | 3 | 136.07 (132.07-136.16) | **100.17 (98.29-100.20)** | 8.1 (7.9-8.9) | 0.94 (0.50-13.47) |
+| `distant` | 5 | 25.37 (25.35-25.43) | 25.37 (25.35-25.37) | 9.2 (8.8-24.6) | 4.59 (4.03-5.17) |
+| `fast` | 5 | 2.90 (2.53-4.15) | 3.15 (2.63-5.22) | 15.6 (7.4-28.7) | 9.91 (8.23-19.67) |
+
+- `difficult`: 26 % less time. Against qBittorrent's 93.56 s of task 03 it is still 7 % more; qBittorrent was not run again.
+- `distant`: no change.
+- `fast`: the median is within the spread of task 03 (2.84-3.44), but single runs of both engines are outside it on both sides.
+  Other programs were building, and the run of 5.22 s took twice the CPU time of the others. With this noise a difference of
+  a few tenths of a second would not show.
+- Two deviations from `scripts/benchmark.ps1`, in a copy of it. The seeders were started anew for every run: a peer of
+  `difficult` resets its connection only once in its life, so with the script as it is only the first run of a call meets the
+  resets. And in `difficult` a build on the PC did not end a run, because the peers' own limits set its pace; before that
+  rule was changed, one run of the engine before (128.18 s, not in the table) had passed and three runs had been thrown away.
