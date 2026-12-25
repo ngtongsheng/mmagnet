@@ -1,6 +1,9 @@
 //! Web downloads: one file from a link, against servers on this machine.
 
-use std::sync::mpsc::Receiver;
+use std::io::{Read as _, Write as _};
+use std::sync::mpsc::{Receiver, channel};
+
+use aws_lc_rs::digest::{SHA256, digest};
 
 use super::addresses::{ONLY_SECOND, SILENCE, redirect_to, tcp_server};
 use super::vpn::{Pc, Relay, VPN};
@@ -262,7 +265,6 @@ async fn an_answer_that_is_not_the_whole_plain_file_is_refused() {
         for (reply, why) in [
             (claiming(4, "", b"abcd"), "has 4 bytes now, not 3"),
             (claiming(2, "", b"ab"), "has 2 bytes now, not 3"),
-            (claiming(3, "", b"ab"), "broke off"),
         ] {
             let (server, _visits) = serving(reply);
             let id = home.add_web(&link(server, "a.srt"), "a.srt", 3, None).await;
@@ -469,6 +471,8 @@ async fn a_silent_server_is_named_as_the_reason() {
         tokio::spawn(async move {
             use tokio::io::AsyncWriteExt;
             let (mut stream, _) = silent.accept().await.expect("accept");
+            // An answer that is slower than the limit is not yet the silence that is meant.
+            tokio::time::sleep(Duration::from_millis(1500)).await;
             stream
                 .write_all(&claiming(3, "", b"a"))
                 .await
@@ -478,7 +482,7 @@ async fn a_silent_server_is_named_as_the_reason() {
         let mut opened = home.open(NO_THREAT, Network::Peers(vec![])).await;
         let worker = Arc::get_mut(&mut opened.0).expect("not shared yet");
         worker.links = local();
-        worker.stall_limit = Duration::from_secs(2);
+        worker.stall_limit = Duration::from_secs(1);
         Home::serve(opened);
         let id = home
             .add_web(&link(address, "a.srt"), "a.srt", 3, None)
@@ -581,6 +585,252 @@ async fn the_server_learns_nothing_but_the_link() {
             assert!(!request.contains("referer"), "{request}");
             assert!(!request.contains("cookie"), "{request}");
         }
+    })
+    .await;
+}
+
+const BLOCK: usize = 16 << 20;
+
+/// Answers one request per reply, and tells what was asked. With `true` the connection stays open.
+fn scripted(replies: Vec<(Vec<u8>, bool)>) -> (SocketAddr, Receiver<String>) {
+    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("listen");
+    let address = listener.local_addr().expect("address");
+    let (asked, requests) = channel();
+    std::thread::spawn(move || {
+        let mut kept = Vec::new();
+        for (reply, open) in replies {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let (mut request, mut byte) = (Vec::new(), [0]);
+            while !request.ends_with(b"\r\n\r\n") {
+                stream.read_exact(&mut byte).expect("read");
+                request.extend(byte);
+            }
+            let text = String::from_utf8(request).expect("text").to_lowercase();
+            let _ = asked.send(text);
+            // The worker can hang up first.
+            let _ = stream.write_all(&reply);
+            if open {
+                kept.push(stream);
+            }
+        }
+        std::thread::park();
+    });
+    (address, requests)
+}
+
+/// More than one block, and no two places alike.
+fn large(seed: u32) -> Vec<u8> {
+    let words = (seed..).take((BLOCK + (1 << 20)) / 4);
+    words.flat_map(u32::to_le_bytes).collect()
+}
+
+/// The whole file is announced, but only one block and a bit of it come.
+fn cut_off(content: &[u8], headers: &str) -> Vec<u8> {
+    claiming(content.len(), headers, &content[..BLOCK + 1000])
+}
+
+fn part(first: usize, total: usize, body: &[u8]) -> Vec<u8> {
+    let head = format!(
+        "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {first}-{}/{total}\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n",
+        total - 1,
+        body.len()
+    );
+    [head.as_bytes(), body].concat()
+}
+
+fn status(code: u16) -> Vec<u8> {
+    format!("HTTP/1.1 {code} secret\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").into_bytes()
+}
+
+fn sha256_of(content: &[u8]) -> String {
+    let hash = digest(&SHA256, content);
+    hash.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+impl Home {
+    /// A worker whose waits are a hundredth of the real ones.
+    async fn start_retrying(&self) -> Arc<Worker<FakeScanner>> {
+        let mut opened = self.open(NO_THREAT, Network::Peers(vec![])).await;
+        let worker = Arc::get_mut(&mut opened.0).expect("not shared yet");
+        worker.links = local();
+        worker.stall_limit = Duration::from_millis(600);
+        Self::serve(opened)
+    }
+
+    /// The type is held, so the file stays where its content can be read.
+    async fn keeps(&self, id: &str, content: &[u8]) {
+        self.wait_for(id, |state| state == JobState::Held).await;
+        let kept = fs::read(self.files_dir(id).join("a.txt")).expect("read");
+        assert!(kept == content, "{} bytes, not the file", kept.len());
+    }
+}
+
+fn assert_asks_for_the_rest(request: &str, validator: &str) {
+    assert!(
+        request.contains(&format!("range: bytes={BLOCK}-\r\n"))
+            && request.contains(&format!("if-range: {validator}\r\n")),
+        "{request}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_broken_download_asks_only_for_the_rest() {
+    bounded(async {
+        let home = Home::new();
+        let _worker = home.start_retrying().await;
+        let content = large(0);
+        let size = content.len();
+        let (server, requests) = scripted(vec![
+            (cut_off(&content, "ETag: \"v1\"\r\n"), false),
+            (status(503), false),
+            (part(BLOCK, size, &content[BLOCK..]), false),
+        ]);
+        let hash = sha256_of(&content);
+        let url = link(server, "a.txt");
+        let id = home.add_web(&url, "a.txt", size as u64, Some(&hash)).await;
+        home.keeps(&id, &content).await;
+        assert!(!requests.recv().expect("first").contains("range:"));
+        for _ in 0..2 {
+            assert_asks_for_the_rest(&requests.recv().expect("again"), "\"v1\"");
+        }
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_changed_file_or_no_validator_starts_at_the_first_byte() {
+    bounded(async {
+        let home = Home::new();
+        let _worker = home.start_retrying().await;
+        let (old, new) = (large(0), large(7));
+        let size = new.len();
+        for headers in ["ETag: \"v1\"\r\n", "ETag: W/\"v1\"\r\n"] {
+            let (server, requests) = scripted(vec![
+                (cut_off(&old, headers), false),
+                (claiming(size, "ETag: \"v2\"\r\n", &new), false),
+            ]);
+            let url = link(server, "a.txt");
+            let id = home.add_web(&url, "a.txt", size as u64, None).await;
+            home.keeps(&id, &new).await;
+            requests.recv().expect("first");
+            let again = requests.recv().expect("again");
+            // A weak tag counts as none.
+            assert_eq!(again.contains("range:"), !headers.contains("W/"), "{again}");
+        }
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wrong_part_or_status_fails_the_job() {
+    bounded(async {
+        let home = Home::new();
+        let _worker = home.start_retrying().await;
+        let content = large(0);
+        let size = content.len();
+        for (reply, why) in [
+            (part(0, size, &content), "another part"),
+            (part(BLOCK, size + 1, &content[BLOCK..]), "has changed"),
+            (part(BLOCK, BLOCK + 10, b"0123456789"), "has changed"),
+            (status(404), "status 404"),
+            (status(416), "status 416"),
+        ] {
+            let (server, _requests) = scripted(vec![
+                (cut_off(&content, "ETag: \"v1\"\r\n"), false),
+                (reply, false),
+            ]);
+            let url = link(server, "a.txt");
+            let id = home.add_web(&url, "a.txt", size as u64, None).await;
+            let problem = home.fails(&id).await;
+            assert!(problem.contains(why), "{why}: {problem}");
+        }
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paused_download_goes_on() {
+    bounded(async {
+        let home = Home::new();
+        let _worker = home.start_local().await;
+        let content = large(0);
+        let size = content.len();
+        let date = "Fri, 25 Dec 2026 00:00:00 GMT";
+        let headers = format!("ETag: W/\"v1\"\r\nLast-Modified: {date}\r\n");
+        let (server, requests) = scripted(vec![
+            (cut_off(&content, &headers), true),
+            (part(BLOCK, size, &content[BLOCK..]), false),
+        ]);
+        let url = link(server, "a.txt");
+        let id = home.add_web(&url, "a.txt", size as u64, None).await;
+        home.verified_at_least(&id, BLOCK as u64 + 1000).await;
+        home.pause(&id).await;
+        home.assert_waits(&id, "paused").await;
+        home.resume(&id).await;
+        home.keeps(&id, &content).await;
+        requests.recv().expect("first");
+        let date = date.to_lowercase();
+        assert_asks_for_the_rest(&requests.recv().expect("again"), &date);
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_worker_cuts_at_the_boundary_and_goes_on() {
+    bounded(async {
+        let home = Home::new();
+        let content = large(0);
+        let size = content.len();
+        let (server, requests) = scripted(vec![(part(BLOCK, size, &content[BLOCK..]), false)]);
+        let web = queue::WebSource {
+            url: link(server, "a.txt"),
+            sha256: None,
+            validator: Some("\"v1\"".to_owned()),
+        };
+        let mut saved = Queue::open(&home.config.state_dir).expect("open");
+        let added = saved.add_web(web, "a.txt".to_owned(), size as u64, |_| false);
+        let id = added.expect("added");
+        drop(saved);
+        // What lies behind the boundary may not have reached the disk.
+        let mut on_disk = content[..BLOCK].to_vec();
+        on_disk.resize(BLOCK + 500, 0);
+        fs::create_dir_all(home.files_dir(&id)).expect("create dir");
+        fs::write(home.files_dir(&id).join("a.txt"), on_disk).expect("write");
+
+        let _worker = home.start_local().await;
+        home.keeps(&id, &content).await;
+        assert_asks_for_the_rest(&requests.recv().expect("asked"), "\"v1\"");
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn delete_ends_a_wait_at_once() {
+    bounded(async {
+        let home = Home::new();
+        // With the real times, the next try is 2 s away.
+        let _worker = home.start_local().await;
+        let (server, requests) = scripted(vec![(status(503), false)]);
+        let url = link(server, "a.srt");
+        let id = home.add_web(&url, "a.srt", 3, None).await;
+        requests.recv().expect("asked");
+        // Said before the 30 s are over, as the server has answered that it cannot.
+        while home.status(&id).await.waiting.as_deref() != Some("the server sends nothing") {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let started = Instant::now();
+        let delete = Request::Delete {
+            id,
+            downloads: false,
+            torrent: false,
+        };
+        let deleted = home.ask(delete).await;
+        assert!(
+            matches!(deleted, Ok(Response::Deleted { .. })),
+            "{deleted:?}"
+        );
+        assert!(started.elapsed() < Duration::from_secs(1));
     })
     .await;
 }

@@ -115,6 +115,7 @@ fn a_web_download_is_marked_and_its_link_is_not_sent() {
     job.job.web = Some(WebSource {
         url: "https://example.org/manual.pdf?key=secret".to_owned(),
         sha256: None,
+        validator: None,
     });
 
     let sent = json(vec![job], open_network());

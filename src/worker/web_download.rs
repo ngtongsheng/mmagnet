@@ -1,14 +1,17 @@
 //! Downloads one file from an https link into quarantine. The link and all that its server says can come from
 //! anybody, and the link can hold a private key: no message here quotes it or the server's words, only the host.
 
-use std::fs::File;
-use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::fs::{self, File};
+use std::io::{self, Seek as _, SeekFrom, Write as _};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use percent_encoding::percent_decode;
-use reqwest::header::{ACCEPT_ENCODING, CONTENT_DISPOSITION, CONTENT_ENCODING};
+use reqwest::header::{
+    ACCEPT_ENCODING, CONTENT_DISPOSITION, CONTENT_ENCODING, CONTENT_RANGE, ETAG, IF_RANGE,
+    LAST_MODIFIED, RANGE,
+};
 use reqwest::{Response, StatusCode, Url};
 use tokio::task::block_in_place;
 
@@ -28,13 +31,58 @@ use crate::safety::paths::{EntryKind, TorrentEntry, check_paths};
 const NETWORK_HELD: &str = "all traffic is held";
 /// The speed shown is that of the last five seconds.
 const SPEED_SAMPLES: usize = 10;
+/// What lies before such a boundary is on the disk before a byte is written past it.
+const BLOCK: u64 = 16 << 20;
+/// The waits before the next try, in thirtieths of `stall_limit`: seconds with the real one.
+const RETRY_WAITS: [u32; 4] = [2, 5, 15, 30];
 
 /// A server's answer to the question for a file, before its content is read.
 struct Answer {
     /// The link as it was asked for.
     link: Url,
     response: Response,
+    /// Of the whole file.
     size: u64,
+    /// Where in the file the content begins.
+    start: u64,
+}
+
+/// What the user agreed to, and how far its download is.
+struct Download<'a> {
+    id: &'a str,
+    link: &'a str,
+    name: &'a str,
+    size: u64,
+    /// Bytes of the file that are on disk.
+    received: AtomicU64,
+    /// The last try broke off, and no byte came since.
+    broken: AtomicBool,
+    /// Content has been asked for and answered at least once.
+    answered: AtomicBool,
+}
+
+/// Why a try got no file.
+struct Miss {
+    failure: Failure,
+    /// Another try can go better.
+    passing: bool,
+}
+
+impl From<Failure> for Miss {
+    fn from(failure: Failure) -> Self {
+        Self {
+            failure,
+            passing: false,
+        }
+    }
+}
+
+/// A lost connection, a silent or a busy server.
+fn passing(problem: impl ToString) -> Miss {
+    Miss {
+        failure: failed(problem),
+        passing: true,
+    }
 }
 
 impl<S: Scanner + 'static> Worker<S> {
@@ -44,7 +92,7 @@ impl<S: Scanner + 'static> Worker<S> {
             // First, so that a held line asks nobody.
             biased;
             () = line.refused() => Err(failed(line.held().unwrap_or(NETWORK_HELD))),
-            answer = self.ask(&line, link) => answer,
+            answer = self.ask(&line, link, None) => answer.map_err(|miss| miss.failure),
         }?;
         let name = file_name(&answer)
             .ok_or_else(|| refused("neither the link nor the server gives a usable file name"))?;
@@ -72,6 +120,7 @@ impl<S: Scanner + 'static> Worker<S> {
         let web = WebSource {
             url: url.into(),
             sha256,
+            validator: None,
         };
         let id = lock(&self.queue).add_web(web, name, size, |id| {
             // Unreadable counts as taken.
@@ -92,44 +141,71 @@ impl<S: Scanner + 'static> Worker<S> {
         Ok(url)
     }
 
+    /// Asks for the file from byte `from.0` on, if it is still the one of the validator `from.1`.
     /// The caller drops this once the line is refused.
-    async fn ask(&self, line: &Line, link: &str) -> Result<Answer, Failure> {
+    async fn ask(
+        &self,
+        line: &Line,
+        link: &str,
+        from: Option<(u64, &str)>,
+    ) -> Result<Answer, Miss> {
         let rules = self.links;
         let link = self.web_url(link, line.route()).map_err(refused)?;
         let host = link.host_str().unwrap_or_default().to_owned();
         // One of its own, so that its connections end with this download.
         let client = http::file_client(rules.address, line.route(), rules.https_only)
             .map_err(|_| failed("cannot build the HTTP client"))?;
-        let asking = client
-            .get(link.clone())
-            .header(ACCEPT_ENCODING, "identity")
-            .send();
-        let response = tokio::time::timeout(rules.patience, asking)
-            .await
-            .map_err(|_| failed(format!("{host} took too long to answer")))?
-            .map_err(|e| {
-                failed(if e.is_redirect() {
-                    format!("{host} redirected to a place that may not be used")
-                } else {
-                    format!("cannot reach {host}")
-                })
-            })?;
-        if response.status() != StatusCode::OK {
-            let status = response.status().as_u16();
-            return Err(failed(format!("{host} answered with status {status}")));
+        let mut asking = client.get(link.clone()).header(ACCEPT_ENCODING, "identity");
+        if let Some((at, validator)) = from {
+            asking = asking
+                .header(RANGE, format!("bytes={at}-"))
+                .header(IF_RANGE, validator);
         }
+        let response = tokio::time::timeout(rules.patience, asking.send())
+            .await
+            .map_err(|_| passing(format!("{host} took too long to answer")))?
+            .map_err(|e| {
+                if e.is_redirect() {
+                    let told = format!("{host} redirected to a place that may not be used");
+                    failed(told).into()
+                } else {
+                    passing(format!("cannot reach {host}"))
+                }
+            })?;
+        let status = response.status();
+        let start = match (status, from) {
+            (StatusCode::OK, _) => 0,
+            (StatusCode::PARTIAL_CONTENT, Some((at, _))) => at,
+            _ => {
+                let told = format!("{host} answered with status {}", status.as_u16());
+                let later = status.is_server_error()
+                    || status == StatusCode::REQUEST_TIMEOUT
+                    || status == StatusCode::TOO_MANY_REQUESTS;
+                return Err(if later {
+                    passing(told)
+                } else {
+                    failed(told).into()
+                });
+            }
+        };
         let encodings = response.headers().get_all(CONTENT_ENCODING);
         if encodings.iter().any(|encoding| encoding != "identity") {
-            return Err(refused(format!("{host} sends the file only compressed")));
+            return Err(refused(format!("{host} sends the file only compressed")).into());
         }
         // Without it, an answer that was cut off would look complete.
-        let size = response
-            .content_length()
-            .ok_or_else(|| refused(format!("{host} does not say how large the file is")))?;
+        let size = if status == StatusCode::OK {
+            response
+                .content_length()
+                .ok_or_else(|| refused(format!("{host} does not say how large the file is")))?
+        } else {
+            range_total(&response, start)
+                .ok_or_else(|| failed(format!("{host} sends another part than was asked for")))?
+        };
         Ok(Answer {
             link,
             response,
             size,
+            start,
         })
     }
 
@@ -163,29 +239,20 @@ impl<S: Scanner + 'static> Worker<S> {
         check_paths(&name, &entries).map_err(Ending::rejected)?;
         let size = job.files.iter().map(|file| file.size).sum();
 
-        let answer = self
-            .ask(line, &web.url)
-            .await
-            .map_err(|failure| Ending::failed(failure.message))?;
-        if answer.size != size {
-            return Err(Ending::failed(format!(
-                "the file has changed: it has {} bytes now, not {size}",
-                answer.size
-            )));
-        }
-        let folder = self.files_dir(id);
-        self.prepare_folder(&folder, [size].into_iter())
-            .map_err(|e| Ending::failed(format!("{e:#}")))?;
-        if !self.advance(id, |job| job.state = JobState::Downloading) {
-            return Err(ended());
-        }
-        let (path, file) = block_in_place(|| create_file(&self.job_dir(id), &folder, &name))
-            .map_err(|e| Ending::failed(format!("cannot create the file: {e}")))?;
-
-        let received = AtomicU64::new(0);
+        let path = self.files_dir(id).join(&name);
+        let kept = web.validator.as_ref().map_or(0, |_| resume_point(&path));
+        let download = Download {
+            id,
+            link: &web.url,
+            name: &name,
+            size,
+            received: AtomicU64::new(kept),
+            broken: AtomicBool::new(false),
+            answered: AtomicBool::new(false),
+        };
         tokio::select! {
-            result = receive(line, answer, file, &received) => result.map_err(Ending::failed)?,
-            never = self.watch(id, size, &received) => match never {},
+            result = self.fetch_web(line, &download, web.validator.clone()) => result?,
+            never = self.watch(&download) => match never {},
         }
         if let Some(expected) = &web.sha256 {
             self.report(id, Some(progress(size, size, 0)), Activity::CheckingFiles);
@@ -201,15 +268,103 @@ impl<S: Scanner + 'static> Worker<S> {
         Ok(())
     }
 
+    /// Tries until the file is there, or until something is wrong that another try cannot mend.
+    async fn fetch_web(
+        &self,
+        line: &Line,
+        download: &Download<'_>,
+        mut validator: Option<String>,
+    ) -> Result<(), Ending> {
+        let mut waits = RETRY_WAITS.into_iter();
+        let mut wait = 0;
+        loop {
+            let tried = self.attempt(line, download, &mut validator).await;
+            let Err(miss) = tried else { return Ok(()) };
+            // Without its network the job goes back in line.
+            if !miss.passing || self.has_lost_network(line).await {
+                return Err(Ending::failed(miss.failure.message));
+            }
+            download.broken.store(true, Ordering::Relaxed);
+            wait = waits.next().unwrap_or(wait);
+            tokio::time::sleep(self.stall_limit * wait / 30).await;
+        }
+    }
+
+    /// One question and as much of the file as its answer brings.
+    async fn attempt(
+        &self,
+        line: &Line,
+        download: &Download<'_>,
+        validator: &mut Option<String>,
+    ) -> Result<(), Miss> {
+        let &Download {
+            id,
+            name,
+            size,
+            link,
+            ..
+        } = download;
+        let folder = self.files_dir(id);
+        // Without a validator nothing tells whether the file on the server is still the same.
+        let from = validator
+            .as_deref()
+            .map(|validator| (resume_point(&folder.join(name)), validator))
+            .filter(|&(at, _)| at > 0);
+        let answer = self.ask(line, link, from).await?;
+        if answer.size != size {
+            let told = format!(
+                "the file has changed: it has {} bytes now, not {size}",
+                answer.size
+            );
+            return Err(failed(told).into());
+        }
+        self.prepare_folder(&folder, [size].into_iter())
+            .map_err(|e| failed(format!("{e:#}")))?;
+        let ended = || failed("the job has already ended");
+        if !self.advance(id, |job| job.state = JobState::Downloading) {
+            return Err(ended().into());
+        }
+        let start = answer.start;
+        let file = block_in_place(|| open_file(&self.job_dir(id), &folder, name, start))
+            .map_err(|e| failed(format!("cannot create the file: {e}")))?;
+        download.received.store(start, Ordering::Relaxed);
+        // Saved only once the file is empty, so bytes of two versions never meet.
+        if start == 0 {
+            *validator = validator_of(&answer.response);
+            let saved = self.advance(id, |job| {
+                if let Some(web) = &mut job.web {
+                    web.validator.clone_from(validator);
+                }
+            });
+            if !saved {
+                return Err(ended().into());
+            }
+        }
+        download.answered.store(true, Ordering::Relaxed);
+        receive(line, answer, file, download, self.stall_limit).await
+    }
+
     /// Reports how the download goes, until it is dropped.
-    async fn watch(&self, id: &str, size: u64, received: &AtomicU64) -> std::convert::Infallible {
+    async fn watch(&self, download: &Download<'_>) -> std::convert::Infallible {
+        let &Download {
+            id,
+            size,
+            ref received,
+            ref broken,
+            ref answered,
+            ..
+        } = download;
         let mut tick = tokio::time::interval(PROGRESS_INTERVAL);
         let mut last_byte = Instant::now();
-        let mut samples = std::collections::VecDeque::from([(last_byte, 0)]);
+        let mut samples =
+            std::collections::VecDeque::from([(last_byte, received.load(Ordering::Relaxed))]);
         loop {
             tick.tick().await;
             let (now, done) = (Instant::now(), received.load(Ordering::Relaxed));
-            if samples.back().is_some_and(|&(_, before)| before != done) {
+            // Until the first answer, the wait has its own limit and is no silence of the content.
+            if !answered.load(Ordering::Relaxed)
+                || samples.back().is_some_and(|&(_, before)| before != done)
+            {
                 last_byte = now;
             }
             samples.push_back((now, done));
@@ -218,9 +373,14 @@ impl<S: Scanner + 'static> Worker<S> {
             }
             let speed = samples.front().map_or(0, |&(then, before)| {
                 let millis = now.duration_since(then).as_millis().max(1);
-                u64::try_from(u128::from(done - before) * 1000 / millis).unwrap_or(u64::MAX)
+                u64::try_from(u128::from(done.saturating_sub(before)) * 1000 / millis)
+                    .unwrap_or(u64::MAX)
             });
-            let silent = last_byte.elapsed();
+            let mut silent = last_byte.elapsed();
+            // Between two tries the server counts as silent at once.
+            if broken.load(Ordering::Relaxed) {
+                silent = silent.max(self.stall_limit);
+            }
             self.report(
                 id,
                 Some(progress(done, size, speed)),
@@ -239,44 +399,79 @@ fn progress(done_bytes: u64, total_bytes: u64, bytes_per_second: u64) -> Progres
     }
 }
 
-/// Writes the content to the file, and fails unless it has exactly the size that the answer said. All writing is done
-/// on the caller's task: once this is dropped, nothing writes to the file or holds it.
+/// Writes the content to the file, and fails unless the file then has exactly the size that the answer said. All
+/// writing is done on the caller's task: once this is dropped, nothing writes to the file or holds it.
 async fn receive(
     line: &Line,
     mut answer: Answer,
     mut file: File,
-    received: &AtomicU64,
-) -> Result<(), String> {
-    let cannot_write = |e: io::Error| format!("cannot write the file: {e}");
-    let mut done = 0;
-    while let Some(content) = answer
-        .response
-        .chunk()
+    download: &Download<'_>,
+    patience: Duration,
+) -> Result<(), Miss> {
+    let cannot_write = |e: io::Error| failed(format!("cannot write the file: {e}"));
+    let broke_off = || passing("the connection to the server broke off");
+    let mut done = answer.start;
+    // Waiting for the limit is outside of this, so it is no silence.
+    while let Some(content) = tokio::time::timeout(patience, answer.response.chunk())
         .await
-        .map_err(|_| "the connection to the server broke off")?
+        .map_err(|_| passing("the server sends nothing"))?
+        .map_err(|_| broke_off())?
     {
+        download.broken.store(false, Ordering::Relaxed);
         let mut rest = &content[..];
         while !rest.is_empty() {
             #[cfg(test)]
             if let Some(error) = line.take_write_error() {
-                return Err(error);
+                return Err(failed(error).into());
             }
-            let admitted = line.admit(rest.len()).await.map_err(|e| format!("{e:#}"))?;
+            if done > 0 && done.is_multiple_of(BLOCK) {
+                block_in_place(|| file.sync_data()).map_err(cannot_write)?;
+            }
+            let room = usize::try_from(BLOCK - done % BLOCK).unwrap_or(usize::MAX);
+            let admitted = line
+                .admit(rest.len().min(room))
+                .await
+                .map_err(|e| failed(format!("{e:#}")))?;
             let (piece, later) = rest.split_at(admitted);
             done += piece.len() as u64;
             if done > answer.size {
-                return Err("the server sent more than the file's size".to_owned());
+                return Err(failed("the server sent more than the file's size").into());
             }
             block_in_place(|| file.write_all(piece)).map_err(cannot_write)?;
-            received.store(done, Ordering::Relaxed);
+            download.received.store(done, Ordering::Relaxed);
             rest = later;
         }
     }
     if done < answer.size {
-        return Err("the server sent less than the file's size".to_owned());
+        return Err(broke_off());
     }
     // No piece hashes would show after a power cut that the end is missing.
-    block_in_place(|| file.sync_all()).map_err(cannot_write)
+    block_in_place(|| file.sync_all()).map_err(cannot_write)?;
+    Ok(())
+}
+
+/// Where a broken download goes on: what lies behind may not have reached the disk.
+fn resume_point(path: &Path) -> u64 {
+    fs::metadata(path).map_or(0, |file| file.len().saturating_sub(1) / BLOCK * BLOCK)
+}
+
+/// What tells one version of a file on the server from another. A weak `ETag` does not.
+fn validator_of(response: &Response) -> Option<String> {
+    let text = |name| response.headers().get(name)?.to_str().ok();
+    text(ETAG)
+        .filter(|tag| tag.starts_with('"'))
+        .or_else(|| text(LAST_MODIFIED))
+        .map(str::to_owned)
+}
+
+/// The size of the file, if the answer is its part from `start` to the end.
+fn range_total(response: &Response, start: u64) -> Option<u64> {
+    let range = response.headers().get(CONTENT_RANGE)?.to_str().ok()?;
+    let (range, total) = range.strip_prefix("bytes ")?.split_once('/')?;
+    let (first, last) = range.split_once('-')?;
+    let total = total.parse::<u64>().ok()?;
+    let fits = first.parse() == Ok(start) && last.parse() == Ok(total.checked_sub(1)?);
+    fits.then_some(total)
 }
 
 /// Can be dropped between two pieces.
@@ -288,8 +483,9 @@ async fn hash(path: &Path) -> io::Result<String> {
     hashing.finish()
 }
 
-/// Empties a file that is there already. Neither it nor a folder of the job may be a link.
-fn create_file(job_dir: &Path, folder: &Path, name: &str) -> io::Result<(PathBuf, File)> {
+/// Keeps the first `keep` bytes of a file that is there already, and writes go after them. Neither it nor a folder
+/// of the job may be a link.
+fn open_file(job_dir: &Path, folder: &Path, name: &str, keep: u64) -> io::Result<File> {
     refuse_reparse_point(job_dir)?;
     refuse_reparse_point(folder)?;
     let path = folder.join(name);
@@ -297,8 +493,17 @@ fn create_file(job_dir: &Path, folder: &Path, name: &str) -> io::Result<(PathBuf
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
         _ => {}
     }
-    let file = File::create(&path)?;
-    Ok((path, file))
+    let mut file = File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    file.set_len(keep)?;
+    if keep == 0 {
+        file.sync_all()?;
+    }
+    file.seek(SeekFrom::Start(keep))?;
+    Ok(file)
 }
 
 fn entry(name: &str) -> TorrentEntry {

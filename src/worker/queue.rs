@@ -130,6 +130,9 @@ pub struct WebSource {
     pub url: String,
     /// What the file must have, as 64 hex characters in lower case.
     pub sha256: Option<String>,
+    /// The server's `ETag` or `Last-Modified` for what is on disk. Clients get none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validator: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +182,7 @@ impl Job {
         let mut job = self.clone();
         if let Some(web) = &mut job.web {
             web.url.clear();
+            web.validator = None;
         }
         job
     }
