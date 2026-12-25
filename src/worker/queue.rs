@@ -380,7 +380,7 @@ fn random_id() -> String {
 }
 
 /// Whether a name could come from `random_id`.
-pub(crate) fn is_job_id(name: &str) -> bool {
+pub fn is_job_id(name: &str) -> bool {
     name.len() == 8 && name.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
 }
 

@@ -72,6 +72,8 @@ One file per part, its CSS in a file of the same name.
 | A file or a choice to tick | `TickRow` | `name`, `badge`, `size` as text, `on`, `onFlip`; without `size`, a sentence that wraps |
 | A number of a setting | `Stepper` | `label`, `value` as text, `invalid`, `disabled`, `onChange`, `onStep` (buttons and arrow keys), `onLeave` |
 | A setting that is on or off | `Switch` | `label`, `on`, `disabled`, `onFlip` |
+| The card beside the tray icon | `Panel` | `title`, `aside` (a figure), `children`, `actions` (the main one first) |
+| A running download in little room | `TransferRow` | `name`, `time`, `progress` 0 to 1 |
 
 Not parts: `base.css` (page ground, font, focus ring; each part imports it), `class-names.ts`, `job-tone.ts`,
 `speed-curve-path.ts`.

@@ -1,14 +1,17 @@
 //! A clicked magnet link or .torrent file, at a fresh start or from a second one. A website chooses the argument, so it is
 //! checked here and stays here: the page learns that there is one, and asks for its file list by number.
+//! A clicked notification arrives the same way, as `show <job id>`: the page chooses that job, and nothing is opened.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use mmagnet::open;
+use mmagnet::worker::queue::is_job_id;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::tray::show_main;
 use crate::vpn_commands::sentence;
 
 /// Tells the page to ask for `newest_click`.
@@ -35,21 +38,26 @@ struct Kept {
     target: Option<Result<PathBuf, &'static str>>,
     /// The page knows of it.
     told: bool,
+    /// The job of a clicked notification, until the page asks.
+    show: Option<String>,
 }
 
 impl Clicked {
-    /// Takes the command line of a start, the program first. Anything but `open -- <arguments>` is no click.
+    /// Takes the command line of a start, the program first. Anything but `open -- <arguments>` and `show <job id>`
+    /// is no click.
     pub fn take(&self, command_line: &[OsString]) -> bool {
+        if let Some(job) = job_to_show_in(command_line) {
+            self.kept().show = Some(job);
+            return true;
+        }
         let Some(arguments) = behind_open(command_line) else {
             return false;
         };
         let target = open::check(arguments);
         let mut kept = self.kept();
-        *kept = Kept {
-            number: kept.number + 1,
-            target: Some(target),
-            told: false,
-        };
+        kept.number += 1;
+        kept.target = Some(target);
+        kept.told = false;
         true
     }
 
@@ -67,6 +75,11 @@ impl Clicked {
         };
         kept.told = true;
         Some(click)
+    }
+
+    /// The job of the newest clicked notification, once.
+    fn take_show(&self) -> Option<String> {
+        self.kept().show.take()
     }
 
     /// What `Source::read` takes, for the click with this number.
@@ -96,17 +109,21 @@ fn behind_open(command_line: &[OsString]) -> Option<&[OsString]> {
     }
 }
 
+/// The id in `show <job id>`, if that is the command line.
+fn job_to_show_in(command_line: &[OsString]) -> Option<String> {
+    match command_line {
+        [_program, command, id] if command == "show" => {
+            id.to_str().filter(|id| is_job_id(id)).map(str::to_owned)
+        }
+        _ => None,
+    }
+}
+
 /// Shows the running window after a second start, and takes its click if it is one.
 pub fn second_start(app: &AppHandle, command_line: Vec<String>) {
     let command_line: Vec<OsString> = command_line.into_iter().map(OsString::from).collect();
     let clicked = app.state::<Clicked>().take(&command_line);
-    // There is no window yet if the first start has only begun; it is about to be shown then. A step that fails
-    // leaves nothing to do but the next one.
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    show_main(app);
     if clicked {
         // A page that does not listen yet asks when it does.
         let _ = app.emit(EVENT, ());
@@ -117,6 +134,12 @@ pub fn second_start(app: &AppHandle, command_line: Vec<String>) {
 #[tauri::command]
 pub fn newest_click(clicked: State<'_, Clicked>) -> Option<Click> {
     clicked.newest()
+}
+
+/// The job of a clicked notification, if the page has not been told of it.
+#[tauri::command]
+pub fn job_to_show(clicked: State<'_, Clicked>) -> Option<String> {
+    clicked.take_show()
 }
 
 #[cfg(test)]

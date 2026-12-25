@@ -19,7 +19,7 @@ mmagnet = { path = "../..", version = "0.1.0" }
 serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(windows)'.dependencies]
-tauri = { version = "2.13.1", features = [] }
+tauri = { version = "2.13.1", features = ["tray-icon"] }
 # Opens the folder of a finished job. The page gets none of its commands.
 tauri-plugin-opener = "2"
 # The file dialog of the Browse button. The page gets none of its commands.

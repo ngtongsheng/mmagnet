@@ -1,0 +1,22 @@
+.ui-transfer-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+}
+
+.ui-transfer-row-name {
+  overflow: hidden;
+  font-weight: var(--weight-action);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ui-transfer-row-time {
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+/* The bar lies under both. */
+.ui-transfer-row > progress {
+  grid-column: 1 / -1;
+}

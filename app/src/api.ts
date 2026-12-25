@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 const JOB_STATES = [
   "queued",
@@ -152,11 +153,16 @@ export interface Click {
   refused: string | null;
 }
 
-/** Hands over each new click, and the one that started the app. The answer ends it. */
-export function followClicks(onClick: (click: Click) => void): () => void {
+/**
+ * Hands over each new click on a link, file or notification, and the one that started the app. A notification gives the
+ * id of its job. The answer ends it.
+ */
+export function followClicks(onClick: (click: Click) => void, onShow: (id: string) => void): () => void {
   const ask = async () => {
     const click = parseClick(await invoke("newest_click"));
     if (click) onClick(click);
+    const job = await invoke("job_to_show");
+    if (typeof job === "string") onShow(job);
   };
   const listening = listen("clicked", ask);
   // Asked only once clicks are heard, so none falls between the two.
@@ -165,6 +171,28 @@ export function followClicks(onClick: (click: Click) => void): () => void {
     listening.then((stop) => stop());
   };
 }
+
+/** Whether the tray's panel is on screen, now and at each change. The answer ends it. */
+export function followPanel(onShown: (shown: boolean) => void): () => void {
+  const listening = listen("panel", ({ payload }) => onShown(payload === true));
+  listening.then(async () => onShown(await getCurrentWindow().isVisible()));
+  return () => {
+    listening.then((stop) => stop());
+  };
+}
+
+export const openMain = async (): Promise<void> => {
+  await invoke("open_main");
+};
+
+export const quitApp = async (): Promise<void> => {
+  await invoke("quit_app");
+};
+
+/** Makes the panel's window as tall as what is in it. */
+export const fitPanel = async (height: number): Promise<void> => {
+  await invoke("fit_panel", { height });
+};
 
 export const listSuggestions = async (): Promise<Suggestion[]> => parseSuggestions(await invoke("list_suggestions"));
 

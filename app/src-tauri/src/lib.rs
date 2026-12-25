@@ -8,8 +8,11 @@ mod job_commands;
 mod moved_home;
 pub mod queue_snapshot;
 mod settings_commands;
+mod tray;
 mod vpn_commands;
 pub mod worker_link;
+
+type Commands = Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync>;
 
 pub fn run() -> tauri::Result<()> {
     let mut context = tauri::generate_context!();
@@ -18,6 +21,29 @@ pub fn run() -> tauri::Result<()> {
     }
     let clicked = clicked::Clicked::default();
     clicked.take(&std::env::args_os().collect::<Vec<_>>());
+    let commands: Commands = Box::new(tauri::generate_handler![
+        queue_snapshot::read_queue,
+        job_commands::pause_job,
+        job_commands::resume_job,
+        job_commands::open_folder,
+        job_commands::delete_job,
+        job_commands::release_file,
+        clicked::newest_click,
+        clicked::job_to_show,
+        tray::open_main,
+        tray::quit_app,
+        tray::fit_panel,
+        add_commands::list_suggestions,
+        add_commands::open_preview,
+        add_commands::add_job,
+        file_choice::job_files,
+        file_choice::select_files,
+        vpn_commands::vpn_choices,
+        vpn_commands::save_vpn_lock,
+        vpn_commands::check_leak,
+        settings_commands::read_settings,
+        settings_commands::save_settings,
+    ]);
     tauri::Builder::default()
         // The first plugin, so that a second start ends before it does anything else.
         .plugin(tauri_plugin_single_instance::init(
@@ -29,24 +55,16 @@ pub fn run() -> tauri::Result<()> {
         .plugin(tauri_plugin_dialog::init())
         .manage(add_commands::OpenPreview::default())
         .manage(clicked)
-        .invoke_handler(tauri::generate_handler![
-            queue_snapshot::read_queue,
-            job_commands::pause_job,
-            job_commands::resume_job,
-            job_commands::open_folder,
-            job_commands::delete_job,
-            job_commands::release_file,
-            clicked::newest_click,
-            add_commands::list_suggestions,
-            add_commands::open_preview,
-            add_commands::add_job,
-            file_choice::job_files,
-            file_choice::select_files,
-            vpn_commands::vpn_choices,
-            vpn_commands::save_vpn_lock,
-            vpn_commands::check_leak,
-            settings_commands::read_settings,
-            settings_commands::save_settings,
-        ])
+        .manage(tray::Panel::default())
+        .setup(|app| Ok(tray::create(app)?))
+        .on_window_event(tray::on_window_event)
+        .invoke_handler(move |invoke| {
+            let window = invoke.message.webview_ref().label();
+            if tray::allows(window, invoke.message.command()) {
+                return commands(invoke);
+            }
+            invoke.resolver.reject("this window may not do that");
+            true
+        })
         .run(context)
 }

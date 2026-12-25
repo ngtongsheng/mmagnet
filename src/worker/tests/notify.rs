@@ -30,10 +30,12 @@ impl Home {
     }
 }
 
-fn notification(title: &str, lines: &[&str]) -> Notification {
+fn notification(job: &str, title: &str, lines: &[&str]) -> Notification {
     Notification {
         title: title.to_owned(),
         lines: lines.iter().map(|&line| line.to_owned()).collect(),
+        job: Some(job.to_owned()),
+        held: title.ends_with("held back"),
     }
 }
 
@@ -61,9 +63,9 @@ async fn a_finished_download_is_told_once() {
         home.completes(&id).await;
         // Files cannot leave quarantine on other systems yet.
         let expected = if cfg!(windows) {
-            notification("Download complete", &["Done"])
+            notification(&id, "Download complete", &["Done"])
         } else {
-            notification("1 file held back", &["Done", "open mmagnet to decide"])
+            notification(&id, "1 file held back", &["Done", "open mmagnet to decide"])
         };
         assert_eq!(home.told(1).await, [expected]);
     })
@@ -81,7 +83,11 @@ async fn held_files_are_counted_and_checking_them_again_says_nothing() {
         let _worker = home.start(UNSCANNED, vec![address]).await;
         let id = home.add(torrent.source(), None).await;
         home.wait_for(&id, |state| state == JobState::Held).await;
-        let held = notification("2 files held back", &["Held", "open mmagnet to decide"]);
+        let held = notification(
+            &id,
+            "2 files held back",
+            &["Held", "open mmagnet to decide"],
+        );
         assert_eq!(home.told(1).await, std::slice::from_ref(&held));
 
         for _ in 0..2 {
@@ -109,6 +115,7 @@ async fn failed_and_rejected_jobs_are_told_with_the_reason() {
         let _worker = home.start(NO_THREAT, vec![]).await;
         home.wait_for(&failing, JobState::is_final).await;
         let failed = notification(
+            &failing,
             "Download failed",
             &["Gone", "the job's .torrent file is gone"],
         );
@@ -118,6 +125,7 @@ async fn failed_and_rejected_jobs_are_told_with_the_reason() {
         let id = home.add(torrent.source(), None).await;
         home.wait_for(&id, JobState::is_final).await;
         let rejected = notification(
+            &id,
             "Download rejected",
             &["Program", "no file in it is on the allowlist"],
         );
@@ -215,7 +223,7 @@ async fn a_full_disk_is_told_once() {
         while home.job(&id).await.paused != Some(PauseReason::DiskFull) {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        let full = notification("Download paused: the disk is full", &["Slow"]);
+        let full = notification(&id, "Download paused: the disk is full", &["Slow"]);
         assert_eq!(home.told(1).await, [full]);
     })
     .await;
@@ -289,6 +297,7 @@ async fn a_lost_adapter_is_told_once_for_all_jobs_and_not_again_soon() {
         pc.set(Vec::new());
         let told = home.told(1).await;
         assert_eq!(told[0].title, "Downloads stopped by the VPN lock");
+        assert_eq!(told[0].job, None);
         assert!(told[0].lines[0].contains("not connected"), "{told:?}");
 
         pc.set(vec![vpn_at(Ipv4Addr::LOCALHOST)]);
@@ -307,8 +316,42 @@ async fn a_lost_adapter_is_told_once_for_all_jobs_and_not_again_soon() {
 
 #[cfg(windows)]
 #[test]
+fn only_the_installed_app_makes_a_notification_clickable() {
+    use crate::worker::notify::toast::on_screen;
+
+    let held = notification(
+        "0a1b2c3d",
+        "1 file held back",
+        &["Film", "open mmagnet to decide"],
+    );
+    assert_eq!(on_screen(&held, None), (held.lines.clone(), None));
+
+    let app = PathBuf::from(r"C:\Apps\Magnet.exe");
+    let click = (app.clone(), ["show".to_owned(), "0a1b2c3d".to_owned()]);
+    let lines = vec!["Film".to_owned(), "Click to see why".to_owned()];
+    assert_eq!(
+        on_screen(&held, Some(app.clone())),
+        (lines, Some(click.clone()))
+    );
+
+    let done = notification("0a1b2c3d", "Download complete", &["Film"]);
+    assert_eq!(
+        on_screen(&done, Some(app.clone())),
+        (done.lines.clone(), Some(click))
+    );
+
+    let of_no_job = Notification { job: None, ..done };
+    assert_eq!(on_screen(&of_no_job, Some(app)).1, None);
+}
+
+#[cfg(windows)]
+#[test]
 #[ignore = "shows a real notification and writes mmagnet's app id into the registry"]
 fn a_real_notification_is_shown() {
-    let test = notification("mmagnet test", &["<b>a & b</b>", "sent by a test"]);
-    crate::worker::notify::toast::show(&test).expect("shown");
+    let test = notification(
+        "0a1b2c3d",
+        "mmagnet test",
+        &["<b>a & b</b>", "sent by a test"],
+    );
+    crate::worker::notify::toast::show(&test, None).expect("shown");
 }

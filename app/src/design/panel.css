@@ -1,0 +1,31 @@
+.ui-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-wide);
+  box-sizing: border-box;
+  width: 360px;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.ui-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ui-panel-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: var(--weight-title);
+}
+
+.ui-panel-aside {
+  font-weight: var(--weight-label);
+}
+
+.ui-panel-actions {
+  display: flex;
+  gap: var(--gap-tight);
+}

@@ -7,6 +7,7 @@ import { JOB_TONES, type JobTone } from "../design/job-tone.ts";
 import { ProgressBar } from "../design/progress-bar.tsx";
 import { SpeedCurve } from "../design/speed-curve.tsx";
 import { StateIcon } from "../design/state-icon.tsx";
+import { TransferRow } from "../design/transfer-row.tsx";
 import { State, States } from "./state.tsx";
 
 const press = () => {};
@@ -41,6 +42,22 @@ export function ProgressBarStates() {
       )}
       <State name="no value: waiting" width={340}>
         <ProgressBar label="Waiting" tone="downloading" />
+      </State>
+    </States>
+  );
+}
+
+export function TransferRowStates() {
+  return (
+    <States ground="surface">
+      <State name="with a time" width={328}>
+        <TransferRow name="Sintel (2010) 4K" time="41 min" progress={0.18} />
+      </State>
+      <State name="a long name, no speed" width={328}>
+        <TransferRow name="Night.of.the.Living.Dead.1968.Remastered.1080p.mkv" time="No peers yet" progress={0.34} />
+      </State>
+      <State name="nothing known yet" width={328}>
+        <TransferRow name="0123abcd" time="Getting files" />
       </State>
     </States>
   );

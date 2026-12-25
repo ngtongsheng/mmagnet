@@ -51,6 +51,10 @@ export const countJobs = (jobs: Job[], filter: Filter): number => jobs.filter((j
 export const chosenJob = (jobs: Job[], id: string | undefined): Job | undefined =>
   jobs.find((job) => job.id === id) ?? jobs[0];
 
+/** What a click on a notification changes: its job, under "all". Nothing if the queue does not have it. */
+export const shownJob = (jobs: Job[], id: string): { filter: Filter; chosenId: string } | undefined =>
+  jobs.some((job) => job.id === id) ? { filter: "all", chosenId: id } : undefined;
+
 /** What a row of the list shows of a job. */
 export function jobRow(job: Job) {
   const tone = TONES[job.state];

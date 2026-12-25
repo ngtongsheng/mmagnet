@@ -5,7 +5,9 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "../App.tsx";
+import { TrayPanel } from "../tray/tray-panel.tsx";
 import { BOARDS, LEAK, PREVIEW, SETTINGS, SUGGESTIONS, VPN_CHOICES } from "./boards.ts";
+import "./preview.css";
 
 const name = new URLSearchParams(window.location.search).get("board") ?? "Main";
 const board = BOARDS[name];
@@ -22,6 +24,7 @@ let answers = 2;
 let failures = board.stopped ? 1 : 0;
 mockIPC(
   (command) => {
+    if (command === "plugin:window|is_visible") return true;
     if (command === "list_suggestions") return SUGGESTIONS;
     if (command === "vpn_choices") return VPN_CHOICES;
     if (command === "check_leak") return LEAK;
@@ -41,7 +44,13 @@ const samples = speeds.map((bytesPerSecond, at) => ({ at: Date.now() - (speeds.l
 
 createRoot(root).render(
   <StrictMode>
-    <App speedsBefore={new Map([[board.queue.jobs[0]?.id ?? "", samples]])} />
+    {board.panel ? (
+      <div className="preview-panel">
+        <TrayPanel />
+      </div>
+    ) : (
+      <App speedsBefore={new Map([[board.queue.jobs[0]?.id ?? "", samples]])} />
+    )}
   </StrictMode>,
 );
 
@@ -136,8 +145,9 @@ function openDialog(label: NonNullable<typeof board.dialog>) {
   });
 }
 
-const { filter, job, ask, stopped, add, dialog } = board;
-if (add) openAdd(add);
+const { filter, job, ask, stopped, add, dialog, panel } = board;
+if (panel) completeWhen(the(".ui-transfer-row"));
+else if (add) openAdd(add);
 else if (dialog) openDialog(dialog);
 else if (stopped) completeWhen(the("dialog[open]"));
 else if (filter) {

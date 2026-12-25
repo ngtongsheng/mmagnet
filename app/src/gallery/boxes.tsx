@@ -9,10 +9,29 @@ import { Heading } from "../design/heading.tsx";
 import { JOB_TONES } from "../design/job-tone.ts";
 import { Notice } from "../design/notice.tsx";
 import { NoticeBar } from "../design/notice-bar.tsx";
+import { Panel } from "../design/panel.tsx";
 import { StatusLine } from "../design/status-line.tsx";
 import { State, States } from "./state.tsx";
 
 const LONG = "The.Complete.Public.Domain.Film.Collection.1920-1929.Remastered.2160p.HEVC-archive.example.mkv";
+
+export function PanelStates() {
+  const actions = <Button tone="black">Open</Button>;
+  return (
+    <States>
+      <State name="with a figure">
+        <Panel title="Magnet" aside="13.5 MB/s" actions={actions}>
+          <Notice tone="soft">and 2 more</Notice>
+        </Panel>
+      </State>
+      <State name="without">
+        <Panel title="Magnet" actions={actions}>
+          <Notice tone="soft">Nothing is downloading</Notice>
+        </Panel>
+      </State>
+    </States>
+  );
+}
 
 export function CardStates() {
   return (

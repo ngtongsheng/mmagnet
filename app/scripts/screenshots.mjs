@@ -31,6 +31,7 @@ const BOARDS = [
   "VpnDown",
   "Settings",
   "SettingsDark",
+  "Tray",
 ];
 const APP = fileURLToPath(new URL("..", import.meta.url));
 const WINDOW = { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false };

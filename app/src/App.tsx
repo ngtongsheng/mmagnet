@@ -15,7 +15,7 @@ import { WorkerStopped } from "./components/worker-stopped.tsx";
 import { EmptyArea } from "./design/empty-area.tsx";
 import { Notice } from "./design/notice.tsx";
 import { NoticeBar } from "./design/notice-bar.tsx";
-import { chosenJob, type Filter, inFilter } from "./job-view.ts";
+import { chosenJob, type Filter, inFilter, shownJob } from "./job-view.ts";
 import type { SpeedHistory } from "./speed-history.ts";
 import { useQueue } from "./use-queue.ts";
 import "./components/app.css";
@@ -40,7 +40,9 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   const [added, setAdded] = useState<string>();
   // Only this dialog: its command may end after a click has put another one in its place.
   const close = () => setOpen((now) => (now === open ? undefined : now));
-  useEffect(() => followClicks((click) => setOpen({ kind: "clicked", click })), []);
+  // The job of a clicked notification, until there is a queue to look in.
+  const [toShow, setToShow] = useState<string>();
+  useEffect(() => followClicks((click) => setOpen({ kind: "clicked", click }), setToShow), []);
   const add = () => setOpen({ kind: "add" });
   const openVpn = () => setOpen({ kind: "vpn" });
   // What the last delete left alone.
@@ -53,6 +55,13 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
     setAdded(undefined);
     setFilter("all");
     setChosenId(added);
+  } else if (queue && toShow !== undefined) {
+    setToShow(undefined);
+    const found = shownJob(queue.jobs, toShow);
+    if (found) {
+      setFilter(found.filter);
+      setChosenId(found.chosenId);
+    }
   } else if (queue && job?.id !== chosenId) {
     setChosenId(job?.id);
   }

@@ -3,6 +3,8 @@
 //! to show one changes nothing.
 
 use std::fs;
+#[cfg(windows)]
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -18,6 +20,8 @@ const MAX_NAME_CHARS: usize = 80;
 const MAX_REASON_CHARS: usize = 200;
 /// A flapping adapter must not flood the user.
 const VPN_QUIET_TIME: Duration = Duration::from_secs(5 * 60);
+/// The last line of a held job's notification, unless a click opens it in the app.
+const TO_DECIDE: &str = "open mmagnet to decide";
 /// A file in the job's folder, so it lasts as long as the held files and survives a restart.
 const HELD_BEFORE: &str = "held-before";
 
@@ -26,6 +30,10 @@ pub struct Notification {
     pub title: String,
     /// Below the title. Windows shows two at most.
     pub lines: Vec<String>,
+    /// The job it is about, if it is about one.
+    pub job: Option<String>,
+    /// That job has held files, which wait for the user.
+    pub held: bool,
 }
 
 /// Where notifications go. Tests put in a stand-in.
@@ -40,7 +48,7 @@ impl Notifier {
         if matches!(Location::find(), Ok(Location { home: None, .. })) {
             // The worker has nowhere to report a failure, and no job depends on the outcome.
             return Self(Arc::new(|notification| {
-                let _ = toast::show(&notification);
+                let _ = toast::show(&notification, crate::desktop_app::installed());
             }));
         }
         Self(Arc::new(|_| {}))
@@ -49,24 +57,61 @@ impl Notifier {
 
 #[cfg(windows)]
 pub(super) mod toast {
+    use std::process::Command;
+
     use anyhow::Context;
     use tauri_winrt_notification::Toast;
 
-    use super::Notification;
+    use super::{Notification, PathBuf, TO_DECIDE};
     use crate::registry::{failure, reg};
 
-    /// Our own, so Windows names mmagnet as the sender and can turn its notifications off.
+    /// Our own, so Windows can turn these notifications off.
     const APP_ID: &str = "mmagnet";
+    /// Who Windows says they are from.
+    const SENDER: &str = "Magnet";
 
-    pub(in crate::worker) fn show(notification: &Notification) -> anyhow::Result<()> {
+    /// What a click on a notification starts: a program and its arguments.
+    pub(in crate::worker) type Click = (PathBuf, [String; 2]);
+
+    /// The lines Windows shows and what a click starts, with the installed app at `app`. Only a notification about a
+    /// job can be clicked, and only with the app.
+    pub(in crate::worker) fn on_screen(
+        notification: &Notification,
+        app: Option<PathBuf>,
+    ) -> (Vec<String>, Option<Click>) {
+        let mut lines = notification.lines.clone();
+        let click = app
+            .zip(notification.job.clone())
+            .map(|(app, job)| (app, ["show".to_owned(), job]));
+        if click.is_some() && notification.held {
+            for line in lines.iter_mut().filter(|line| *line == TO_DECIDE) {
+                "Click to see why".clone_into(line);
+            }
+        }
+        (lines, click)
+    }
+
+    pub(in crate::worker) fn show(
+        notification: &Notification,
+        app: Option<PathBuf>,
+    ) -> anyhow::Result<()> {
         register().context("cannot register mmagnet for notifications")?;
+        let (lines, click) = on_screen(notification, app);
         let mut toast = Toast::new(APP_ID).title(&notification.title);
-        let mut lines = notification.lines.iter();
+        let mut lines = lines.iter();
         if let Some(line) = lines.next() {
             toast = toast.text1(line);
         }
         if let Some(line) = lines.next() {
             toast = toast.text2(line);
+        }
+        if let Some((program, arguments)) = click {
+            // Windows calls this only while this process lives.
+            toast = toast.on_activated(move |_| {
+                // The worker has nowhere to report a failure.
+                let _ = Command::new(&program).args(&arguments).spawn();
+                Ok(())
+            });
         }
         toast.show().context("cannot show the notification")
     }
@@ -82,7 +127,7 @@ pub(super) mod toast {
             "/t",
             "REG_SZ",
             "/d",
-            APP_ID,
+            SENDER,
             "/f",
         ])?;
         if output.status.success() {
@@ -111,6 +156,8 @@ impl Notices {
             self.send(Notification {
                 title: "Downloads stopped by the VPN lock".to_owned(),
                 lines: vec![short(reason, MAX_REASON_CHARS)],
+                job: None,
+                held: false,
             });
         }
     }
@@ -149,7 +196,7 @@ impl<S: Scanner + 'static> Worker<S> {
                 let held = job.files.iter().filter(|file| is_held(&file.state)).count();
                 let files = if held == 1 { "file" } else { "files" };
                 let title = format!("{held} {files} held back");
-                self.tell(job, &title, Some("open mmagnet to decide"));
+                self.tell(job, &title, Some(TO_DECIDE));
             }
             JobState::Failed => self.tell(job, "Download failed", job.detail.as_deref()),
             JobState::Rejected => self.tell(job, "Download rejected", job.detail.as_deref()),
@@ -165,6 +212,8 @@ impl<S: Scanner + 'static> Worker<S> {
         self.notices.send(Notification {
             title: title.to_owned(),
             lines,
+            job: Some(job.id.clone()),
+            held: job.state == JobState::Held,
         });
     }
 

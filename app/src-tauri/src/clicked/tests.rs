@@ -90,6 +90,49 @@ fn a_start_that_is_no_click_leaves_the_last_one() {
 }
 
 #[test]
+fn a_notification_names_a_job_which_is_told_once() {
+    // Whether the queue has the job is for the page: a known and an unknown id arrive the same way.
+    for id in ["0a1b2c3d", "ffffffff"] {
+        let clicked = Clicked::default();
+        assert!(clicked.take(&command_line(&["show", id])));
+        assert_eq!(clicked.take_show().as_deref(), Some(id));
+        assert_eq!(clicked.take_show(), None);
+        // Nothing to open comes with it.
+        assert_eq!(clicked.newest(), None);
+    }
+}
+
+#[test]
+fn a_malformed_id_is_no_click() {
+    let cases: [&[&str]; 9] = [
+        &["show"],
+        &["show", ""],
+        &["show", "0A1B2C3D"],
+        &["show", "0a1b2c3"],
+        &["show", "0a1b2c3d4"],
+        &["show", r"..\..\ab"],
+        &["show", r"C:\a.exe"],
+        &["show", "0a1b2c3d", "magnet:?x"],
+        &["SHOW", "0a1b2c3d"],
+    ];
+    let clicked = Clicked::default();
+    for arguments in cases {
+        assert!(!clicked.take(&command_line(arguments)), "{arguments:?}");
+    }
+    assert_eq!(clicked.take_show(), None);
+    assert_eq!(clicked.newest(), None);
+}
+
+#[test]
+fn a_notification_leaves_an_open_click_as_it_is() {
+    let clicked = Clicked::default();
+    clicked.take(&command_line(&["open", "--", "magnet:?x"]));
+    clicked.take(&command_line(&["show", "0a1b2c3d"]));
+    assert_eq!(clicked.newest().map(|click| click.number), Some(1));
+    assert_eq!(clicked.target(1), Ok(PathBuf::from("magnet:?x")));
+}
+
+#[test]
 fn the_newest_click_wins_and_is_told_once() {
     let clicked = Clicked::default();
     for link in ["magnet:?old", "magnet:?new"] {

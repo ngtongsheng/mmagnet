@@ -19,6 +19,8 @@ export interface Board {
   add?: "start" | "loading" | "files";
   /** The header's dialog to open. */
   dialog?: "VPN lock" | "Settings";
+  /** The tray's panel instead of the window. */
+  panel?: boolean;
 }
 
 function job(id: number, name: string, changes: Partial<Job>): Job {
@@ -185,5 +187,7 @@ export const BOARDS: Record<string, Board> = {
   Loading: { queue: QUEUE, speeds: SPEEDS, add: "loading" },
   Files: { queue: QUEUE, speeds: SPEEDS, add: "files" },
   Worker: { queue: QUEUE, speeds: SPEEDS, stopped: true },
+  // The panel where the picture has it; the taskbar and the notification around it are Windows' own.
+  Tray: { queue: { jobs: JOBS.slice(0, 4), vpn: LOCKED }, panel: true },
   Crowded: { queue: { jobs: CROWD, vpn: LOCKED } },
 };
