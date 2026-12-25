@@ -32,28 +32,46 @@ set a VPN lock again.
 Magnet does what the command line and the terminal interface do, in a window. All of them share one queue and one
 background worker, so a download added in one shows in the others.
 
-- Add: a magnet link, the path of a .torrent file, one of the `.torrent` files in your Downloads folder, or Browse. Then
-  tick the files. A file marked "Will be held" is not on the allowlist. Nothing is queued before you press the download
-  button.
+- Add: paste or drop (see below), type a magnet link, info hash, https link to a .torrent file or its path, pick one of
+  the `.torrent` files in your Downloads folder, or Browse. Then tick the files. A file marked "Will be held" is not on
+  the allowlist, one marked "Likely junk" starts unticked. Nothing is queued before you press the download button.
 - A download: pause, resume, change its files, open its folder, delete it. The delete question offers the same two
   Recycle Bin choices as the terminal interface.
-- A held file: `Release anyway`, after a question that names the risk (not offered for a threat or a missing file), or
-  `Delete file`, which removes only that file from quarantine.
-- The shield button holds the VPN lock. Settings has the upload limit, the number of downloads at once, and whether a
-  click on a magnet link or .torrent file opens Magnet.
+- A held file: `Release anyway`, after a question that names the risk (not offered for a threat or a missing file),
+  `Delete file`, which removes only that file from quarantine, or `Copy SHA-256` to compare it with a published hash.
+- The shield button holds the VPN lock. Settings has the download and upload limits, the number of downloads at once,
+  whether downloads keep the PC awake, and whether a click on a magnet link or .torrent file opens Magnet.
 - Closing the window keeps Magnet in the tray. A click on the tray icon shows what downloads now, with Open, Pause all
   and Quit. Quit ends the app only: the background worker goes on until its downloads end.
 - A click on a notification about a download opens Magnet on it (see Pause, stalls and notifications).
 
+## Paste, drop and likely junk
+
+Press `Ctrl+V` outside a text field to add what you copied: a magnet link, an info hash (40 hex or 32 base32
+characters), an https link to a .torrent file, the full path of a .torrent file, or in Magnet a copied .torrent file.
+In the terminal interface, paste on the queue or a job; it takes the text forms. In Magnet you can also drop one
+.torrent file from Explorer on the window; links dragged from a browser are not taken. Each opens the file list and
+never starts a download. A paste of anything else is refused, and so is a pasted path on another computer.
+
+A file that is likely junk starts unticked and says why: a video sample, a file named only after a website, a web link
+(`.url`, `.webloc`, `.lnk`), an `.nfo`, a read-me, or a video under 100 MiB that is less than a twentieth of the
+largest one. Subtitles stay ticked. The rules read names and sizes only, so tick a file you do want. If they would mark
+every allowlisted file, none of those is marked. `ls --json` gives the same as `junk`; `add` without `--files` still
+takes these files.
+
+A link to a .torrent file must be https and its path must end in `.torrent`. The background worker fetches it when the
+file list is asked for, at public addresses only and through the VPN lock. That server sees your IP address.
+
 ## Use
 
-Replace the placeholders with a magnet link or a .torrent path.
+Replace the placeholders with a magnet link, an info hash, an https link to a .torrent file or a .torrent path.
 
 ```
 mmagnet ls <source>                 # list the files, numbered from 0; no download
 mmagnet add <source> --files 0,2    # queue files by number; without --files, every allowlisted file
 mmagnet status                      # all jobs
 mmagnet status <job id>             # one job and its files
+mmagnet hash <job id> --file <n>    # SHA-256 of one held file
 mmagnet pause <job id>              # stop a download for now; it keeps its data
 mmagnet resume <job id>             # go on where it stopped
 mmagnet cancel <job id>             # stop a job; its data stays in quarantine until clean
@@ -63,8 +81,8 @@ mmagnet delete <job id> --torrent   # also move the .torrent file it was added f
 mmagnet delete <job id> --file <n>  # delete one held file from quarantine, for good
 mmagnet clean                       # delete ended jobs, held files included
 mmagnet sweep                       # check downloads another install left in quarantine
-mmagnet config                      # show the upload limit and the number of downloads at once
-mmagnet config set <key> <value>    # change upload_limit_kbps or max_active
+mmagnet config                      # show the limits, the number of downloads at once and keep-awake
+mmagnet config set <key> <value>    # change one of them (see Configuration)
 mmagnet autostart status            # enable, disable or show the logon sweep
 mmagnet links enable                # open clicked magnet links and .torrent files; also disable, status
 mmagnet vpn                         # show the VPN lock
@@ -92,7 +110,8 @@ With `--file <n>`, `delete` removes only that held file of a `held` job, for goo
 else it leaves the list. It does not go with `--downloads` or `--torrent`.
 
 Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker, it did not take a saved
-setting, or it is an older version that does not know the command (`pause`, `resume`, `delete --file`, `vpn lock`). `vpn
+setting, or it is an older version that does not know the command (`pause`, `resume`, `delete --file`, `hash`, a link to
+a .torrent file, `vpn lock`). `vpn
 check` exits 1 for every verdict other than `hidden`.
 
 ### Terminal interface
@@ -103,13 +122,14 @@ check` exits 1 for every verdict other than `hidden`.
   dialog lists the `.torrent` files of your Downloads folder (top level only), newest first, so a downloaded one needs
   no typing. The text field takes a magnet link or any other .torrent path. Quotes around a whole pasted path ("Copy as
   path") are removed.
+- Paste a link or a path on the queue or a job to open its file list. Likely junk starts unticked and is marked.
 - Change which files a queued or downloading job gets. At least one file stays picked.
 - Pause a download and resume it. A job that does not move says why.
 - Delete any job except one that is being checked. The question can also move its delivered files to the Recycle Bin
   (not ticked), and the .torrent file it was added from (ticked; clear it to keep the file). The second box only shows
   for a job with such a file.
-- Open a job to see each file and its verdict, and release or delete a held one.
-- Change the upload limit and the number of downloads at once in Settings, from the queue.
+- Open a job to see each file and its verdict, and release or delete a held one, or show its SHA-256.
+- Change the download and upload limits, the number of downloads at once and keep-awake in Settings, from the queue.
 - Choose, remove and check the VPN lock, from the queue or from Settings. The top border names the adapter.
 
 Every button can be clicked, and every button has a key:
@@ -120,9 +140,9 @@ Every button can be clicked, and every button has a key:
 | Queue | `a` add, `Enter` open, `p` pause or resume, `f` files, `d` delete, `s` settings, `v` VPN lock, `q` quit |
 | Add | `↑` `↓` choose a file, `Enter` open the typed text, or else the chosen file, `Tab` focus |
 | Add, text field | `←` `→` `Home` `End` move, `Backspace` `Delete` erase |
-| Settings | `↑` `↓` choose a field, type digits, `Backspace` erase, `Tab` focus, `Enter` save, `v` VPN lock |
+| Settings | `↑` `↓` move, type digits, `Backspace` erase, `Space` tick box, `Tab` focus, `Enter` save, `v` VPN lock |
 | VPN lock | `↑` `↓` choose an adapter or Off, `Enter` save, `c` check, `Tab` focus, `Esc` cancel |
-| Job | `r` release the selected held file, `x` delete it, `p` pause or resume, `f` files, `d` delete the job |
+| Job | `r` release the selected held file, `x` delete it, `h` its SHA-256, `p` pause or resume, `f` files, `d` delete the job |
 | File tree | `Space` tick, `←` `→` fold, `a` all, `n` none, `Enter` download or apply |
 | Question | `Tab` `←` `→` focus, `Enter` press the focused button, `y` yes, `Space` tick box; with two boxes, `Space` and `Enter` tick the focused one |
 
@@ -234,14 +254,22 @@ The config file is `%APPDATA%\mmagnet\config.toml`. Every key is optional. An un
 | `output_dir` | `<Downloads>\mmagnet` | Absolute. Passed files land in `<output_dir>\<torrent name>\`. Must not contain, or be inside, the quarantine. |
 | `allowlist` | `["mkv", "mp4", "avi", "srt", "ass"]` | Extensions without the dot. |
 | `upload_limit_kbps` | `100` | At least 16. |
+| `download_limit_kbps` | absent: no limit | At least 16. For all downloads together. |
 | `max_active` | `2` | Jobs downloading at once. At least 1. |
+| `keep_awake` | `true` | Keeps the PC from sleeping while a download moves. |
 | `vpn_adapter` | absent: no lock | The adapter's name exactly as Windows shows it. See VPN lock. |
 
-`upload_limit_kbps` (KiB/s; there is no unlimited) and `max_active` can be changed from mmagnet, in three ways:
+`upload_limit_kbps` (KiB/s; there is no unlimited), `download_limit_kbps` (KiB/s, or `none`), `max_active` and
+`keep_awake` can be changed from mmagnet, in three ways:
 
 - Magnet: the Settings button, then Done;
 - the terminal interface: `s` or the Settings button in the queue, then Save;
-- the command line: `mmagnet config set upload_limit_kbps 200` or `mmagnet config set max_active 3`.
+- the command line, for example `mmagnet config set download_limit_kbps 2000` (`none` ends it) or
+  `mmagnet config set keep_awake off`.
+
+The PC is kept awake only while a job fetches its file list, downloads or is checked, is not paused and is not waiting
+for something (see Pause, stalls and notifications), so a download without peers does not keep it on. The screen may
+still turn off.
 
 Either way only that value changes in `config.toml`, comments and layout stay, and a running worker takes it at once,
 also for running downloads. A higher `max_active` starts queued jobs; a lower one stops none and only delays the next. A
@@ -249,8 +277,8 @@ file that is invalid is not written to. If the file was saved but the running wo
 example because it is from an older version, mmagnet says so (exit code 5 on the command line).
 
 Edits by hand, to any key, apply when the background worker next starts. It exits 60 s after its last client if no job
-is unfinished; an open terminal interface and a running Magnet, also in the tray, are clients. Saving either of the two
-settings from mmagnet also sends the running worker what the file holds for the other one.
+is unfinished; an open terminal interface and a running Magnet, also in the tray, are clients. Saving any of these
+settings from mmagnet also sends the running worker the upload limit and number of downloads that the file holds.
 
 The worker's queue, DHT table and lock live in `%LOCALAPPDATA%\mmagnet\state`. This is not a config key.
 
@@ -278,6 +306,9 @@ What a hostile torrent, peer, tracker or DHT node can do is limited:
   asked, private ones too: Windows names them, not a torrent.
 - No port is opened, so nothing can connect to mmagnet from outside.
 - A crash inside the BitTorrent code fails that torrent or request, not the background worker.
+
+A link to a .torrent file that you paste or type: https only, no user name in it, public addresses only, redirects
+included, at most 16 MiB and 30 s. The file then goes the same way as one from disk.
 
 Links from websites (after `links enable`): a website chooses the text that Windows passes to mmagnet. Windows starts
 Magnet or mmagnet directly, with no shell in between. Only one magnet link without quotes or control characters, or the

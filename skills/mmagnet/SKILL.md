@@ -1,6 +1,6 @@
 ---
 name: mmagnet
-description: Download torrents through the mmagnet CLI, where every file passes a quarantine gate before it reaches the user's Downloads folder. Use only when the user gives a magnet link or .torrent file and asks to download it, asks for the status of a job, asks to delete a job or one held file, asks to check downloads left by another install, asks to see or change the upload or download limit, the number of active downloads or whether downloads keep the PC awake, asks to pause or resume a download, asks to see, set, remove or check the VPN lock, or asks whether magnet links and .torrent files open in mmagnet or to change that. Never releases, moves or opens held or quarantined files.
+description: Download torrents through the mmagnet CLI, where every file passes a quarantine gate before it reaches the user's Downloads folder. Use only when the user gives a magnet link or .torrent file and asks to download it, asks for the status of a job, asks to delete a job or one held file, asks to check downloads left by another install, asks to see or change the upload or download limit, the number of active downloads or whether downloads keep the PC awake, asks to pause or resume a download, asks for the SHA-256 of a held file, asks to see, set, remove or check the VPN lock, or asks whether magnet links and .torrent files open in mmagnet or to change that. Never releases, moves or opens held or quarantined files.
 ---
 
 # mmagnet for agents
@@ -37,8 +37,8 @@ Drive it with the CLI and `--json`. Put `--json` after the subcommand.
 - Never run `open`: it is what Windows runs when the user clicks a link or a .torrent file.
 
 ## Workflow
-1. Preview: `mmagnet ls <source> --json`. The source is a magnet link, a .torrent path or an https link to a .torrent file
-   (fetched by the worker). A magnet link waits up
+1. Preview: `mmagnet ls <source> --json`. The source is a magnet link, an info hash, a .torrent path or an
+   https link to a .torrent file (fetched by the worker). A magnet link waits up
    to 60 s for the file list. Output: `{"name", "info_hash", "files": [{"index", "path", "size", "allowlisted",
    "junk"}]}`.
    `junk` is null, or why the file is likely junk: `sample`, `promo`, `link`, `info`, `read-me`, `tiny-video`.
@@ -77,7 +77,7 @@ With `--json` the output is one JSON document. Errors look like `{"error": {"cod
 | 2 | `usage` | Bad arguments, unreadable .torrent, file number not in the torrent, setting not accepted |
 | 3 | `no-such-job` | No job with that id |
 | 4 | `refused` | Not allowlisted, an action the command line may not do, `delete --file` of a file that is not held, or a torrent or link that breaks a safety rule (the message names it) |
-| 5 | `worker-unavailable` | No background worker could be reached, it did not take a saved setting, or it is an older version that does not know the command (`pause`, `resume`, `delete --file`) |
+| 5 | `worker-unavailable` | No background worker could be reached, it did not take a saved setting, or it is an older version that does not know the command (`pause`, `resume`, `delete --file`, `hash`, a link to a .torrent file) |
 
 ## Other commands
 - `mmagnet status --json`: all jobs, `{"jobs": [...]}`.

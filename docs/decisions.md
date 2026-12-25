@@ -399,3 +399,29 @@ a detection in a changed or localised format can never be released as `unscanned
 - `delete <job id> --file <n>`, `x` on the TUI's job screen and "Delete file" in the app remove one held file for good.
   A file that is not held is refused.
 - A handed over job keeps the numbers of its other files (`docs/debt.md` has the downgrade limit).
+
+## 2026-12-25 · loop 15 · paste and drop
+- `Ctrl+V` outside a text field takes a magnet link, info hash, .torrent link, path or copied .torrent file (the TUI
+  the text forms). It opens the file picker and never starts a download. The clipboard is not watched.
+- A pasted path on another computer is refused: opening it would sign in there, outside the VPN lock.
+- A drop takes one .torrent file and goes the way of a clicked link, so the page gets no path. It has no one-second
+  delay, being deliberate, and does nothing while a question is open. Links from a browser cannot be dropped: Tauri's
+  file drop turns the page's own drop off on Windows.
+- A copied file arrives as bytes, so its job has no origin and deleting it offers no .torrent file.
+
+## 2026-12-25 · loop 15 · likely junk
+- Junk starts unticked and stays visible with its reason. Subtitles stay ticked. `add` without `--files` keeps its
+  meaning, and the gate does not know about junk.
+- The rules read names and sizes of the file list only, so they also work with an older worker. A name counts as a
+  website only with a few endings: "Follow.Me.mkv" is no site.
+
+## 2026-12-25 · loop 15 · download limit and keep awake
+- Only a job that moves keeps the PC awake: fetching its list, downloading or checked, not paused and not waiting. A
+  download without peers must not keep the PC on for days. The screen may still turn off.
+- A PC that cannot be held awake still downloads; the refusal is not reported.
+- New worker requests only, no new field in an old one. "Invalid" as the answer to a new request means an older worker.
+
+## 2026-12-25 · loop 15 · .torrent links and SHA-256
+- The worker fetches a .torrent link, so the address rule and VPN lock hold; no client opens a connection.
+- Only a held file has a SHA-256. A file that is not held is "refused", not "invalid". Hashing changes nothing, so it
+  does not block deleting or releasing.
