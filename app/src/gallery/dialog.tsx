@@ -7,12 +7,12 @@ import { Notice } from "../design/notice.tsx";
 import { State, States } from "./state.tsx";
 
 const STATES = [
-  { name: "small", size: "small" },
-  { name: "medium", size: "medium" },
+  { name: "narrow", size: "narrow" },
+  { name: "normal", size: undefined },
   { name: "large", size: "large" },
-  { name: "xlarge", size: "xlarge" },
-  { name: "locked: Escape does nothing", size: "small", locked: true },
-  { name: "with a note", size: "xlarge", note: "691 MB of 696 MB, 412 GB free" },
+  { name: "wide", size: "wide" },
+  { name: "locked: Escape does nothing", size: "narrow", locked: true },
+  { name: "with a note", size: "wide", note: "691 MB of 696 MB, 412 GB free" },
 ] as const;
 
 export function DialogStates() {
@@ -39,13 +39,13 @@ export function DialogStates() {
               <Button tone="black" onClick={close}>
                 Keep held
               </Button>
-              <Button tone="red" onClick={close}>
+              <Button tone="danger" onClick={close}>
                 Release
               </Button>
             </>
           }
         >
-          <Notice>It moves to Downloads, marked as from the web.</Notice>
+          <Notice tone="plain">It moves to Downloads, marked as from the web.</Notice>
         </Dialog>
       )}
     </States>

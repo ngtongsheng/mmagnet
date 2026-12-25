@@ -12,7 +12,7 @@ export function VpnBar({ vpn, onPick }: { vpn: Extract<Vpn, { state: "held" }>; 
       title={vpn.adapter ? `${vpn.adapter} is not connected.` : "The VPN lock holds all downloads."}
       text={vpn.adapter ? "Downloads wait and go on by themselves." : sentence(vpn.reason)}
       label="VPN lock"
-      onPick={onPick}
+      onClick={onPick}
     />
   );
 }

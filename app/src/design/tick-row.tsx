@@ -13,14 +13,14 @@ interface TickRowProps {
   /** A remark on a file that does no harm, such as why it starts unticked. */
   note?: string | undefined;
   /** A file's size, ready to show. Without it the row is a choice in words, which wraps. */
-  size?: string;
+  text?: string;
   on: boolean;
   onFlip: () => void;
 }
 
-export function TickRow({ name, badge, note, size, on, onFlip }: TickRowProps) {
+export function TickRow({ name, badge, note, text, on, onFlip }: TickRowProps) {
   return (
-    <label className={classNames("ui-tick-row", size === undefined && "ui-tick-row-words")}>
+    <label className={classNames("ui-tick-row", text === undefined && "ui-tick-row-words")}>
       <span className="ui-tick-row-box">
         <input type="checkbox" checked={on} onChange={onFlip} />
         {on && <Icon name="check" size={14} />}
@@ -28,13 +28,13 @@ export function TickRow({ name, badge, note, size, on, onFlip }: TickRowProps) {
       <span className="ui-tick-row-name" title={name}>
         {name}
       </span>
-      {size !== undefined && (
+      {text !== undefined && (
         <>
           <span className="ui-tick-row-badges">
             {note && <span className="ui-tick-row-badge ui-tick-row-badge-note">{note}</span>}
             {badge && <span className="ui-tick-row-badge">{badge}</span>}
           </span>
-          <span className="ui-tick-row-size">{size}</span>
+          <span className="ui-tick-row-text">{text}</span>
         </>
       )}
     </label>

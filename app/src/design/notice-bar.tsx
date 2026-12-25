@@ -13,17 +13,17 @@ interface NoticeBarProps {
   text: string;
   /** The action's button. */
   label: string;
-  onPick: () => void;
+  onClick: () => void;
   disabled?: boolean;
 }
 
-export function NoticeBar({ icon, title, text, label, onPick, disabled }: NoticeBarProps) {
+export function NoticeBar({ icon, title, text, label, onClick, disabled }: NoticeBarProps) {
   return (
     <div className="ui-notice-bar ui-tone-held">
       <Icon name={icon} size={22} />
       <strong className="ui-notice-bar-title">{title}</strong>
       <span className="ui-notice-bar-text">{text}</span>
-      <Button tone="black" onClick={onPick} disabled={disabled}>
+      <Button tone="black" onClick={onClick} disabled={disabled}>
         {label}
       </Button>
     </div>

@@ -61,7 +61,7 @@ export function FilesDialog({ offer, picked, label, guarded = false, onConfirm, 
   return (
     <Dialog
       title={offer.name}
-      size="xlarge"
+      size="wide"
       onClose={onClose}
       note={choiceSummary(files, ticked, offer.freeBytes)}
       actions={
@@ -79,7 +79,7 @@ export function FilesDialog({ offer, picked, label, guarded = false, onConfirm, 
         {files.length > ALL_ROW_OVER && (
           <TickRow
             name="All files"
-            size={formatSize(totalSize(files))}
+            text={formatSize(totalSize(files))}
             on={allTicked(files, ticked)}
             onFlip={() => setTicked(flipAll(files, ticked))}
           />
@@ -90,7 +90,7 @@ export function FilesDialog({ offer, picked, label, guarded = false, onConfirm, 
             name={file.name}
             badge={file.allowlisted ? undefined : "Will be held"}
             note={file.junk && junkLabel(file.junk)}
-            size={formatSize(file.size)}
+            text={formatSize(file.size)}
             on={ticked.has(file.index)}
             onFlip={() => setTicked(flip(ticked, file.index))}
           />
@@ -98,7 +98,7 @@ export function FilesDialog({ offer, picked, label, guarded = false, onConfirm, 
       </div>
       {error && (
         <div role="alert">
-          <Notice>{error}</Notice>
+          <Notice tone="plain">{error}</Notice>
         </div>
       )}
     </Dialog>

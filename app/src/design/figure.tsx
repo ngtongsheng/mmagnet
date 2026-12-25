@@ -4,14 +4,14 @@ import "./base.css";
 import "./figure.css";
 
 interface FigureProps {
-  value: string;
+  text: string;
   unit: string;
 }
 
-export function Figure({ value, unit }: FigureProps) {
+export function Figure({ text, unit }: FigureProps) {
   return (
     <div className="ui-figure">
-      <span className="ui-figure-value">{value}</span>
+      <span className="ui-figure-text">{text}</span>
       <span className="ui-figure-unit">{unit}</span>
     </div>
   );

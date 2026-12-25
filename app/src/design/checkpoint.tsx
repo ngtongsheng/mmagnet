@@ -20,7 +20,7 @@ const MARKS = { open: null, running: null, passed: "check", failed: "close" } as
 
 export function Checkpoint({ steps }: CheckpointProps) {
   return (
-    <Card tone="wash" className="ui-checkpoint">
+    <Card tone="group" className="ui-checkpoint">
       <ul>
         {steps.map(({ name, state, word }) => {
           const mark = MARKS[state];

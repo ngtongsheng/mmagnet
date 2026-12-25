@@ -42,7 +42,7 @@ export function CopyHash({ jobId, index }: { jobId: string; index: number }) {
       {hashing.step === "shown" && <TextField label="SHA-256" value={hashing.hash} />}
       {hashing.step === "failed" && (
         <div role="alert">
-          <Notice>{hashing.problem}</Notice>
+          <Notice tone="plain">{hashing.problem}</Notice>
         </div>
       )}
     </>

@@ -37,8 +37,14 @@ export function Details({ job, speeds, onFiles, onDelete, onRelease, onDeleteFil
         {view.figure && <Figure {...view.figure} />}
         {view.curve && <SpeedCurve samples={speeds} />}
         <DetailsChecks job={job} title={view.checksTitle} onRelease={onRelease} onDeleteFile={onDeleteFile} />
-        {view.status && <Notice title={view.status.title}>{view.status.sentence}</Notice>}
-        {view.problem && <Notice>{view.problem}</Notice>}
+        {view.status?.title === undefined ? (
+          view.status && <Notice tone="plain">{view.status.sentence}</Notice>
+        ) : (
+          <Notice title={view.status.title} tone="group">
+            {view.status.sentence}
+          </Notice>
+        )}
+        {view.problem && <Notice tone="plain">{view.problem}</Notice>}
       </div>
       <DetailsActions jobId={job.id} actions={view.actions} onFiles={onFiles} onDelete={() => onDelete(job)} />
     </Card>

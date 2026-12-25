@@ -11,7 +11,7 @@ interface FileListProps {
 
 export function FileList({ files }: FileListProps) {
   return (
-    <Card tone="wash" className="ui-file-list">
+    <Card tone="group" className="ui-file-list">
       <ul>
         {files.map(({ name, size }) => (
           <li key={name}>

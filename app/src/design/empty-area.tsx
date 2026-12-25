@@ -9,12 +9,12 @@ interface EmptyAreaProps {
   label: string;
   title: string;
   hint: string;
-  onPick: () => void;
+  onClick: () => void;
 }
 
-export function EmptyArea({ label, title, hint, onPick }: EmptyAreaProps) {
+export function EmptyArea({ label, title, hint, onClick }: EmptyAreaProps) {
   return (
-    <button type="button" className="ui-empty-area" aria-label={label} onClick={onPick}>
+    <button type="button" className="ui-empty-area" aria-label={label} onClick={onClick}>
       <span className="ui-empty-area-mark">
         <Icon name="download" size={36} />
       </span>

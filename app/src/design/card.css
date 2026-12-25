@@ -12,11 +12,11 @@
   background: var(--surface);
 }
 
-.ui-card-wash {
+.ui-card-group {
   gap: var(--gap-text);
   padding: 14px;
   border-radius: var(--radius-group);
-  background: var(--tone-wash, var(--surface-wash));
+  background: var(--tone-wash, var(--wash-group));
 }
 
 /* The line spans the card it stands in. */

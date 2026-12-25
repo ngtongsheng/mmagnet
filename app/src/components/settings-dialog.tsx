@@ -86,7 +86,6 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog
       title="Settings"
-      size="medium"
       onClose={onClose}
       locked={busy}
       actions={
@@ -144,7 +143,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       ))}
       {error && (
         <div role="alert">
-          <Notice tone="held">{error}</Notice>
+          <Notice tone="error">{error}</Notice>
         </div>
       )}
     </Dialog>

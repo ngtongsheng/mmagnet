@@ -41,10 +41,10 @@ export function CardStates() {
         <Card tone="surface">A row of the list</Card>
       </State>
       {JOB_TONES.map((tone) => (
-        <State key={tone} name={`${tone}, with a wash box and a divided part`} width={340}>
+        <State key={tone} name={`${tone}, with a group box and a divided part`} width={340}>
           <Card tone={tone}>
             <Heading level="title">Tears of Steel</Heading>
-            <Card tone="wash">A box on the coloured card</Card>
+            <Card tone="group">A box on the coloured card</Card>
             <Card tone="divided">A part under a line</Card>
             <div className="gallery-row">
               <Button tone="black">Open folder</Button>
@@ -84,12 +84,12 @@ export function NoticeStates() {
           <Notice tone="soft">Asking peers for the list, 12 seconds so far. Nothing is downloaded yet.</Notice>
         </Card>
       </State>
-      <State name="held, on white" width={470}>
+      <State name="warning, on white" width={470}>
         <Card tone="surface">
-          <Notice tone="held">No virus scan has vouched for it.</Notice>
+          <Notice tone="warning">No virus scan has vouched for it.</Notice>
         </Card>
       </State>
-      {(["done", "held", "plain"] as const).map((tone) => (
+      {(["done", "warning", "plain"] as const).map((tone) => (
         <State key={`box ${tone}`} name={`result box, ${tone}`} width={470}>
           <Card tone="surface">
             <Notice title="Your address is hidden" tone={tone}>
@@ -101,8 +101,8 @@ export function NoticeStates() {
       {JOB_TONES.map((tone) => (
         <State key={tone} name={tone} width={340}>
           <Card tone={tone}>
-            <Notice>Paused by you. Its data stays in quarantine.</Notice>
-            <Notice title="No peer has the rest">
+            <Notice tone="plain">Paused by you. Its data stays in quarantine.</Notice>
+            <Notice title="No peer has the rest" tone="group">
               3 peers are connected, but none has the missing 1.4 GB. It goes on by itself when one appears.
             </Notice>
           </Card>
@@ -122,7 +122,7 @@ export function NoticeBarStates() {
             title="WireGuard is not connected."
             text="Downloads wait and go on by themselves."
             label="VPN lock"
-            onPick={() => {}}
+            onClick={() => {}}
             disabled={disabled}
           />
         </State>
@@ -136,17 +136,17 @@ export function FigureStates() {
     <>
       <States ground="surface">
         <State name="speed">
-          <Figure value="11.4" unit="MB/s" />
+          <Figure text="11.4" unit="MB/s" />
         </State>
         <State name="part done">
-          <Figure value="71" unit="%" />
+          <Figure text="71" unit="%" />
         </State>
       </States>
       <States>
         {JOB_TONES.map((tone) => (
           <State key={tone} name={tone} width={180}>
             <Card tone={tone}>
-              <Figure value="0" unit="MB/s" />
+              <Figure text="0" unit="MB/s" />
             </Card>
           </State>
         ))}
@@ -217,7 +217,7 @@ export function EmptyAreaStates() {
         label="Add a download"
         title="Paste a link or drop a file"
         hint="Files are checked before they reach your Downloads folder."
-        onPick={() => {}}
+        onClick={() => {}}
       />
     </div>
   );

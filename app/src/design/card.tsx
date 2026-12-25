@@ -9,18 +9,18 @@ import "./card.css";
 
 interface CardProps {
   /**
-   * `surface` is the white card on the page, `wash` a see-through box on a coloured card, `divided` a part of a
+   * `surface` is the white card on the page, `group` a see-through box on a coloured card, `divided` a part of a
    * coloured card under a line, and a job tone is the coloured card of one job.
    */
-  tone: "surface" | "wash" | "divided" | JobTone;
+  tone: "surface" | "group" | "divided" | JobTone;
   /** For the screen's layout only. */
   className?: string;
   children?: ReactNode;
 }
 
 export function Card({ tone, className, children }: CardProps) {
-  const own = tone === "surface" || tone === "wash" || tone === "divided";
-  const Box = tone === "wash" || tone === "divided" ? "div" : "section";
+  const own = tone === "surface" || tone === "group" || tone === "divided";
+  const Box = tone === "group" || tone === "divided" ? "div" : "section";
   const look = own ? `ui-card-${tone}` : `ui-card-job ui-tone-${tone}`;
   return <Box className={classNames("ui-card", look, className)}>{children}</Box>;
 }

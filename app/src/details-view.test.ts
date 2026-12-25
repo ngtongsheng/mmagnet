@@ -72,7 +72,7 @@ describe("jobDetails", () => {
   it("shows the speed and the curve of a download that moves", () => {
     const view = jobDetails(job({ progress: progress(1, 2, 11.4e6) }));
 
-    expect(view.figure).toEqual({ value: "11.4", unit: "MB/s" });
+    expect(view.figure).toEqual({ text: "11.4", unit: "MB/s" });
     expect(view.curve).toBe(true);
     expect(view.status).toBeUndefined();
   });
@@ -86,7 +86,7 @@ describe("jobDetails", () => {
       }),
     );
 
-    expect(view.figure).toEqual({ value: "0", unit: "MB/s" });
+    expect(view.figure).toEqual({ text: "0", unit: "MB/s" });
     expect(view.curve).toBe(false);
     expect(view.status).toEqual({
       title: "No peer has the rest",
@@ -106,7 +106,7 @@ describe("jobDetails", () => {
     );
 
     expect(view.tone).toBe("idle");
-    expect(view.figure).toEqual({ value: "71", unit: "%" });
+    expect(view.figure).toEqual({ text: "71", unit: "%" });
     expect(view.status).toEqual({ sentence: "Paused by you. Its data stays in quarantine." });
   });
 

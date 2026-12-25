@@ -4,7 +4,7 @@
   gap: 7px;
 }
 
-.ui-figure-value {
+.ui-figure-text {
   font-size: var(--text-display);
   font-weight: var(--weight-title);
   letter-spacing: -0.02em;

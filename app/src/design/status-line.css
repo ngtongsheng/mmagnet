@@ -18,7 +18,7 @@
 }
 
 .ui-status-line-disconnected .ui-status-line-dot {
-  background: var(--disconnected);
+  background: var(--danger);
 }
 
 .ui-status-line-text {

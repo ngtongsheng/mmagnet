@@ -23,7 +23,7 @@
   color: var(--ink);
 }
 
-.ui-button-red {
+.ui-button-danger {
   background: var(--danger);
   color: var(--ink-on-action);
 }

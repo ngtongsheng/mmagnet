@@ -35,8 +35,8 @@ export function DeleteDialog({ job, onDeleted, onClose }: DeleteDialogProps) {
       }
       onClose={onClose}
     >
-      <Notice>It leaves the list and its quarantine data is removed for good.</Notice>
-      {held && <Notice>{held}</Notice>}
+      <Notice tone="plain">It leaves the list and its quarantine data is removed for good.</Notice>
+      {held && <Notice tone="plain">{held}</Notice>}
       {boxes.length > 0 && (
         <div>
           {boxes.map((box) => (

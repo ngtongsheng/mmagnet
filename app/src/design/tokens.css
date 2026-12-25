@@ -14,27 +14,26 @@
   --focus-ring: light-dark(#16211e, #eef3f0);
 
   /* Job states, the same in both themes */
-  --state-downloading: #a9c6f5;
-  --state-checking: #ffcb52;
-  --state-held: #f3b0a2;
-  --state-done: #93d3bd;
+  --status-downloading: #a9c6f5;
+  --status-checking: #ffcb52;
+  --status-held: #f3b0a2;
+  --status-done: #93d3bd;
   --ink-on-state: #16211e;
   --ink-on-action: #ffffff; /* text on an --ink-on-state ground */
-  --surface-wash: rgb(255 255 255 / 45%);
+  --wash-group: rgb(255 255 255 / 45%);
   /* On the idle ground the dark theme's light text needs a much thinner wash. */
-  --surface-wash-idle: light-dark(rgb(255 255 255 / 45%), rgb(255 255 255 / 8%));
+  --wash-idle: light-dark(rgb(255 255 255 / 45%), rgb(255 255 255 / 8%));
   --curve-fill: rgb(22 33 30 / 20%);
   --divider: rgb(22 33 30 / 22%); /* a line on a coloured card */
 
   /* Over the window behind a dialog, and under the dialog */
   --scrim: light-dark(rgb(22 33 30 / 40%), rgb(0 0 0 / 55%));
-  --shadow: rgb(0 0 0 / 30%);
+  --shadow-dialog: rgb(0 0 0 / 30%);
 
-  --danger: #b3341a; /* the button that may do harm */
+  --danger: #b3341a; /* the button that may do harm, a VPN lock that is not connected */
 
   /* VPN lock */
   --connected: #1c9a6b;
-  --disconnected: #b3341a;
 
   /* Type */
   --font-app: "Bricolage Grotesque Variable", system-ui, sans-serif;

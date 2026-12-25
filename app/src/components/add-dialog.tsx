@@ -167,7 +167,7 @@ export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDial
       )}
       {error && (
         <div role="alert">
-          <Notice>{error}</Notice>
+          <Notice tone="plain">{error}</Notice>
         </div>
       )}
     </Dialog>

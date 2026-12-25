@@ -57,7 +57,7 @@ export function WebDialog({ link, found, onAdded, onClose }: WebDialogProps) {
         <TickRow
           name={found.name}
           badge={found.allowlisted ? undefined : "Will be held"}
-          size={formatSize(found.size)}
+          text={formatSize(found.size)}
           on={ticked}
           onFlip={() => setTicked(!ticked)}
         />
@@ -72,7 +72,7 @@ export function WebDialog({ link, found, onAdded, onClose }: WebDialogProps) {
       />
       {error && (
         <div role="alert">
-          <Notice>{error}</Notice>
+          <Notice tone="plain">{error}</Notice>
         </div>
       )}
     </Dialog>

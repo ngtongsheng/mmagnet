@@ -24,7 +24,7 @@ export function DeleteFileDialog({ file, onClose }: { file: Deletable; onClose: 
       }}
       onClose={onClose}
     >
-      <Notice>It is removed from quarantine for good.</Notice>
+      <Notice tone="plain">It is removed from quarantine for good.</Notice>
     </HarmQuestion>
   );
 }

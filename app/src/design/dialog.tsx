@@ -2,13 +2,15 @@
 // the keyboard gets it back. Mount it to open it.
 
 import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { classNames } from "./class-names.ts";
 import { Heading } from "./heading.tsx";
 import "./base.css";
 import "./dialog.css";
 
 interface DialogProps {
   title: string;
-  size: "small" | "medium" | "large" | "xlarge";
+  /** Left out: the normal width. */
+  size?: "narrow" | "large" | "wide" | undefined;
   /** Escape. */
   onClose: () => void;
   /** While something goes on that closing would not stop: Escape does nothing. */
@@ -34,7 +36,7 @@ export function Dialog({ title, size, onClose, locked, children, note, actions }
   return (
     <dialog
       ref={dialog}
-      className={`ui-dialog ui-dialog-${size}`}
+      className={classNames("ui-dialog", size && `ui-dialog-${size}`)}
       aria-label={title}
       tabIndex={-1}
       // Without it a second Escape closes the dialog whatever `onCancel` says.

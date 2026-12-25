@@ -96,12 +96,12 @@ export function DetailsChecks({ job, title, onRelease, onDeleteFile }: DetailsCh
           ) : (
             <>
               <Heading level="section">{title}</Heading>
-              {block.file && <Notice>{block.file}</Notice>}
+              {block.file && <Notice tone="plain">{block.file}</Notice>}
             </>
           )}
           <Checkpoint steps={block.steps} />
-          {block.sentence && <Notice>{block.sentence}</Notice>}
-          {block.detail && <Notice>{block.detail}</Notice>}
+          {block.sentence && <Notice tone="plain">{block.sentence}</Notice>}
+          {block.detail && <Notice tone="plain">{block.detail}</Notice>}
           {heldActions(block)}
         </Fragment>
       ))}

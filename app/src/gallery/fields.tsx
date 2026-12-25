@@ -67,22 +67,22 @@ export function TickRowStates() {
       {[true, false].flatMap((on) =>
         [undefined, "Will be held"].map((badge) => (
           <State key={`${on} ${badge}`} name={`${on ? "on" : "off"}${badge ? ", with a badge" : ""}`} width={570}>
-            <TickRow name="bbb-codec-setup.exe" badge={badge} size="4.1 MB" on={on} onFlip={press} />
+            <TickRow name="bbb-codec-setup.exe" badge={badge} text="4.1 MB" on={on} onFlip={press} />
           </State>
         )),
       )}
       <State name="long name" width={340}>
-        <TickRow name={LONG} size="4.2 GB" on onFlip={press} />
+        <TickRow name={LONG} text="4.2 GB" on onFlip={press} />
       </State>
       <State name="off, likely junk" width={570}>
-        <TickRow name="sample.mkv" note="Likely junk, sample" size="41 MB" on={false} onFlip={press} />
+        <TickRow name="sample.mkv" note="Likely junk, sample" text="41 MB" on={false} onFlip={press} />
       </State>
       <State name="both badges, long name" width={570}>
         <TickRow
           name={LONG}
           badge="Will be held"
           note="Likely junk, web link"
-          size="4.1 MB"
+          text="4.1 MB"
           on={false}
           onFlip={press}
         />

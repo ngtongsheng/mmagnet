@@ -19,7 +19,7 @@
 }
 
 .ui-job-row[aria-current="true"] {
-  --state-icon-idle: var(--surface);
+  --status-icon-idle: var(--surface);
 
   background: var(--neutral);
 }

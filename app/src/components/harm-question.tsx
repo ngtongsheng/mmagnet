@@ -41,7 +41,7 @@ export function HarmQuestion({ title, keep, label, disabled, onConfirm, onClose,
   return (
     <Dialog
       title={title}
-      size="small"
+      size="narrow"
       onClose={onClose}
       locked={busy}
       actions={
@@ -49,7 +49,7 @@ export function HarmQuestion({ title, keep, label, disabled, onConfirm, onClose,
           <Button ref={safe} tone="black" onClick={onClose} disabled={busy}>
             {keep}
           </Button>
-          <Button tone="red" onClick={confirm} disabled={busy || disabled}>
+          <Button tone="danger" onClick={confirm} disabled={busy || disabled}>
             {label}
           </Button>
         </>
@@ -58,7 +58,7 @@ export function HarmQuestion({ title, keep, label, disabled, onConfirm, onClose,
       {children}
       {error && (
         <div role="alert">
-          <Notice>{error}</Notice>
+          <Notice tone="plain">{error}</Notice>
         </div>
       )}
     </Dialog>

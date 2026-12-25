@@ -90,7 +90,7 @@ export function TrayPanel() {
     >
       {problem && (
         <div role="alert">
-          <Notice>{problem}</Notice>
+          <Notice tone="plain">{problem}</Notice>
         </div>
       )}
       {view?.rows.map(({ id, ...row }) => (

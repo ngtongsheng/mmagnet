@@ -96,7 +96,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
       />
       {error?.kind === "other" && (
         <div role="alert">
-          <Notice>{error.message}</Notice>
+          <Notice tone="plain">{error.message}</Notice>
         </div>
       )}
       {queue && <FilterCards jobs={queue.jobs} filter={filter} onPick={setFilter} />}
@@ -107,7 +107,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
             title="Deleted, but not everything."
             text={problems.join("; ")}
             label="Close"
-            onPick={() => setProblems([])}
+            onClick={() => setProblems([])}
           />
         </div>
       )}
@@ -119,7 +119,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
             label="Add a download"
             title="Paste a link or drop a file"
             hint="Files are checked before they reach your Downloads folder."
-            onPick={add}
+            onClick={add}
           />
         ) : (
           <div className="app-body">

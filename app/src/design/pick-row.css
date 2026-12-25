@@ -32,12 +32,12 @@
 }
 
 .ui-pick-row[aria-current="true"] .ui-pick-row-mark {
-  background: var(--state-downloading);
+  background: var(--status-downloading);
   color: var(--ink-on-state);
 }
 
 .ui-pick-row-done[aria-current="true"] .ui-pick-row-mark {
-  background: var(--state-done);
+  background: var(--status-done);
 }
 
 /* The mark stands out of the chosen row's ground. */

@@ -9,10 +9,11 @@
   font-size: var(--text-label);
 }
 
-.ui-notice-held {
+.ui-notice-warning,
+.ui-notice-error {
   padding: 14px;
   border-radius: var(--radius-group);
-  background: var(--state-held);
+  background: var(--status-held);
   color: var(--ink-on-state);
 }
 
@@ -26,12 +27,12 @@
 }
 
 .ui-notice-box-done {
-  background: var(--state-done);
+  background: var(--status-done);
   color: var(--ink-on-state);
 }
 
-.ui-notice-box-held {
-  background: var(--state-held);
+.ui-notice-box-warning {
+  background: var(--status-held);
   color: var(--ink-on-state);
 }
 

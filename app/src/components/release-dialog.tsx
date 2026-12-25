@@ -25,7 +25,7 @@ export function ReleaseDialog({ file, onClose }: { file: Releasable; onClose: ()
       }}
       onClose={onClose}
     >
-      <Notice tone="held">{file.warning}</Notice>
+      <Notice tone="warning">{file.warning}</Notice>
       <Notice tone="soft">It moves to Downloads, marked as from the web.</Notice>
     </HarmQuestion>
   );

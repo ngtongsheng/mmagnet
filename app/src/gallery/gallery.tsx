@@ -1,7 +1,7 @@
 // Every design part in every state, light beside dark, one section at a time: `gallery.html?section=JobRow`.
 // Vite only; it is not part of the build and reaches no backend.
 
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { PARTS } from "./parts.ts";
 import "../design/base.css";
@@ -14,11 +14,20 @@ const current = names.find((name) => name === asked) ?? names[0];
 const Section = PARTS[current];
 
 function Gallery() {
+  // `pnpm screenshots` waits for this mark.
+  useEffect(() => {
+    // Lays the page out, so that the fonts it uses start to load.
+    document.body.getBoundingClientRect();
+    void document.fonts.ready.then(() => {
+      document.documentElement.dataset.boardComplete = "true";
+    });
+  }, []);
+
   return (
     <>
       <nav className="gallery-nav">
         {names.map((name) => (
-          <a key={name} href={`?section=${name}`} aria-current={name === current && "page"}>
+          <a key={name} data-section={name} href={`?section=${name}`} aria-current={name === current && "page"}>
             {name}
           </a>
         ))}

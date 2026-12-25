@@ -47,7 +47,7 @@ export function DetailsActions({ jobId, actions, onFiles, onDelete }: DetailsAct
     <>
       {error && (
         <div role="alert">
-          <Notice>{error}</Notice>
+          <Notice tone="plain">{error}</Notice>
         </div>
       )}
       <div className="details-actions">

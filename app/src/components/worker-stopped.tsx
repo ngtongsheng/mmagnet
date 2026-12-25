@@ -25,7 +25,7 @@ export function WorkerStopped({ starting, onStart }: WorkerStoppedProps) {
           title="The background worker stopped."
           text="Downloads are on hold."
           label="Start again"
-          onPick={onStart}
+          onClick={onStart}
           disabled={starting}
         />
       </div>
@@ -34,7 +34,7 @@ export function WorkerStopped({ starting, onStart }: WorkerStoppedProps) {
   return (
     <Dialog
       title="The background worker stopped"
-      size="small"
+      size="narrow"
       onClose={close}
       actions={
         <>
@@ -47,7 +47,7 @@ export function WorkerStopped({ starting, onStart }: WorkerStoppedProps) {
         </>
       }
     >
-      <Notice>Downloads are on hold. Your queue and data are safe.</Notice>
+      <Notice tone="plain">Downloads are on hold. Your queue and data are safe.</Notice>
     </Dialog>
   );
 }

@@ -65,14 +65,14 @@ function summary(job: Job): string {
 }
 
 /** The large number: the speed while downloading, how far it got while it waits. */
-function figure(job: Job): { value: string; unit: string } | undefined {
+function figure(job: Job): { text: string; unit: string } | undefined {
   if (job.state === "downloading") {
-    const [value, unit] = formatSpeed(job.progress?.bytesPerSecond ?? 0).split(" ");
-    return { value, unit };
+    const [text, unit] = formatSpeed(job.progress?.bytesPerSecond ?? 0).split(" ");
+    return { text, unit };
   }
   const reached = job.progress ?? job.reached;
   if (job.state !== "queued" || !reached || reached.totalBytes === 0) return undefined;
-  return { value: String(Math.floor((reached.doneBytes / reached.totalBytes) * 100)), unit: "%" };
+  return { text: String(Math.floor((reached.doneBytes / reached.totalBytes) * 100)), unit: "%" };
 }
 
 /** A sentence about what happens to the job now. A download that does not move gets a title for it. */

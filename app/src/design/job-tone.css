@@ -5,31 +5,31 @@
 .ui-tone-held,
 .ui-tone-done {
   --tone-ink: var(--ink-on-state);
-  --tone-wash: var(--surface-wash);
+  --tone-wash: var(--wash-group);
   --action: var(--ink-on-state);
   --action-ink: var(--ink-on-action);
 }
 
 .ui-tone-downloading {
-  --tone-ground: var(--state-downloading);
+  --tone-ground: var(--status-downloading);
 }
 
 .ui-tone-checking {
-  --tone-ground: var(--state-checking);
+  --tone-ground: var(--status-checking);
 }
 
 .ui-tone-held {
-  --tone-ground: var(--state-held);
+  --tone-ground: var(--status-held);
 }
 
 .ui-tone-done {
-  --tone-ground: var(--state-done);
+  --tone-ground: var(--status-done);
 }
 
 .ui-tone-idle {
   --tone-ground: var(--track);
   --tone-ink: var(--ink);
-  --tone-wash: var(--surface-wash-idle);
+  --tone-wash: var(--wash-idle);
   --action: var(--ink);
   --action-ink: var(--ink-inverse);
 }

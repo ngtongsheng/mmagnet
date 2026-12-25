@@ -11,6 +11,6 @@
 
 /* Grey squares are quieter than the coloured ones. A chosen grey row turns its square white. */
 .ui-state-icon.ui-tone-idle {
-  background: var(--state-icon-idle, var(--neutral));
+  background: var(--status-icon-idle, var(--neutral));
   color: var(--ink-soft);
 }

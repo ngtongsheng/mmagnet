@@ -4,7 +4,7 @@
   width: 100%;
   height: 110px;
   border-radius: var(--radius-graph);
-  background: var(--tone-wash, var(--surface-wash));
+  background: var(--tone-wash, var(--wash-group));
 }
 
 .ui-speed-curve-area {

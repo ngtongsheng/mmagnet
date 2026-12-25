@@ -90,7 +90,7 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
         onConfirm={() => save(null)}
         onClose={() => setAsking(false)}
       >
-        <Notice>Downloads would go on over the normal connection and show your address.</Notice>
+        <Notice tone="plain">Downloads would go on over the normal connection and show your address.</Notice>
       </HarmQuestion>
     );
   }
@@ -117,7 +117,7 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <Notice>All traffic goes through one adapter, or none does.</Notice>
+      <Notice tone="plain">All traffic goes through one adapter, or none does.</Notice>
       <div className="vpn-adapters">
         <PickRow
           icon="close"
@@ -143,7 +143,7 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
       {/* A report is about the saved lock, so it is not shown beside another choice. */}
       {report && unchanged && (
         <div role="status">
-          <Notice title={report.title} tone={report.tone}>
+          <Notice title={report.title} tone={report.tone === "held" ? "warning" : report.tone}>
             {report.text}
           </Notice>
         </div>
@@ -152,7 +152,7 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
         .filter((problem) => problem !== undefined)
         .map((problem) => (
           <div key={problem} role="alert">
-            <Notice tone="held">{problem}</Notice>
+            <Notice tone="error">{problem}</Notice>
           </div>
         ))}
     </Dialog>

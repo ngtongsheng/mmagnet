@@ -69,7 +69,7 @@
 .ui-tick-row-badge {
   padding: 3px 9px;
   border-radius: var(--radius-mark);
-  background: var(--state-held);
+  background: var(--status-held);
   color: var(--ink-on-state);
   font-size: 13px;
   font-weight: var(--weight-action);
@@ -81,7 +81,7 @@
   color: var(--ink);
 }
 
-.ui-tick-row-size {
+.ui-tick-row-text {
   color: var(--ink-soft);
   text-align: right;
   white-space: nowrap;
