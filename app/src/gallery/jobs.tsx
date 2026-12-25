@@ -4,7 +4,6 @@ import { Card } from "../design/card.tsx";
 import { Checkpoint, type CheckpointStep } from "../design/checkpoint.tsx";
 import { JobRow } from "../design/job-row.tsx";
 import { JOB_TONES, type JobTone } from "../design/job-tone.ts";
-import { ProgressBar } from "../design/progress-bar.tsx";
 import { SpeedCurve } from "../design/speed-curve.tsx";
 import { StateIcon } from "../design/state-icon.tsx";
 import { TransferRow } from "../design/transfer-row.tsx";
@@ -25,23 +24,6 @@ export function StateIconStates() {
       </State>
       <State name="idle, over">
         <StateIcon tone="idle" icon="close" />
-      </State>
-    </States>
-  );
-}
-
-export function ProgressBarStates() {
-  return (
-    <States ground="surface">
-      {(["downloading", "idle"] as const).flatMap((tone) =>
-        [0, 0.62, 1].map((value) => (
-          <State key={`${tone} ${value}`} name={`${tone}, ${value}`} width={130}>
-            <ProgressBar label="Progress" tone={tone} value={value} />
-          </State>
-        )),
-      )}
-      <State name="no value: waiting" width={340}>
-        <ProgressBar label="Waiting" tone="downloading" />
       </State>
     </States>
   );

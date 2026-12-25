@@ -1,30 +1,12 @@
-// What is typed into, chosen from and ticked.
+// What is chosen from and ticked.
 
-import { useState } from "react";
+import { plug, shield } from "../design/icon.tsx";
 import { PickRow } from "../design/pick-row.tsx";
-import { TextField } from "../design/text-field.tsx";
 import { TickRow } from "../design/tick-row.tsx";
 import { State, States } from "./state.tsx";
 
 const LONG = "The.Complete.Public.Domain.Film.Collection.1920-1929.Remastered.2160p.HEVC-archive.example.torrent";
 const press = () => {};
-
-export function TextFieldStates() {
-  const [typed, setTyped] = useState("");
-  return (
-    <States ground="surface">
-      <State name="empty" width={550}>
-        <TextField label="Empty" value={typed} placeholder="Paste a magnet link" onChange={setTyped} />
-      </State>
-      <State name="with its label shown" width={550}>
-        <TextField label="SHA-256, if the site gives one" captioned value="" placeholder="Optional" onChange={press} />
-      </State>
-      <State name="read-only, too long" width={340}>
-        <TextField label="Read-only" value={`magnet:?xt=urn:btih:${"88594aaacbde40ef3e25".repeat(2)}`} />
-      </State>
-    </States>
-  );
-}
 
 export function PickRowStates() {
   return (
@@ -45,12 +27,12 @@ export function PickRowStates() {
       </State>
       {(["done", "idle"] as const).map((tone) => (
         <State key={tone} name={`selected, ${tone}`} width={550}>
-          <PickRow icon="shield" name="WireGuard" text="Connected" tone={tone} selected onPick={press} />
+          <PickRow icon={shield} name="WireGuard" text="Connected" tone={tone} selected onPick={press} />
         </State>
       ))}
       <State name="a reason at the right" width={550}>
         <PickRow
-          icon="plug"
+          icon={plug}
           name="WireGuard"
           text={'The VPN adapter "WireGuard" has no address.'}
           selected={false}

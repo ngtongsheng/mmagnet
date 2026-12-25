@@ -1,6 +1,6 @@
 // A running download in little room: its name, the time left and the bar.
 
-import { ProgressBar } from "./progress-bar.tsx";
+import { ProgressBar } from "@ngtongsheng/design-system";
 import "./base.css";
 import "./transfer-row.css";
 
@@ -20,7 +20,7 @@ export function TransferRow({ name, time, progress }: TransferRowProps) {
         {name}
       </span>
       <span className="ui-transfer-row-time">{time}</span>
-      <ProgressBar label={name} tone="downloading" value={progress} />
+      <ProgressBar label={name} value={progress} />
     </div>
   );
 }

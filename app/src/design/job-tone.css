@@ -7,7 +7,7 @@
   --tone-ink: var(--ink-on-state);
   --tone-wash: var(--wash-group);
   --action: var(--ink-on-state);
-  --action-ink: var(--ink-on-action);
+  --action-ink: var(--on-ink);
 }
 
 .ui-tone-downloading {

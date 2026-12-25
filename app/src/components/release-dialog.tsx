@@ -1,5 +1,6 @@
 // Whether a held file may leave quarantine after all, with the risk in words.
 
+import { Card } from "@ngtongsheng/design-system";
 import { releaseFile } from "../api.ts";
 import { Notice } from "../design/notice.tsx";
 import { HarmQuestion } from "./harm-question.tsx";
@@ -25,7 +26,9 @@ export function ReleaseDialog({ file, onClose }: { file: Releasable; onClose: ()
       }}
       onClose={onClose}
     >
-      <Notice tone="warning">{file.warning}</Notice>
+      <Card hue="coral">
+        <Notice tone="plain">{file.warning}</Notice>
+      </Card>
       <Notice tone="soft">It moves to Downloads, marked as from the web.</Notice>
     </HarmQuestion>
   );

@@ -1,12 +1,13 @@
 // Boxes, and what only stands in them.
 
-import { Button } from "../design/button.tsx";
+import { Button } from "@ngtongsheng/design-system";
 import { Card } from "../design/card.tsx";
 import { DropArea } from "../design/drop-area.tsx";
 import { EmptyArea } from "../design/empty-area.tsx";
 import { Figure } from "../design/figure.tsx";
 import { FileList } from "../design/file-list.tsx";
 import { Heading } from "../design/heading.tsx";
+import { shield } from "../design/icon.tsx";
 import { JOB_TONES } from "../design/job-tone.ts";
 import { Notice } from "../design/notice.tsx";
 import { NoticeBar } from "../design/notice-bar.tsx";
@@ -17,7 +18,7 @@ import { State, States } from "./state.tsx";
 const LONG = "The.Complete.Public.Domain.Film.Collection.1920-1929.Remastered.2160p.HEVC-archive.example.mkv";
 
 export function PanelStates() {
-  const actions = <Button tone="black">Open</Button>;
+  const actions = <Button size="small" label="Open" />;
   return (
     <States>
       <State name="with a figure">
@@ -47,8 +48,8 @@ export function CardStates() {
             <Card tone="group">A box on the coloured card</Card>
             <Card tone="divided">A part under a line</Card>
             <div className="gallery-row">
-              <Button tone="black">Open folder</Button>
-              <Button tone="white">Delete</Button>
+              <Button size="small" label="Open folder" />
+              <Button size="small" tone="white" label="Delete" />
             </div>
           </Card>
         </State>
@@ -84,20 +85,6 @@ export function NoticeStates() {
           <Notice tone="soft">Asking peers for the list, 12 seconds so far. Nothing is downloaded yet.</Notice>
         </Card>
       </State>
-      <State name="warning, on white" width={470}>
-        <Card tone="surface">
-          <Notice tone="warning">No virus scan has vouched for it.</Notice>
-        </Card>
-      </State>
-      {(["done", "warning", "plain"] as const).map((tone) => (
-        <State key={`box ${tone}`} name={`result box, ${tone}`} width={470}>
-          <Card tone="surface">
-            <Notice title="Your address is hidden" tone={tone}>
-              check.example sees 203.0.113.24, not 198.51.100.7.
-            </Notice>
-          </Card>
-        </State>
-      ))}
       {JOB_TONES.map((tone) => (
         <State key={tone} name={tone} width={340}>
           <Card tone={tone}>
@@ -118,7 +105,7 @@ export function NoticeBarStates() {
       {[false, true].map((disabled) => (
         <State key={String(disabled)} name={disabled ? "action off" : "with its action"} width={700}>
           <NoticeBar
-            icon="shield"
+            icon={shield}
             title="WireGuard is not connected."
             text="Downloads wait and go on by themselves."
             label="VPN lock"

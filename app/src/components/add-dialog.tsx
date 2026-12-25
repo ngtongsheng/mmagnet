@@ -1,7 +1,8 @@
 // Add: a magnet link or a .torrent file, the wait for its file list, and then the choice of files. A click outside the app
 // starts at the wait, or here with the reason if it was refused. Closing it drops whatever answer is still to come.
 
-import { useEffect, useRef, useState } from "react";
+import { Button, Dialog, ProgressBar, TextField } from "@ngtongsheng/design-system";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ageText } from "../age-text.ts";
 import {
   addJob,
@@ -14,14 +15,12 @@ import {
   type Suggestion,
   type WebPreview,
 } from "../api.ts";
-import { Button } from "../design/button.tsx";
-import { Dialog } from "../design/dialog.tsx";
+import { DialogError } from "../design/dialog-error.tsx";
 import { Heading } from "../design/heading.tsx";
 import { Notice } from "../design/notice.tsx";
 import { PickRow } from "../design/pick-row.tsx";
-import { ProgressBar } from "../design/progress-bar.tsx";
-import { TextField } from "../design/text-field.tsx";
 import { downloadLabel } from "../file-choice.ts";
+import { onEnter } from "../on-enter.ts";
 import { usePaste } from "../use-paste.ts";
 import { webLink } from "../web-link.ts";
 import { FilesDialog } from "./files-dialog.tsx";
@@ -119,36 +118,65 @@ export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDial
     );
   }
 
-  const submit = () => {
-    if (next && !busy) open(next);
-  };
+  return (
+    <AddForm
+      typed={typed}
+      onType={setTyped}
+      suggestions={suggestions}
+      chosenName={chosenName}
+      onChoose={setChosen}
+      busy={busy}
+      error={error}
+      onBrowse={() => open({ browse: null })}
+      onNext={next && !busy ? () => open(next) : undefined}
+      onClose={onClose}
+    />
+  );
+}
+
+interface AddFormProps {
+  typed: string;
+  onType: (typed: string) => void;
+  suggestions: Suggestion[];
+  chosenName: string | undefined;
+  onChoose: (name: string) => void;
+  busy: boolean;
+  error: string | undefined;
+  onBrowse: () => void;
+  /** Missing while there is nothing to go on with. */
+  onNext: (() => void) | undefined;
+  onClose: () => void;
+}
+
+/** Its own component, so that the focus moves to the link each time this dialog opens. */
+function AddForm(props: AddFormProps) {
+  const { typed, onType, suggestions, chosenName, onChoose, busy, error, onBrowse, onNext, onClose } = props;
+  const field = useRef<HTMLInputElement>(null);
+  // After the dialog's own effect, which runs first and takes the focus.
+  useLayoutEffect(() => field.current?.focus(), []);
 
   return (
     <Dialog
       title="Add"
-      size="large"
+      size="wide"
       onClose={onClose}
-      actions={
+      answers={
         <>
-          <Button tone="quiet" onClick={() => open({ browse: null })} disabled={busy}>
-            Browse
-          </Button>
-          <Button tone="quiet" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button tone="black" onClick={submit} disabled={!next || busy}>
-            Next
-          </Button>
+          <Button tone="quiet" label="Cancel" onClick={onClose} />
+          <Button tone="quiet" label="Browse" onClick={onBrowse} disabled={busy} />
+          <Button label="Next" onClick={onNext} disabled={!onNext} />
         </>
       }
     >
       <TextField
+        ref={field}
         label="Magnet link, web link or path of a .torrent file"
         value={typed}
         placeholder="Paste a link, or drop a file anywhere"
-        onChange={setTyped}
-        onEnter={submit}
-        focused
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(event) => onType(event.target.value)}
+        onKeyDown={onEnter(() => onNext?.())}
       />
       {suggestions.length > 0 && (
         <div className="add-suggestions">
@@ -160,16 +188,12 @@ export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDial
               name={name}
               text={ageText(age)}
               selected={name === chosenName}
-              onPick={() => setChosen(name)}
+              onPick={() => onChoose(name)}
             />
           ))}
         </div>
       )}
-      {error && (
-        <div role="alert">
-          <Notice tone="plain">{error}</Notice>
-        </div>
-      )}
+      {error && <DialogError>{error}</DialogError>}
     </Dialog>
   );
 }
@@ -195,16 +219,20 @@ function Loading({ typed, web, magnet, since, onClose }: LoadingProps) {
   return (
     <Dialog
       title={web ? "Web download" : "Getting the file list"}
-      size="large"
+      size="wide"
       onClose={onClose}
-      actions={
-        <Button tone="black" onClick={onClose}>
-          Cancel
-        </Button>
-      }
+      answers={<Button tone="quiet" label="Cancel" onClick={onClose} />}
     >
-      {(web || typed) && <TextField label={web || link ? "Link" : "Magnet link"} value={web ?? typed} />}
-      <ProgressBar label={web ? "Waiting for the site" : "Waiting for the file list"} tone="downloading" />
+      {(web || typed) && (
+        <TextField
+          label={web || link ? "Link" : "Magnet link"}
+          value={web ?? typed}
+          readOnly
+          spellCheck={false}
+          autoComplete="off"
+        />
+      )}
+      <ProgressBar label={web ? "Waiting for the site" : "Waiting for the file list"} />
       <Notice tone="soft">
         {web
           ? "Asking the site for the name and size. Nothing is downloaded yet."

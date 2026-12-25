@@ -122,7 +122,7 @@ function openAdd(state: NonNullable<typeof board.add>) {
         button("Next")()?.click();
         return completeWhen(the(".ui-tick-row"));
       }
-      const field = the(".ui-text-field")();
+      const field = the(".ds-field input")();
       if (state === "web") {
         if (field) type(field, "https://download.example.org/films/spring-open-movie.mp4");
         return whenThere(button("Next"), (next) => {
@@ -133,7 +133,7 @@ function openAdd(state: NonNullable<typeof board.add>) {
       if (field) type(field, "magnet:?xt=urn:btih:88594aaacbde40ef3e25…");
       whenThere(button("Next"), (next) => {
         next.click();
-        whenThere(the(".ui-progress:indeterminate"), () => {
+        whenThere(the(".ds-progress:indeterminate"), () => {
           // The picture shows a wait of 12 seconds.
           const now = Date.now;
           Date.now = () => now() + 12_000;

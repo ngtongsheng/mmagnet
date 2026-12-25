@@ -1,7 +1,7 @@
 // Something to tick: a file with its name, a warning and a remark if it has them and size, or a choice in words.
 
+import { Badge, Icon, Stack } from "@ngtongsheng/design-system";
 import { classNames } from "./class-names.ts";
-import { Icon } from "./icon.tsx";
 import "./base.css";
 import "./tick-row.css";
 
@@ -23,17 +23,17 @@ export function TickRow({ name, badge, note, text, on, onFlip }: TickRowProps) {
     <label className={classNames("ui-tick-row", text === undefined && "ui-tick-row-words")}>
       <span className="ui-tick-row-box">
         <input type="checkbox" checked={on} onChange={onFlip} />
-        {on && <Icon name="check" size={14} />}
+        {on && <Icon name="tick" size={14} />}
       </span>
       <span className="ui-tick-row-name" title={name}>
         {name}
       </span>
       {text !== undefined && (
         <>
-          <span className="ui-tick-row-badges">
-            {note && <span className="ui-tick-row-badge ui-tick-row-badge-note">{note}</span>}
-            {badge && <span className="ui-tick-row-badge">{badge}</span>}
-          </span>
+          <Stack as="span" direction="row" gap={8}>
+            {note && <Badge tone="ready">{note}</Badge>}
+            {badge && <Badge tone="failed">{badge}</Badge>}
+          </Stack>
           <span className="ui-tick-row-text">{text}</span>
         </>
       )}

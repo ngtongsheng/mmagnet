@@ -1,7 +1,7 @@
 // What the main screen says about a job: its tone, its filter, the words and numbers of its row.
 
+import type { IconName } from "@ngtongsheng/design-system";
 import type { Cause, Job, JobState } from "./api.ts";
-import type { IconName } from "./design/icon.tsx";
 import type { JobTone } from "./design/job-tone.ts";
 
 /** "all", or the jobs of one tone. A grey job shows only under "all". */

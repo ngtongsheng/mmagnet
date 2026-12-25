@@ -9,6 +9,11 @@
   color: var(--tone-ink);
 }
 
+.ui-state-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
 /* Grey squares are quieter than the coloured ones. A chosen grey row turns its square white. */
 .ui-state-icon.ui-tone-idle {
   background: var(--status-icon-idle, var(--neutral));

@@ -1,8 +1,8 @@
 // Magnet's own part of the bar: the state of the VPN lock, and the actions.
 
+import { Button } from "@ngtongsheng/design-system";
 import type { Vpn } from "../api.ts";
-import { Button } from "../design/button.tsx";
-import { IconButton } from "../design/icon-button.tsx";
+import { shield } from "../design/icon.tsx";
 import { StatusLine } from "../design/status-line.tsx";
 
 function VpnLine({ vpn }: { vpn: Vpn }) {
@@ -25,11 +25,17 @@ export function AppHeader({ vpn, onVpn, onSettings, onAdd }: AppHeaderProps) {
   return (
     <>
       {vpn && <VpnLine vpn={vpn} />}
-      <IconButton icon="shield" label="VPN lock" onClick={onVpn} disabled={!onVpn} />
-      <IconButton icon="settings" label="Settings" onClick={onSettings} disabled={!onSettings} />
-      <Button tone="black" onClick={onAdd} disabled={!onAdd}>
-        Add
-      </Button>
+      <Button iconOnly size="small" tone="quiet" icon={shield} label="VPN lock" onClick={onVpn} disabled={!onVpn} />
+      <Button
+        iconOnly
+        size="small"
+        tone="quiet"
+        icon="settings"
+        label="Settings"
+        onClick={onSettings}
+        disabled={!onSettings}
+      />
+      <Button size="small" label="Add" onClick={onAdd} disabled={!onAdd} />
     </>
   );
 }

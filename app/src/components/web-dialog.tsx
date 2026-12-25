@@ -1,13 +1,12 @@
 // A web download before it is added: the link, its one file, and the SHA-256 to compare if the site gives one.
 
+import { Button, Dialog, TextField } from "@ngtongsheng/design-system";
 import { useState } from "react";
 import { addWeb, problemText, type WebPreview } from "../api.ts";
-import { Button } from "../design/button.tsx";
-import { Dialog } from "../design/dialog.tsx";
-import { Notice } from "../design/notice.tsx";
-import { TextField } from "../design/text-field.tsx";
+import { DialogError } from "../design/dialog-error.tsx";
 import { TickRow } from "../design/tick-row.tsx";
 import { formatSize } from "../job-view.ts";
+import { onEnter } from "../on-enter.ts";
 
 interface WebDialogProps {
   /** Only shown: the Rust side keeps the link that is downloaded. */
@@ -38,21 +37,17 @@ export function WebDialog({ link, found, onAdded, onClose }: WebDialogProps) {
   return (
     <Dialog
       title="Web download"
-      size="large"
+      size="wide"
       onClose={onClose}
-      note="Same checks as a torrent"
-      actions={
+      hint="Same checks as a torrent"
+      answers={
         <>
-          <Button tone="quiet" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button tone="black" onClick={download} disabled={!ticked || busy}>
-            Download
-          </Button>
+          <Button tone="quiet" label="Cancel" onClick={onClose} />
+          <Button label="Download" onClick={download} disabled={!ticked || busy} />
         </>
       }
     >
-      <TextField label="Link" value={link} />
+      <TextField label="Link" value={link} readOnly spellCheck={false} autoComplete="off" />
       <div>
         <TickRow
           name={found.name}
@@ -67,14 +62,12 @@ export function WebDialog({ link, found, onAdded, onClose }: WebDialogProps) {
         captioned
         value={sha256}
         placeholder="Optional"
-        onChange={setSha256}
-        onEnter={download}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(event) => setSha256(event.target.value)}
+        onKeyDown={onEnter(download)}
       />
-      {error && (
-        <div role="alert">
-          <Notice tone="plain">{error}</Notice>
-        </div>
-      )}
+      {error && <DialogError>{error}</DialogError>}
     </Dialog>
   );
 }

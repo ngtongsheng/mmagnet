@@ -1,10 +1,9 @@
 // The choice of files, for a torrent that is about to be added and for a job.
 
+import { Button, Dialog } from "@ngtongsheng/design-system";
 import { useEffect, useState } from "react";
 import { type Offer, problemText } from "../api.ts";
-import { Button } from "../design/button.tsx";
-import { Dialog } from "../design/dialog.tsx";
-import { Notice } from "../design/notice.tsx";
+import { DialogError } from "../design/dialog-error.tsx";
 import { TickRow } from "../design/tick-row.tsx";
 import {
   ALL_ROW_OVER,
@@ -63,15 +62,11 @@ export function FilesDialog({ offer, picked, label, guarded = false, onConfirm, 
       title={offer.name}
       size="wide"
       onClose={onClose}
-      note={choiceSummary(files, ticked, offer.freeBytes)}
-      actions={
+      hint={choiceSummary(files, ticked, offer.freeBytes)}
+      answers={
         <>
-          <Button tone="quiet" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button tone="black" onClick={confirm} disabled={busy || waiting || chosen.length === 0}>
-            {label(chosen.length)}
-          </Button>
+          <Button tone="quiet" label="Cancel" onClick={onClose} />
+          <Button label={label(chosen.length)} onClick={confirm} disabled={busy || waiting || chosen.length === 0} />
         </>
       }
     >
@@ -96,11 +91,7 @@ export function FilesDialog({ offer, picked, label, guarded = false, onConfirm, 
           />
         ))}
       </div>
-      {error && (
-        <div role="alert">
-          <Notice tone="plain">{error}</Notice>
-        </div>
-      )}
+      {error && <DialogError>{error}</DialogError>}
     </Dialog>
   );
 }

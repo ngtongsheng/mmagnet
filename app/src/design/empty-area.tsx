@@ -1,6 +1,6 @@
 // Where the list is when there is nothing in it. All of it can be clicked.
 
-import { Icon } from "./icon.tsx";
+import { Icon } from "@ngtongsheng/design-system";
 import "./base.css";
 import "./empty-area.css";
 

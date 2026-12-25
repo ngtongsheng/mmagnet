@@ -1,7 +1,8 @@
 // One of the cards over the list: how many jobs, of which state, and the filter that shows them.
 
+import type { IconSlot } from "@ngtongsheng/design-system";
 import { classNames } from "./class-names.ts";
-import { Icon, type IconName } from "./icon.tsx";
+import { drawn } from "./icon.tsx";
 import type { JobTone } from "./job-tone.ts";
 import "./base.css";
 import "./job-tone.css";
@@ -12,7 +13,7 @@ interface FilterCardProps {
   count: number;
   /** `idle` is white: the card for all jobs. */
   tone: JobTone;
-  icon: IconName;
+  icon: IconSlot;
   /** The list shows these jobs. */
   on: boolean;
   onPick: () => void;
@@ -28,7 +29,7 @@ export function FilterCard({ label, count, tone, icon, on, onPick }: FilterCardP
     >
       <span className="ui-filter-card-count">{count}</span>
       <span className="ui-filter-card-label">{label}</span>
-      <Icon name={icon} size={20} />
+      {drawn(icon)}
     </button>
   );
 }

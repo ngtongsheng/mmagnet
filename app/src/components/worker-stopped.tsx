@@ -1,9 +1,8 @@
 // No background worker answers and none could be started: a dialog, and once that is closed, a bar. It is mounted while
 // that lasts, so the next time starts with the dialog again.
 
+import { Button, Dialog } from "@ngtongsheng/design-system";
 import { useState } from "react";
-import { Button } from "../design/button.tsx";
-import { Dialog } from "../design/dialog.tsx";
 import { Notice } from "../design/notice.tsx";
 import { NoticeBar } from "../design/notice-bar.tsx";
 
@@ -34,16 +33,11 @@ export function WorkerStopped({ starting, onStart }: WorkerStoppedProps) {
   return (
     <Dialog
       title="The background worker stopped"
-      size="narrow"
       onClose={close}
-      actions={
+      answers={
         <>
-          <Button tone="quiet" onClick={close}>
-            Close
-          </Button>
-          <Button tone="black" onClick={onStart} disabled={starting}>
-            Start again
-          </Button>
+          <Button tone="quiet" label="Close" onClick={close} />
+          <Button label="Start again" onClick={onStart} disabled={starting} />
         </>
       }
     >

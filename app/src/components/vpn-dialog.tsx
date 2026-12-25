@@ -1,6 +1,7 @@
 // The VPN lock: "Off" and the adapters to choose from, Save, and the check of what outsiders see. Nothing is saved
 // before Save, and nobody is asked before Check.
 
+import { Button, Card, Dialog } from "@ngtongsheng/design-system";
 import { useEffect, useState } from "react";
 import {
   type Adapter,
@@ -11,12 +12,15 @@ import {
   type VpnChoices,
   vpnChoices,
 } from "../api.ts";
-import { Button } from "../design/button.tsx";
-import { Dialog } from "../design/dialog.tsx";
+import { DialogError } from "../design/dialog-error.tsx";
+import { plug, shield } from "../design/icon.tsx";
 import { Notice } from "../design/notice.tsx";
 import { PickRow } from "../design/pick-row.tsx";
 import { HarmQuestion } from "./harm-question.tsx";
 import "./vpn-dialog.css";
+
+/** A check that could not tell stays white. */
+const REPORT_HUES = { done: "green", held: "coral", plain: undefined } as const;
 
 const status = ({ connected, problem }: Adapter) => (connected ? (problem ?? "Connected") : "Not connected");
 
@@ -100,20 +104,19 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog
       title="VPN lock"
-      size="large"
+      size="wide"
       onClose={onClose}
       locked={busy}
-      actions={
+      answers={
         <>
-          <Button tone="quiet" onClick={check} disabled={!unchanged || checking || busy}>
-            {report ? "Check again" : "Check"}
-          </Button>
-          <Button tone="quiet" onClick={onClose} disabled={busy}>
-            {hasSaved ? "Close" : "Cancel"}
-          </Button>
-          <Button tone="black" onClick={press} disabled={!choices || busy}>
-            Save
-          </Button>
+          <Button tone="quiet" label={hasSaved ? "Close" : "Cancel"} onClick={onClose} disabled={busy} />
+          <Button
+            tone="quiet"
+            label={report ? "Check again" : "Check"}
+            onClick={check}
+            disabled={!unchanged || checking || busy}
+          />
+          <Button label="Save" onClick={press} disabled={!choices || busy} />
         </>
       }
     >
@@ -130,7 +133,7 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
         {choices?.adapters.map((adapter) => (
           <PickRow
             key={adapter.name}
-            icon={adapter.name === chosen ? "shield" : "plug"}
+            icon={adapter.name === chosen ? shield : plug}
             name={adapter.name}
             text={status(adapter)}
             tone="done"
@@ -143,17 +146,15 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
       {/* A report is about the saved lock, so it is not shown beside another choice. */}
       {report && unchanged && (
         <div role="status">
-          <Notice title={report.title} tone={report.tone === "held" ? "warning" : report.tone}>
-            {report.text}
-          </Notice>
+          <Card hue={REPORT_HUES[report.tone]} title={report.title}>
+            <Notice tone="plain">{report.text}</Notice>
+          </Card>
         </div>
       )}
       {[warning, checkProblem]
         .filter((problem) => problem !== undefined)
         .map((problem) => (
-          <div key={problem} role="alert">
-            <Notice tone="error">{problem}</Notice>
-          </div>
+          <DialogError key={problem}>{problem}</DialogError>
         ))}
     </Dialog>
   );

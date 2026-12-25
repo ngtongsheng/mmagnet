@@ -1,9 +1,9 @@
 // The checks of the job's files, and the files that are in Downloads.
 
+import { Button } from "@ngtongsheng/design-system";
 import { Fragment } from "react";
 import type { Job } from "../api.ts";
 import { type CheckBlock, checkBlocks } from "../checkpoint.ts";
-import { Button } from "../design/button.tsx";
 import { Card } from "../design/card.tsx";
 import { Checkpoint } from "../design/checkpoint.tsx";
 import { FileList } from "../design/file-list.tsx";
@@ -29,14 +29,8 @@ function HeldActions({ jobId, index, reason, onDelete, onRelease }: HeldActionsP
   if (reason === "missing") return null;
   return (
     <div className="details-actions">
-      <Button tone="black" onClick={onDelete}>
-        Delete file
-      </Button>
-      {onRelease && (
-        <Button tone="white" onClick={onRelease}>
-          Release anyway
-        </Button>
-      )}
+      <Button size="small" label="Delete file" onClick={onDelete} />
+      {onRelease && <Button size="small" tone="white" label="Release anyway" onClick={onRelease} />}
       <CopyHash key={`${jobId}-${index}`} jobId={jobId} index={index} />
     </div>
   );

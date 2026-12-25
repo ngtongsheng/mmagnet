@@ -1,13 +1,13 @@
 // Settings: the limits, downloads at once, keeping the PC awake, and whether links and .torrent files open mmagnet.
 // Done saves what was changed, Escape saves nothing.
 
+import { Button, Dialog, Stack, Switch } from "@ngtongsheng/design-system";
 import { useCallback, useEffect, useState } from "react";
 import { problemText, readSettings, type Settings, saveSettings } from "../api.ts";
-import { Button } from "../design/button.tsx";
-import { Dialog } from "../design/dialog.tsx";
+import { DialogError } from "../design/dialog-error.tsx";
 import { Notice } from "../design/notice.tsx";
+import { SettingRow } from "../design/setting-row.tsx";
 import { Stepper } from "../design/stepper.tsx";
-import { Switch } from "../design/switch.tsx";
 import {
   downloadText,
   readDownload,
@@ -83,18 +83,17 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     setBusy(false);
   };
 
+  const awakeLabel = "Keep the PC awake while downloading";
+  const linksLabel = "Open magnet links and .torrent files";
+
   return (
     <Dialog
       title="Settings"
       onClose={onClose}
       locked={busy}
-      actions={
-        <Button tone="black" onClick={done} disabled={busy || invalid.length > 0}>
-          Done
-        </Button>
-      }
+      answers={<Button label="Done" onClick={done} disabled={busy || invalid.length > 0} />}
     >
-      <div>
+      <Stack gap={8}>
         <Stepper
           label="Download limit"
           value={download}
@@ -123,29 +122,24 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           onChange={setActive}
           onStep={(direction) => setActive(String(stepActive(count ?? settings?.maxActive ?? 1, direction)))}
         />
-        <Switch
-          label="Keep the PC awake while downloading"
-          on={awake}
-          onFlip={() => setAwake(!awake)}
-          disabled={!settings || busy}
-        />
-        <Switch
-          label="Open magnet links and .torrent files"
-          on={links}
-          onFlip={() => setLinks(!links)}
-          disabled={settings?.links == null || busy}
-        />
-      </div>
+        <SettingRow label={awakeLabel}>
+          <Switch label={awakeLabel} on={awake} onFlip={() => setAwake(!awake)} disabled={!settings || busy} />
+        </SettingRow>
+        <SettingRow label={linksLabel}>
+          <Switch
+            label={linksLabel}
+            on={links}
+            onFlip={() => setLinks(!links)}
+            disabled={settings?.links == null || busy}
+          />
+        </SettingRow>
+      </Stack>
       {[...invalid, ...sentences].map((sentence) => (
         <Notice key={sentence} tone="soft">
           {sentence}
         </Notice>
       ))}
-      {error && (
-        <div role="alert">
-          <Notice tone="error">{error}</Notice>
-        </div>
-      )}
+      {error && <DialogError>{error}</DialogError>}
     </Dialog>
   );
 }

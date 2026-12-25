@@ -47,4 +47,6 @@
 
 .ui-filter-card svg {
   flex: none;
+  width: 20px;
+  height: 20px;
 }

@@ -1,6 +1,8 @@
 .ui-notice-bar {
   --ring: var(--action);
 
+  /* A hue looks the same in both themes, so the button on it takes its light value. */
+  color-scheme: light;
   display: flex;
   flex: none;
   align-items: center;
@@ -12,8 +14,10 @@
   font-size: var(--text-name);
 }
 
-.ui-notice-bar svg {
+.ui-notice-bar > svg {
   flex: none;
+  width: 22px;
+  height: 22px;
 }
 
 .ui-notice-bar-title {

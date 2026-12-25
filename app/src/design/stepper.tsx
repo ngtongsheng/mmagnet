@@ -1,6 +1,7 @@
-// A number of a setting between a minus and a plus button: the row's words at the left, the value typed in place.
+// A number of a setting between a minus and a plus button, typed in place.
 
-import { Icon } from "./icon.tsx";
+import { Button } from "@ngtongsheng/design-system";
+import { SettingRow } from "./setting-row.tsx";
 import "./base.css";
 import "./stepper.css";
 
@@ -20,20 +21,19 @@ interface StepperProps {
 
 export function Stepper({ label, value, invalid, disabled, onChange, onStep, onLeave }: StepperProps) {
   const button = (direction: 1 | -1) => (
-    <button
-      type="button"
-      className="ui-stepper-button"
-      aria-label={`${label} ${direction === 1 ? "up" : "down"}`}
+    <Button
+      iconOnly
+      size="small"
+      tone="quiet"
+      icon={direction === 1 ? "plus" : "minus"}
+      label={`${label} ${direction === 1 ? "up" : "down"}`}
       disabled={disabled}
       onClick={() => onStep(direction)}
-    >
-      <Icon name={direction === 1 ? "plus" : "minus"} size={16} />
-    </button>
+    />
   );
 
   return (
-    <div className="ui-stepper">
-      <span className="ui-stepper-label">{label}</span>
+    <SettingRow label={label}>
       {button(-1)}
       <input
         type="text"
@@ -54,6 +54,6 @@ export function Stepper({ label, value, invalid, disabled, onChange, onStep, onL
         }}
       />
       {button(1)}
-    </div>
+    </SettingRow>
   );
 }

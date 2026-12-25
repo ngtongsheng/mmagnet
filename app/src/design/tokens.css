@@ -34,9 +34,7 @@
   --status-held: var(--coral);
   --status-done: var(--green);
   --ink-on-state: var(--on-hue);
-  --ink-on-action: #ffffff; /* not --on-ink: the old parts keep the dark theme on a state colour */
   --wash-group: rgb(255 255 255 / 45%);
-  --shadow-dialog: rgb(0 0 0 / 30%);
   --connected: var(--green-mark);
   --text-label: var(--text-body);
   --text-name: var(--text-body);
@@ -50,7 +48,6 @@
   --radius-filter: var(--radius-group);
   --pad-window: var(--space-16);
   --pad-window-top: var(--space-8);
-  --size-setting: var(--size-control);
   --gap-hair: var(--space-8);
   --gap-rows: var(--space-8);
   --gap-text: var(--space-8);

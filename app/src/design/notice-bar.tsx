@@ -1,13 +1,13 @@
 // A bar across the window that says something holds everything up, with the one thing to do about it.
 
-import { Button } from "./button.tsx";
-import { Icon, type IconName } from "./icon.tsx";
+import { Button, type IconSlot } from "@ngtongsheng/design-system";
+import { drawn } from "./icon.tsx";
 import "./base.css";
 import "./job-tone.css";
 import "./notice-bar.css";
 
 interface NoticeBarProps {
-  icon: IconName;
+  icon: IconSlot;
   /** What is wrong, in bold. */
   title: string;
   text: string;
@@ -20,12 +20,10 @@ interface NoticeBarProps {
 export function NoticeBar({ icon, title, text, label, onClick, disabled }: NoticeBarProps) {
   return (
     <div className="ui-notice-bar ui-tone-held">
-      <Icon name={icon} size={22} />
+      {drawn(icon)}
       <strong className="ui-notice-bar-title">{title}</strong>
       <span className="ui-notice-bar-text">{text}</span>
-      <Button tone="black" onClick={onClick} disabled={disabled}>
-        {label}
-      </Button>
+      <Button label={label} size="small" onClick={onClick} disabled={disabled} />
     </div>
   );
 }

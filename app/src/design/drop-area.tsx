@@ -1,7 +1,7 @@
 // Over the whole window while a file is dragged onto it. It is in the top layer, so it also covers an open dialog.
 
+import { Icon } from "@ngtongsheng/design-system";
 import { useLayoutEffect, useRef } from "react";
-import { Icon } from "./icon.tsx";
 import "./base.css";
 import "./drop-area.css";
 

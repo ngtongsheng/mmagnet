@@ -35,3 +35,8 @@
   background: var(--tone-ground);
   color: var(--tone-ink);
 }
+
+/* A hue looks the same in both themes, so what lies on one takes its light value. */
+.ui-card-job:not(.ui-tone-idle) {
+  color-scheme: light;
+}

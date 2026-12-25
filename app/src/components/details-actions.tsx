@@ -1,8 +1,8 @@
 // The buttons at the bottom of the panel. A command that fails says why above them.
 
+import { Button } from "@ngtongsheng/design-system";
 import { useEffect, useRef, useState } from "react";
 import { type JobChoice, jobFiles, problemText, runJobCommand } from "../api.ts";
-import { Button } from "../design/button.tsx";
 import { Notice } from "../design/notice.tsx";
 import type { JobAction } from "../details-view.ts";
 
@@ -15,7 +15,7 @@ interface DetailsActionsProps {
 }
 
 export function DetailsActions({ jobId, actions, onFiles, onDelete }: DetailsActionsProps) {
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<JobAction["command"]>();
   const [error, setError] = useState<string>();
   // Another job may be chosen before the file list arrives; then no dialog opens.
   const here = useRef(true);
@@ -28,7 +28,7 @@ export function DetailsActions({ jobId, actions, onFiles, onDelete }: DetailsAct
 
   const run = async (command: NonNullable<JobAction["command"]>) => {
     if (command === "delete") return onDelete();
-    setBusy(true);
+    setRunning(command);
     setError(undefined);
     try {
       if (command === "files") {
@@ -40,7 +40,7 @@ export function DetailsActions({ jobId, actions, onFiles, onDelete }: DetailsAct
     } catch (reason) {
       setError(problemText(reason));
     }
-    setBusy(false);
+    setRunning(undefined);
   };
 
   return (
@@ -54,12 +54,14 @@ export function DetailsActions({ jobId, actions, onFiles, onDelete }: DetailsAct
         {actions.map(({ label, command }, at) => (
           <Button
             key={label}
+            label={label}
+            size="small"
             tone={command && at === 0 ? "black" : "white"}
-            disabled={!command || busy}
+            // Busy, not disabled: the button keeps the focus, so a dialog that its command opens can give it back.
+            busy={running !== undefined && running === command}
+            disabled={!command || (running !== undefined && running !== command)}
             onClick={command && (() => run(command))}
-          >
-            {label}
-          </Button>
+          />
         ))}
       </div>
     </>

@@ -1,7 +1,7 @@
 // The checks a file passes before it leaves quarantine, each with its mark and a word.
 
+import { Icon } from "@ngtongsheng/design-system";
 import { Card } from "./card.tsx";
-import { Icon } from "./icon.tsx";
 import "./base.css";
 import "./checkpoint.css";
 
@@ -16,7 +16,7 @@ interface CheckpointProps {
   steps: CheckpointStep[];
 }
 
-const MARKS = { open: null, running: null, passed: "check", failed: "close" } as const;
+const MARKS = { open: null, running: null, passed: "tick", failed: "close" } as const;
 
 export function Checkpoint({ steps }: CheckpointProps) {
   return (

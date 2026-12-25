@@ -31,6 +31,11 @@
   background: var(--neutral);
 }
 
+.ui-pick-row-mark svg {
+  width: 16px;
+  height: 16px;
+}
+
 .ui-pick-row[aria-current="true"] .ui-pick-row-mark {
   background: var(--status-downloading);
   color: var(--ink-on-state);

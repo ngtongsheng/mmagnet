@@ -1,0 +1,4 @@
+/* A sentence may hold a stranger's name, so it breaks anywhere. */
+.ui-dialog-error {
+  overflow-wrap: anywhere;
+}

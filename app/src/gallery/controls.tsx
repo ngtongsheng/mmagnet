@@ -1,88 +1,41 @@
-// Things that are pressed, and the icons on them.
+// Things that are pressed or set, and the errors they end in.
 
-import { Button } from "../design/button.tsx";
-import { Card } from "../design/card.tsx";
+import { Switch } from "@ngtongsheng/design-system";
+import { DialogError } from "../design/dialog-error.tsx";
 import { FilterCard } from "../design/filter-card.tsx";
-import { ICON_NAMES, Icon } from "../design/icon.tsx";
-import { IconButton } from "../design/icon-button.tsx";
 import { JOB_TONES, TONE_ICON } from "../design/job-tone.ts";
+import { SettingRow } from "../design/setting-row.tsx";
 import { Stepper } from "../design/stepper.tsx";
-import { Switch } from "../design/switch.tsx";
 import { State, States } from "./state.tsx";
 
 const press = () => {};
 
-export function IconStates() {
-  return (
-    <States ground="surface">
-      {ICON_NAMES.map((name) => (
-        <State key={name} name={name}>
-          <Icon name={name} size={24} />
-        </State>
-      ))}
-    </States>
-  );
-}
-
-function Buttons() {
-  return (
-    <div className="gallery-row">
-      <Button tone="black">Pause</Button>
-      <Button tone="white">Files</Button>
-      <Button tone="quiet">Close</Button>
-      <Button tone="danger">Release</Button>
-      <Button tone="black" disabled>
-        Delete file
-      </Button>
-      <Button tone="white" disabled>
-        Delete
-      </Button>
-      <Button tone="quiet" disabled>
-        Close
-      </Button>
-      <Button tone="danger" disabled>
-        Release
-      </Button>
-    </div>
-  );
-}
-
-export function ButtonStates() {
-  return (
-    <>
-      <States>
-        <State name="on the page">
-          <Buttons />
-        </State>
-      </States>
-      <States ground="surface">
-        <State name="on the white card">
-          <Buttons />
-        </State>
-      </States>
-      <States>
-        {JOB_TONES.map((tone) => (
-          <State key={tone} name={tone}>
-            <Card tone={tone}>
-              <Buttons />
-            </Card>
-          </State>
-        ))}
-      </States>
-    </>
-  );
-}
-
-export function SwitchStates() {
+export function SettingRowStates() {
+  const label = "Open magnet links and .torrent files";
   return (
     <States ground="surface">
       {[true, false].flatMap((on) =>
         [false, true].map((disabled) => (
-          <State key={`${on} ${disabled}`} name={`${on ? "on" : "off"}${disabled ? ", disabled" : ""}`} width={510}>
-            <Switch label="Open magnet links and .torrent files" on={on} disabled={disabled} onFlip={press} />
+          <State key={`${on} ${disabled}`} name={`${on ? "on" : "off"}${disabled ? ", disabled" : ""}`} width={348}>
+            <SettingRow label={label}>
+              <Switch label={label} on={on} disabled={disabled} onFlip={press} />
+            </SettingRow>
           </State>
         )),
       )}
+    </States>
+  );
+}
+
+export function DialogErrorStates() {
+  return (
+    <States ground="surface">
+      <State name="a sentence" width={348}>
+        <DialogError>The worker did not answer.</DialogError>
+      </State>
+      <State name="a long path" width={348}>
+        <DialogError>{`Cannot read C:/Downloads/${"Unbroken_name_from_a_stranger.".repeat(3)}torrent`}</DialogError>
+      </State>
     </States>
   );
 }
@@ -97,7 +50,7 @@ export function StepperStates() {
         { name: "invalid", value: "15 KB/s", invalid: true },
         { name: "disabled", value: "", disabled: true },
       ].map(({ name, value, invalid, disabled }) => (
-        <State key={name} name={name} width={510}>
+        <State key={name} name={name} width={348}>
           <Stepper
             label="Upload limit"
             value={value}
@@ -108,28 +61,6 @@ export function StepperStates() {
           />
         </State>
       ))}
-    </States>
-  );
-}
-
-export function IconButtonStates() {
-  return (
-    <States>
-      <State name="header">
-        <div className="gallery-row">
-          <IconButton icon="shield" label="VPN lock" />
-          <IconButton icon="settings" label="Settings" />
-          <IconButton icon="settings" label="Settings, disabled" disabled />
-        </div>
-      </State>
-      <State name="window, small">
-        <div className="gallery-row">
-          <IconButton icon="minimise" label="Minimise" size="small" />
-          <IconButton icon="maximise" label="Maximise" size="small" />
-          <IconButton icon="close" label="Close" size="small" />
-          <IconButton icon="close" label="Close, disabled" size="small" disabled />
-        </div>
-      </State>
     </States>
   );
 }
