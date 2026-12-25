@@ -33,7 +33,7 @@ pub struct Notification {
 pub struct Notifier(pub Arc<dyn Fn(Notification) + Send + Sync>);
 
 impl Notifier {
-    /// Shows nothing on Linux, nor in an install that `RSMAGNET_HOME` moved: tests and temporary
+    /// Shows nothing on Linux, nor in an install that `MMAGNET_HOME` moved: tests and temporary
     /// installs must neither notify nor touch the registry.
     pub fn this_pc() -> Self {
         #[cfg(windows)]
@@ -55,11 +55,11 @@ pub(super) mod toast {
     use super::Notification;
     use crate::registry::{failure, reg};
 
-    /// Our own, so Windows names rsmagnet as the sender and can turn its notifications off.
-    const APP_ID: &str = "rsmagnet";
+    /// Our own, so Windows names mmagnet as the sender and can turn its notifications off.
+    const APP_ID: &str = "mmagnet";
 
     pub(in crate::worker) fn show(notification: &Notification) -> anyhow::Result<()> {
-        register().context("cannot register rsmagnet for notifications")?;
+        register().context("cannot register mmagnet for notifications")?;
         let mut toast = Toast::new(APP_ID).title(&notification.title);
         let mut lines = notification.lines.iter();
         if let Some(line) = lines.next() {
@@ -149,7 +149,7 @@ impl<S: Scanner + 'static> Worker<S> {
                 let held = job.files.iter().filter(|file| is_held(&file.state)).count();
                 let files = if held == 1 { "file" } else { "files" };
                 let title = format!("{held} {files} held back");
-                self.tell(job, &title, Some("open rsmagnet to decide"));
+                self.tell(job, &title, Some("open mmagnet to decide"));
             }
             JobState::Failed => self.tell(job, "Download failed", job.detail.as_deref()),
             JobState::Rejected => self.tell(job, "Download rejected", job.detail.as_deref()),

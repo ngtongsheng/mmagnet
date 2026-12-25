@@ -430,7 +430,7 @@ fn endpoint(config: &Config) -> io::Result<Name<'static>> {
     // Hashed because a pipe name can hold neither a backslash nor a long path.
     let mut hasher = DefaultHasher::new();
     config.state_dir.hash(&mut hasher);
-    format!("rsmagnet-{:016x}", hasher.finish()).to_ns_name::<GenericNamespaced>()
+    format!("mmagnet-{:016x}", hasher.finish()).to_ns_name::<GenericNamespaced>()
 }
 
 #[cfg(unix)]

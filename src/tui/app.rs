@@ -4,8 +4,8 @@
 use std::mem;
 use std::path::PathBuf;
 
-use rsmagnet::worker::ipc::{JobStatus, Request, Response, Source};
-use rsmagnet::worker::queue::{FileState, JobFile, JobState};
+use mmagnet::worker::ipc::{JobStatus, Request, Response, Source};
+use mmagnet::worker::queue::{FileState, JobFile, JobState};
 
 use super::field::Caret;
 use super::file_tree::FileTree;

@@ -1,7 +1,7 @@
 //! The text of a one-line text field and the caret in it.
 
+use mmagnet::text::printable;
 use ratatui::text::Span;
-use rsmagnet::text::printable;
 
 use super::text::leading;
 

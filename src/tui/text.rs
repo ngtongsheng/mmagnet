@@ -1,7 +1,7 @@
 //! Fits text from strangers onto the screen.
 
+use mmagnet::text::printable;
 use ratatui::text::{Line, Span};
-use rsmagnet::text::printable;
 
 /// Text on one line, without hidden characters. Runs of spaces become one, so none can push the end
 /// of a name out of sight.

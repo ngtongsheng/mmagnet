@@ -2,7 +2,7 @@
 # $SevenZip (may be empty) and $Keep, and calls Assert-NoQBittorrent before it writes anything.
 
 $repository = Split-Path $PSScriptRoot
-$root = Join-Path $env:TEMP 'rsmagnet-benchmark'
+$root = Join-Path $env:TEMP 'mmagnet-benchmark'
 $work = Join-Path $root 'work'
 $installer = Join-Path $root 'installer'
 $unpacked = Join-Path $root 'qbittorrent'
@@ -120,7 +120,7 @@ function Start-Program($file, $arguments, [hashtable]$variables) {
     Add-Started ([Diagnostics.Process]::Start($info))
 }
 
-# One part of tests/speed.rs, told what to do by variables named RSMAGNET_SPEED_*.
+# One part of tests/speed.rs, told what to do by variables named MMAGNET_SPEED_*.
 function Start-Part($part, [hashtable]$variables) {
     Start-Program $speed "--exact $part --ignored --nocapture" $variables
 }

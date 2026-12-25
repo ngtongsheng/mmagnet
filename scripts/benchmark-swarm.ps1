@@ -1,14 +1,14 @@
-# Compares how long rsmagnet and qBittorrent take for the same real, legal torrents from their public swarms,
+# Compares how long mmagnet and qBittorrent take for the same real, legal torrents from their public swarms,
 # in pairs that run one after the other. Both get the same .torrent file without its web seeds, the same
 # connection, no forwarded port, a 100 KiB/s upload cap and a new profile; qBittorrent has DHT, PeX, uTP and
-# encryption on and is otherwise at its defaults. rsmagnet's side is the `swarm` part of tests/speed.rs: its
+# encryption on and is otherwise at its defaults. mmagnet's side is the `swarm` part of tests/speed.rs: its
 # worker on the public network, with the engine's lines about peers in a log. qBittorrent is not installed, as
 # in scripts/benchmark.ps1. What is downloaded is deleted at once; the results stay in the results folder.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/benchmark-swarm.ps1 -SevenZip <path to 7z.exe>
 #
 # A pair is thrown away, and run once more, only if a program did not start, the PC was not quiet before a
-# run (less than 4 GiB free, 50 % CPU load or more, a build, or a download of the user's own rsmagnet), or
+# run (less than 4 GiB free, 50 % CPU load or more, a build, or a download of the user's own mmagnet), or
 # the network was down. A run that does not finish counts as "not finished".
 param(
     [string]$SevenZip,
@@ -23,7 +23,7 @@ param(
     [long]$BudgetBytes = 18e9,
     [long]$UsedBytes = 0,
     [switch]$Keep,
-    [string]$Results = (Join-Path $env:TEMP "rsmagnet-swarm-$(Get-Date -Format yyyyMMdd-HHmmss)")
+    [string]$Results = (Join-Path $env:TEMP "mmagnet-swarm-$(Get-Date -Format yyyyMMdd-HHmmss)")
 )
 
 $ErrorActionPreference = 'Stop'
@@ -101,7 +101,7 @@ function Test-Network {
 
 # Read from its file, so that nothing starts or talks to the user's own worker.
 function Test-OwnerIdle {
-    $queue = Join-Path $env:LOCALAPPDATA 'rsmagnet\state\jobs.json'
+    $queue = Join-Path $env:LOCALAPPDATA 'mmagnet\state\jobs.json'
     if (-not (Test-Path -LiteralPath $queue)) { return $true }
     $jobs = Get-Content -Raw -LiteralPath $queue | ConvertFrom-Json
     -not @($jobs | Where-Object { $_ -and $_.state -in 'fetching', 'downloading', 'checking' })
@@ -141,14 +141,14 @@ function Read-Lines($log) {
     $whole.Split("`n") | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }
 }
 
-function Measure-Rsmagnet($folder, $torrent, $run) {
+function Measure-Mmagnet($folder, $torrent, $run) {
     $install = Join-Path $folder 'home'
     New-Item -ItemType Directory $install | Out-Null
     # So that the whole image is picked. The upload cap of 100 KiB/s is the default.
     'allowlist = ["iso", "xz"]' | Set-Content -Encoding Ascii (Join-Path $install 'config.toml')
     $log = @{ Path = Join-Path $folder 'swarm.log'; At = 0 }
-    $process = Start-Part 'swarm' @{ RSMAGNET_HOME = $install; RSMAGNET_SPEED_TORRENT = $torrent.File
-        RSMAGNET_SPEED_LOG = $log.Path }
+    $process = Start-Part 'swarm' @{ MMAGNET_HOME = $install; MMAGNET_SPEED_TORRENT = $torrent.File
+        MMAGNET_SPEED_LOG = $log.Path }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $added = $null
     while ($true) {
@@ -170,7 +170,7 @@ function Measure-Rsmagnet($folder, $torrent, $run) {
         }
         if ($null -ne $run.Done -or $run.Ended) { break }
         if ($null -eq $added -and ($process.HasExited -or $clock.Elapsed.TotalSeconds -gt 60)) {
-            throw 'rsmagnet did not start'
+            throw 'mmagnet did not start'
         }
         if ($null -ne $added) {
             $stop = Get-Stop $run $process $clock.Elapsed.TotalMilliseconds
@@ -268,7 +268,7 @@ function Invoke-Run($torrent, $round, $program) {
         verified_bytes = 0; client_bytes = 0; adapter_bytes = 0; build_seen = $false; load_before_percent = $null }
     try {
         $quiet = Wait-Quiet 50 30
-        if (-not (Test-OwnerIdle)) { throw 'the PC is not quiet: the own rsmagnet is downloading' }
+        if (-not (Test-OwnerIdle)) { throw 'the PC is not quiet: the own mmagnet is downloading' }
     } catch {
         $row.thrown = "$_"
         return $row
@@ -280,7 +280,7 @@ function Invoke-Run($torrent, $round, $program) {
     $before = $started.Count
     $run = New-Measurement ($BudgetBytes - $script:used)
     try {
-        if ($program -eq 'rsmagnet') { Measure-Rsmagnet $folder $torrent $run }
+        if ($program -eq 'mmagnet') { Measure-Mmagnet $folder $torrent $run }
         else { Measure-QBittorrent $folder $torrent $run }
     } catch {
         # Without a sample the torrent was never added.
@@ -336,7 +336,7 @@ function Invoke-Run($torrent, $round, $program) {
 
 # A pair that counts, or nothing: tried again once.
 function Invoke-Pair($torrent, $round) {
-    $order = @('rsmagnet', 'qbittorrent')
+    $order = @('mmagnet', 'qbittorrent')
     if ($round % 2 -eq 0) { [array]::Reverse($order) }
     foreach ($attempt in 1..2) {
         if ($script:used + 2 * $torrent.Bytes * $overhead -gt $BudgetBytes) {
@@ -370,7 +370,7 @@ function Write-Summary {
     $rows = @(Import-Csv -LiteralPath $file | Where-Object { -not $_.thrown })
     $limit = $LimitMinutes * 60
     $pairs = @($rows | Group-Object torrent, round | Where-Object { $_.Count -eq 2 } | ForEach-Object {
-            $ours = $_.Group | Where-Object { $_.program -eq 'rsmagnet' }
+            $ours = $_.Group | Where-Object { $_.program -eq 'mmagnet' }
             $theirs = $_.Group | Where-Object { $_.program -eq 'qbittorrent' }
             # A run that did not finish counts with the time limit.
             $a = if ($ours.done_s) { [double]$ours.done_s } else { $limit }
@@ -378,7 +378,7 @@ function Write-Summary {
             [pscustomobject]@{ torrent = $ours.torrent; ratio = $a / $b
                 open = -not $ours.done_s -or -not $theirs.done_s }
         })
-    $out = @('| Torrent | Pairs | rsmagnet time / qBittorrent time: median (lowest-highest) | Pairs with a run not finished |', '|---|---|---|---|')
+    $out = @('| Torrent | Pairs | mmagnet time / qBittorrent time: median (lowest-highest) | Pairs with a run not finished |', '|---|---|---|---|')
     foreach ($name in @($torrents | ForEach-Object { $_.Name }) + 'all') {
         $of = @($pairs | Where-Object { $name -eq 'all' -or $_.torrent -eq $name })
         $out += "| $name | $($of.Count) | $(Format-Spread @($of | ForEach-Object ratio) '0.00') | $(@($of | Where-Object open).Count) |"
@@ -387,7 +387,7 @@ function Write-Summary {
     $out += @('', 'Median (lowest-highest) over the runs that reached the mark; the number of those runs after the colon.', '',
         "| Torrent | Program | $($columns -join ' | ') |", "|---|---|$('---|' * $columns.Count)")
     foreach ($torrent in $torrents) {
-        foreach ($program in 'rsmagnet', 'qbittorrent') {
+        foreach ($program in 'mmagnet', 'qbittorrent') {
             $of = @($rows | Where-Object { $_.torrent -eq $torrent.Name -and $_.program -eq $program })
             $cells = foreach ($column in $columns) {
                 $values = @($of | ForEach-Object { $_.$column } | Where-Object { $_ -ne '' })
@@ -398,7 +398,7 @@ function Write-Summary {
     }
     $drops = Join-Path $Results 'drops.csv'
     if (Test-Path -LiteralPath $drops) {
-        $out += @('', '| Torrent | Peers of rsmagnet dropped | Reason |', '|---|---|---|')
+        $out += @('', '| Torrent | Peers of mmagnet dropped | Reason |', '|---|---|---|')
         $out += Import-Csv -LiteralPath $drops | Group-Object torrent, reason | ForEach-Object {
             [pscustomobject]@{ torrent = $_.Group[0].torrent; reason = $_.Group[0].reason
                 count = ($_.Group | ForEach-Object { [int]$_.count } | Measure-Object -Sum).Sum }
@@ -419,7 +419,7 @@ Assert-NoQBittorrent
 
 $script:used = $UsedBytes
 $watchdog = $null
-$environment = $env:RSMAGNET_HOME
+$environment = $env:MMAGNET_HOME
 try {
     $watchdog = Initialize-Work
     New-Item -ItemType Directory -Force (Join-Path $Results 'series') | Out-Null
@@ -446,5 +446,5 @@ try {
     Write-Host "downloaded in total: $($script:used) bytes"
 } finally {
     Clear-Work $watchdog
-    $env:RSMAGNET_HOME = $environment
+    $env:MMAGNET_HOME = $environment
 }

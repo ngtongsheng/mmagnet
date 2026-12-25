@@ -4,8 +4,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::pin;
 use std::task::Poll;
 
-pub const FAILED_ON_TORRENT: &str = "rsmagnet failed on this torrent: internal error";
-pub const FAILED_ON_REQUEST: &str = "rsmagnet failed on this request: internal error";
+pub const FAILED_ON_TORRENT: &str = "mmagnet failed on this torrent: internal error";
+pub const FAILED_ON_REQUEST: &str = "mmagnet failed on this request: internal error";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Panicked;

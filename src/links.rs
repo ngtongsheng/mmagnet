@@ -1,4 +1,4 @@
-//! Connects magnet links and .torrent files to `rsmagnet open`, per user and without admin rights.
+//! Connects magnet links and .torrent files to `mmagnet open`, per user and without admin rights.
 //! What another program registered stays as it is, and so does a choice made in Settings
 //! (`UserChoice`), which wins over everything here.
 
@@ -9,41 +9,41 @@ use serde::Serialize;
 
 use crate::registry::{delete_default_value, delete_key, delete_value, powershell, set_value};
 
-const APPLICATION: &str = "rsmagnet";
+const APPLICATION: &str = "mmagnet";
 const DESCRIPTION: &str = "Torrent client that checks every download before you get it";
-const MAGNET_ID: &str = "rsmagnet.magnet";
-const TORRENT_ID: &str = "rsmagnet.torrent";
+const MAGNET_ID: &str = "mmagnet.magnet";
+const TORRENT_ID: &str = "mmagnet.torrent";
 /// Relative to the user's hive, which is how `RegisteredApplications` names it.
-const CAPABILITIES: &str = r"Software\rsmagnet\Capabilities";
+const CAPABILITIES: &str = r"Software\mmagnet\Capabilities";
 
 /// Answers one word per line, in the order of `State`'s fields, so no registry text has to survive
 /// the console code page. reg.exe cannot do this: for a default value that is not set it succeeds
 /// and prints a translated placeholder.
 const READ: &str = r#"
 $ErrorActionPreference = 'Stop'
-$user = $env:RSMAGNET_USER
-$machine = $env:RSMAGNET_MACHINE
-$command = $env:RSMAGNET_COMMAND
+$user = $env:MMAGNET_USER
+$machine = $env:MMAGNET_MACHINE
+$command = $env:MMAGNET_COMMAND
 function value($key, $name = '') { [Microsoft.Win32.Registry]::GetValue($key, $name, '') }
 function word($found, $ours) { if (!$found) { 'none' } elseif ($found -eq $ours) { 'ours' } else { 'other' } }
-$own = value "$user\Classes\rsmagnet.magnet\shell\open\command"
+$own = value "$user\Classes\mmagnet.magnet\shell\open\command"
 word $own $command
-word (value "$user\Classes\rsmagnet.torrent\shell\open\command") $command
-word (value "$user\RegisteredApplications" 'rsmagnet') 'Software\rsmagnet\Capabilities'
+word (value "$user\Classes\mmagnet.torrent\shell\open\command") $command
+word (value "$user\RegisteredApplications" 'mmagnet') 'Software\mmagnet\Capabilities'
 if ($null -eq (value "$user\Classes\magnet")) { 'none' } else {
     $plain = value "$user\Classes\magnet\shell\open\command"
     if ($plain -and ($plain -eq $command -or $plain -eq $own)) { 'ours' } else { 'other' }
 }
 if ($null -eq (value "$machine\Classes\magnet")) { 'none' } else { 'other' }
-word (value "$user\Classes\.torrent") 'rsmagnet.torrent'
-word (value "$machine\Classes\.torrent") 'rsmagnet.torrent'
+word (value "$user\Classes\.torrent") 'mmagnet.torrent'
+word (value "$machine\Classes\.torrent") 'mmagnet.torrent'
 "#;
 
 /// Deletes each key of the user's hive that holds nothing.
 const PRUNE: &str = r#"
 $ErrorActionPreference = 'Stop'
 $hive = [Microsoft.Win32.Registry]::CurrentUser
-foreach ($path in $env:RSMAGNET_KEYS -split "`n") {
+foreach ($path in $env:MMAGNET_KEYS -split "`n") {
     $sub = $path.Substring($path.IndexOf('\') + 1)
     $key = $hive.OpenSubKey($sub)
     if ($null -eq $key) { continue }
@@ -56,8 +56,8 @@ foreach ($path in $env:RSMAGNET_KEYS -split "`n") {
 /// Makes Explorer read the associations again (`SHCNE_ASSOCCHANGED`).
 const ANNOUNCE: &str = r#"
 $ErrorActionPreference = 'Stop'
-Add-Type -Namespace Rsmagnet -Name Shell -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int id, uint flags, System.IntPtr first, System.IntPtr second);'
-[Rsmagnet.Shell]::SHChangeNotify(0x08000000, 0, [System.IntPtr]::Zero, [System.IntPtr]::Zero)
+Add-Type -Namespace Mmagnet -Name Shell -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int id, uint flags, System.IntPtr first, System.IntPtr second);'
+[Mmagnet.Shell]::SHChangeNotify(0x08000000, 0, [System.IntPtr]::Zero, [System.IntPtr]::Zero)
 "#;
 
 /// Who a registration belongs to.
@@ -71,7 +71,7 @@ pub enum Registration {
 
 #[derive(Debug, Serialize)]
 pub struct Status {
-    /// rsmagnet's own entry is complete, so Settings lists it.
+    /// mmagnet's own entry is complete, so Settings lists it.
     pub enabled: bool,
     /// The plain registration of magnet links, not what Settings may have chosen instead.
     pub magnet: Registration,
@@ -91,7 +91,7 @@ pub fn enable() -> io::Result<Status> {
     Ok(status)
 }
 
-/// Removes what is rsmagnet's. Succeeds if there is nothing.
+/// Removes what is mmagnet's. Succeeds if there is nothing.
 pub fn disable() -> io::Result<Status> {
     let mut status = disable_in(&Roots::real(), &std::env::current_exe()?)?;
     announce(&mut status);
@@ -143,9 +143,9 @@ struct State {
 impl State {
     fn read(roots: &Roots, command: &str) -> io::Result<Self> {
         let variables = [
-            ("RSMAGNET_USER", roots.user.as_str()),
-            ("RSMAGNET_MACHINE", roots.machine.as_str()),
-            ("RSMAGNET_COMMAND", command),
+            ("MMAGNET_USER", roots.user.as_str()),
+            ("MMAGNET_MACHINE", roots.machine.as_str()),
+            ("MMAGNET_COMMAND", command),
         ];
         let answer = powershell(READ, &variables)?;
         let words: Option<Vec<_>> = answer
@@ -201,14 +201,14 @@ impl State {
         let mut notes = Vec::new();
         if status.enabled && status.other_program {
             notes.push(
-                "the entry starts another program file than this one; `rsmagnet links enable` \
+                "the entry starts another program file than this one; `mmagnet links enable` \
                  points it here"
                     .to_owned(),
             );
         }
         if status.enabled && [status.magnet, status.torrent].contains(&Registration::Other) {
             notes.push(
-                "another program is registered and stays so; choose rsmagnet under Settings, Apps, \
+                "another program is registered and stays so; choose mmagnet under Settings, Apps, \
                  Default apps (ms-settings:defaultapps)"
                     .to_owned(),
             );
@@ -286,7 +286,7 @@ fn write_entry(roots: &Roots, command: &str, magnet: bool, torrent: bool) -> io:
     handler(MAGNET_ID, "URL:Magnet link", true)?;
     handler(TORRENT_ID, "Torrent file", false)?;
 
-    let capabilities = roots.user(r"rsmagnet\Capabilities");
+    let capabilities = roots.user(r"mmagnet\Capabilities");
     set_value(&capabilities, Some("ApplicationName"), APPLICATION)?;
     set_value(&capabilities, Some("ApplicationDescription"), DESCRIPTION)?;
     let urls = format!(r"{capabilities}\UrlAssociations");
@@ -321,10 +321,10 @@ fn remove(roots: &Roots, magnet: bool, torrent: bool) -> io::Result<()> {
     delete_value(&open_with, TORRENT_ID)?;
     delete_key(&class(MAGNET_ID))?;
     delete_key(&class(TORRENT_ID))?;
-    delete_key(&roots.user(r"rsmagnet\Capabilities"))?;
+    delete_key(&roots.user(r"mmagnet\Capabilities"))?;
     // Children first.
-    let keys = [open_with, extension, roots.user("rsmagnet")].join("\n");
-    powershell(PRUNE, &[("RSMAGNET_KEYS", &keys)])?;
+    let keys = [open_with, extension, roots.user("mmagnet")].join("\n");
+    powershell(PRUNE, &[("MMAGNET_KEYS", &keys)])?;
     Ok(())
 }
 

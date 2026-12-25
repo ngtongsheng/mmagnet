@@ -7,11 +7,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
-use rsmagnet::config::Config;
-use rsmagnet::safety::allowlist::Allowlist;
-use rsmagnet::worker::ipc::{Client, Request, Response};
-use rsmagnet::worker::spawn;
-use rsmagnet_app::worker_link::WorkerLink;
+use mmagnet::config::Config;
+use mmagnet::safety::allowlist::Allowlist;
+use mmagnet::worker::ipc::{Client, Request, Response};
+use mmagnet::worker::spawn;
+use mmagnet_app::worker_link::WorkerLink;
 
 /// The workers of the test. Stops them even if the test fails.
 #[derive(Default)]
@@ -59,8 +59,8 @@ fn the_link_keeps_its_connection_and_reconnects_after_the_worker_went_away() {
             *connections.lock().expect("count") += 1;
             Client::connect_or_start(&config, || {
                 let id = spawn::detached(
-                    env!("CARGO_BIN_EXE_rsmagnet-app").as_ref(),
-                    &[("RSMAGNET_HOME", home.as_os_str())],
+                    env!("CARGO_BIN_EXE_mmagnet-app").as_ref(),
+                    &[("MMAGNET_HOME", home.as_os_str())],
                 )?;
                 workers.0.lock().expect("ids").push(id);
                 Ok(())

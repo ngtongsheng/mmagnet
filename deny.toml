@@ -39,7 +39,7 @@ allow = [
 ]
 exceptions = [
     # Pulled in by librqbit-core through `directories`. File-level copyleft: only the
-    # option-ext sources are MPL-2.0; rsmagnet does not modify them.
+    # option-ext sources are MPL-2.0; mmagnet does not modify them.
     { allow = ["MPL-2.0"], crate = "option-ext" },
     # Mozilla root certificates, permissive data licence.
     { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },

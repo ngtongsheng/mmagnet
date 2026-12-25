@@ -1,13 +1,13 @@
-//! The Settings modal: the two numbers of `config.toml` that rsmagnet changes itself, and the way to
+//! The Settings modal: the two numbers of `config.toml` that mmagnet changes itself, and the way to
 //! the VPN lock.
 
 use std::num::{NonZeroU32, NonZeroUsize};
 
+use mmagnet::config::{Config, ConfigError, MIN_UPLOAD_LIMIT_KBPS};
+use mmagnet::settings::{Saved, WorkerUpdate};
+use mmagnet::worker::ipc::Request;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
-use rsmagnet::config::{Config, ConfigError, MIN_UPLOAD_LIMIT_KBPS};
-use rsmagnet::settings::{Saved, WorkerUpdate};
-use rsmagnet::worker::ipc::Request;
 
 use super::super::input::Action;
 use super::super::modal::{Button, Modal, Passage};

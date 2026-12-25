@@ -22,14 +22,14 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use mmagnet::config::{Config, ConfigError, downloads_dir};
+use mmagnet::settings::{
+    AdapterChoice, Saved, SavedLock, SettingsChange, adapter_choices, save_vpn_lock,
+};
+use mmagnet::worker::ipc::{Request, Response};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event};
 use ratatui::crossterm::execute;
-use rsmagnet::config::{Config, ConfigError, downloads_dir};
-use rsmagnet::settings::{
-    AdapterChoice, Saved, SavedLock, SettingsChange, adapter_choices, save_vpn_lock,
-};
-use rsmagnet::worker::ipc::{Request, Response};
 
 use app::App;
 use clicks::Regions;
@@ -171,7 +171,7 @@ fn send(config: &Config, request: Request, answers: &Sender<Answer>) {
             // The same: `config.toml` first, then a worker that runs.
             Request::SetVpnLock { adapter } => Answer::Lock(save_vpn_lock(adapter.as_deref())),
             request => {
-                let reply = rsmagnet::worker::connect(&config)
+                let reply = mmagnet::worker::connect(&config)
                     .and_then(|mut client| client.request(&request))
                     .map_err(|e| format!("no background worker: {e}"))
                     .and_then(|reply| reply.map_err(|failure| failure.message));

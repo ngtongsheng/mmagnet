@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use rsmagnet::worker::ipc::PreviewFile;
+use mmagnet::worker::ipc::PreviewFile;
 
 /// The box in front of a row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

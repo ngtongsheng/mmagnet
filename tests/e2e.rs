@@ -16,19 +16,19 @@ use librqbit::{
     AddTorrent, AddTorrentOptions, CreateTorrentOptions, ListenerOptions, Session, SessionOptions,
     create_torrent,
 };
-use rsmagnet::config::Config;
-use rsmagnet::gate::HeldReason;
-use rsmagnet::gate::defender::Defender;
-use rsmagnet::safety::allowlist::Allowlist;
-use rsmagnet::worker::ipc::{Client, JobStatus, Request, Response, Source};
-use rsmagnet::worker::queue::{FileState, Job, JobState};
-use rsmagnet::worker::{self, Network, Notifier, Options, VpnSources};
+use mmagnet::config::Config;
+use mmagnet::gate::HeldReason;
+use mmagnet::gate::defender::Defender;
+use mmagnet::safety::allowlist::Allowlist;
+use mmagnet::worker::ipc::{Client, JobStatus, Request, Response, Source};
+use mmagnet::worker::queue::{FileState, Job, JobState};
+use mmagnet::worker::{self, Network, Notifier, Options, VpnSources};
 
 /// Made with ffmpeg from its own test pattern.
 const VIDEO: &[u8] = include_bytes!("fixtures/video.mkv");
 const NAME: &str = "Clip";
 /// Tells the worker process where the only peer is.
-const PEER: &str = "RSMAGNET_E2E_PEER";
+const PEER: &str = "MMAGNET_E2E_PEER";
 /// Generous: Defender can be slow.
 const LIMIT: Duration = Duration::from_secs(120);
 
@@ -45,7 +45,7 @@ fn worker_process() {
         network: Network::Peers(vec![peer.parse().expect("peer address")]),
         vpn: VpnSources::this_pc(),
         trash: |_| Err(std::io::Error::other("tests never use the Recycle Bin")),
-        // Silent, because the tests move the install with RSMAGNET_HOME.
+        // Silent, because the tests move the install with MMAGNET_HOME.
         notifier: Notifier::this_pc(),
         idle_timeout: Duration::from_secs(60),
         program: PathBuf::new(),
@@ -77,7 +77,7 @@ struct Install {
 impl Install {
     fn new() -> Self {
         let root = tempfile::tempdir().expect("temp dir");
-        // What `Config::load` makes of `RSMAGNET_HOME` in the worker process.
+        // What `Config::load` makes of `MMAGNET_HOME` in the worker process.
         let config = Config {
             quarantine_dir: root.path().join("quarantine"),
             output_dir: root.path().join("output"),
@@ -93,7 +93,7 @@ impl Install {
     fn start(&self, peer: SocketAddr) -> (Worker, Client) {
         let child = Command::new(std::env::current_exe().expect("test binary"))
             .args(["--exact", "worker_process", "--ignored", "--nocapture"])
-            .env("RSMAGNET_HOME", self.root.path())
+            .env("MMAGNET_HOME", self.root.path())
             .env(PEER, peer.to_string())
             .stdout(Stdio::null())
             .spawn()

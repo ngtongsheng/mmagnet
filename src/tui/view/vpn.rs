@@ -1,11 +1,11 @@
 //! The VPN lock: its part of the queue's title and its modal over the queue.
 
+use mmagnet::worker::ipc::NetworkState;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Block;
-use rsmagnet::worker::ipc::NetworkState;
 
 use super::super::app::{App, Network, Screen, VpnDialog};
 use super::super::clicks::Regions;

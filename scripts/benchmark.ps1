@@ -1,7 +1,7 @@
-# Compares the download speed, memory and CPU time of rsmagnet and qBittorrent on this PC, over loopback only.
+# Compares the download speed, memory and CPU time of mmagnet and qBittorrent on this PC, over loopback only.
 # qBittorrent is not installed: winget fetches its installer and checks the hash, 7-Zip unpacks it into the temp
 # folder, and it runs from there with its own profile. Everything this script starts or writes is removed at the
-# end, also after a failure, Ctrl+C or a killed script; only the CSV stays. The programs of rsmagnet's side are
+# end, also after a failure, Ctrl+C or a killed script; only the CSV stays. The programs of mmagnet's side are
 # the ignored tests in tests/speed.rs. A full run writes about 38 GB.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/benchmark.ps1 -SevenZip <path to 7z.exe>
@@ -15,7 +15,7 @@ param(
     [int]$MiB = 0,
     # Leaves the unpacked qBittorrent in the temp folder for the next run.
     [switch]$Keep,
-    [string]$Results = (Join-Path $env:TEMP "rsmagnet-benchmark-$(Get-Date -Format yyyyMMdd-HHmmss).csv")
+    [string]$Results = (Join-Path $env:TEMP "mmagnet-benchmark-$(Get-Date -Format yyyyMMdd-HHmmss).csv")
 )
 
 $ErrorActionPreference = 'Stop'
@@ -98,14 +98,14 @@ function Get-Figures($run, $at) {
     }
 }
 
-function Measure-Rsmagnet($folder, $torrent, $peers, $source) {
+function Measure-Mmagnet($folder, $torrent, $peers, $source) {
     $install = Join-Path $folder 'home'
-    $worker = Start-Part 'worker' @{ RSMAGNET_HOME = $install; RSMAGNET_SPEED_PEERS = $peers }
+    $worker = Start-Part 'worker' @{ MMAGNET_HOME = $install; MMAGNET_SPEED_PEERS = $peers }
     [void](Read-Report $worker)
     Start-Sleep -Seconds 2
     $run = New-Run $worker $source
     Add-Sample $run -Now
-    $download = Start-Part 'download' @{ RSMAGNET_HOME = $install; RSMAGNET_SPEED_TORRENT = $torrent }
+    $download = Start-Part 'download' @{ MMAGNET_HOME = $install; MMAGNET_SPEED_TORRENT = $torrent }
     $report = Read-Report $download { Add-Sample $run }
     $ended = $run.Clock.Elapsed.TotalMilliseconds
     Add-Sample $run -Now
@@ -170,11 +170,11 @@ function Invoke-Scenario($name) {
     $scenario = $known[$name]
     $size = if ($MiB) { $MiB } else { $scenario.MiB }
     $data = Join-Path $work "data-$name"
-    $variables = @{ RSMAGNET_SPEED_DATA = $data; RSMAGNET_SPEED_MIB = $size }
+    $variables = @{ MMAGNET_SPEED_DATA = $data; MMAGNET_SPEED_MIB = $size }
     $server = $null
     if (-not $scenario.Seeders) {
-        $server = Start-Part 'web_server' @{ RSMAGNET_SPEED_DATA = $data; RSMAGNET_SPEED_ANSWERS = 'exact' }
-        $variables.RSMAGNET_SPEED_WEB_SEED = (Read-Report $server).url
+        $server = Start-Part 'web_server' @{ MMAGNET_SPEED_DATA = $data; MMAGNET_SPEED_ANSWERS = 'exact' }
+        $variables.MMAGNET_SPEED_WEB_SEED = (Read-Report $server).url
     }
     Write-Host "${name}: making $size MiB"
     $make = Start-Part 'make' $variables
@@ -184,9 +184,9 @@ function Invoke-Scenario($name) {
         $source = $server
         $peers = 'none'
     } else {
-        $variables = @{ RSMAGNET_SPEED_DATA = $data; RSMAGNET_SPEED_SEEDERS = $scenario.Seeders }
-        if ($scenario.UploadKiB) { $variables.RSMAGNET_SPEED_UPLOAD_KIB = $scenario.UploadKiB }
-        if ($scenario.DelayMs) { $variables.RSMAGNET_SPEED_DELAY_MS = $scenario.DelayMs }
+        $variables = @{ MMAGNET_SPEED_DATA = $data; MMAGNET_SPEED_SEEDERS = $scenario.Seeders }
+        if ($scenario.UploadKiB) { $variables.MMAGNET_SPEED_UPLOAD_KIB = $scenario.UploadKiB }
+        if ($scenario.DelayMs) { $variables.MMAGNET_SPEED_DELAY_MS = $scenario.DelayMs }
         $source = Start-Part $scenario.Part $variables
         $peers = (Read-Report $source).peers -join ','
     }
@@ -197,7 +197,7 @@ function Invoke-Scenario($name) {
     $stream.Dispose()
 
     foreach ($round in 1..$Rounds) {
-        $order = @('rsmagnet', 'qbittorrent')
+        $order = @('mmagnet', 'qbittorrent')
         if ($round % 2 -eq 0) { [array]::Reverse($order) }
         foreach ($program in $order) {
             Invoke-Run $name $round $program $size $torrent $peers $source
@@ -223,7 +223,7 @@ function Invoke-Run($name, $round, $program, $size, $torrent, $peers, $source) {
         $figures = @{}
         $disturbed = ''
         try {
-            $figures = if ($program -eq 'rsmagnet') { Measure-Rsmagnet $folder $torrent $peers $source }
+            $figures = if ($program -eq 'mmagnet') { Measure-Mmagnet $folder $torrent $peers $source }
             else { Measure-QBittorrent $folder $torrent $peers $source }
         } catch {
             if ("$_" -notlike 'disturbed:*') { throw }
@@ -257,7 +257,7 @@ function Write-Table {
     $verdicts = @()
     foreach ($name in $rows.scenario | Select-Object -Unique) {
         $medians = @{}
-        foreach ($program in 'rsmagnet', 'qbittorrent') {
+        foreach ($program in 'mmagnet', 'qbittorrent') {
             $runs = @($rows | Where-Object { $_.scenario -eq $name -and $_.program -eq $program })
             $cells = @{}
             foreach ($column in $columns.Keys) {
@@ -272,8 +272,8 @@ function Write-Table {
             }
             Write-Host "| $name | $program | $($cells.download_ms) | $($cells.peak_private_mib) | $($cells.peak_ws_mib) | $($cells.cpu_s) | $($cells.source_cpu_s) |"
         }
-        $time = ($medians['rsmagnet download_ms'] / $medians['qbittorrent download_ms'] - 1) * 100
-        $memory = $medians['rsmagnet peak_private_mib'] - $medians['qbittorrent peak_private_mib']
+        $time = ($medians['mmagnet download_ms'] / $medians['qbittorrent download_ms'] - 1) * 100
+        $memory = $medians['mmagnet peak_private_mib'] - $medians['qbittorrent peak_private_mib']
         $met = if ($time -le 10 -and $memory -le 0) { 'met' } else { 'not met' }
         $verdicts += "$name P18 ${met}: time {0:+0;-0;0} %, private memory {1:+0;-0;0} MiB" -f $time, $memory
     }
@@ -287,7 +287,7 @@ foreach ($name in $names) { if (-not $known.ContainsKey($name)) { throw "no such
 Assert-NoQBittorrent
 
 $watchdog = $null
-$environment = $env:RSMAGNET_HOME
+$environment = $env:MMAGNET_HOME
 try {
     $watchdog = Initialize-Work
     Get-QBittorrent
@@ -297,5 +297,5 @@ try {
     Write-Table
 } finally {
     Clear-Work $watchdog
-    $env:RSMAGNET_HOME = $environment
+    $env:MMAGNET_HOME = $environment
 }

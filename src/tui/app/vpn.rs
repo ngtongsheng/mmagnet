@@ -1,12 +1,12 @@
 //! The VPN lock modal: "Off" and the network adapters to choose from, Save and the leak check.
 
-use ratatui::crossterm::event::KeyCode;
-use ratatui::style::Style;
-use rsmagnet::config::ConfigError;
-use rsmagnet::settings::{AdapterChoice, LockUpdate, SavedLock};
-use rsmagnet::worker::ipc::{
+use mmagnet::config::ConfigError;
+use mmagnet::settings::{AdapterChoice, LockUpdate, SavedLock};
+use mmagnet::worker::ipc::{
     LeakReport, LeakVerdict, NetworkState, NetworkStatus, Request, Response, Sighting,
 };
+use ratatui::crossterm::event::KeyCode;
+use ratatui::style::Style;
 
 use super::super::input::Action;
 use super::super::modal::{Button, Modal, Passage};

@@ -3,12 +3,12 @@
 
 use std::sync::Arc;
 
-use rsmagnet::gate::HeldReason;
-use rsmagnet::text::printable;
-use rsmagnet::worker::ipc::{
+use mmagnet::gate::HeldReason;
+use mmagnet::text::printable;
+use mmagnet::worker::ipc::{
     Cause, Check, GateStep, JobStatus, NetworkState, NetworkStatus, Request, Response,
 };
-use rsmagnet::worker::queue::{FileState, JobFile, JobState};
+use mmagnet::worker::queue::{FileState, JobFile, JobState};
 use serde::Serialize;
 use tauri::State;
 

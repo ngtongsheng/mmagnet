@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use rsmagnet::worker::ipc::{Preview, PreviewFile, Response};
+use mmagnet::worker::ipc::{Preview, PreviewFile, Response};
 
 use super::super::super::fixtures::{adding, folder};
 use super::*;

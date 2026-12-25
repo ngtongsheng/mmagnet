@@ -2,10 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
+use mmagnet::suggestions;
+use mmagnet::worker::ipc::{JobStatus, Request, Source};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
-use rsmagnet::suggestions;
-use rsmagnet::worker::ipc::{JobStatus, Request, Source};
 
 use super::super::input::{Action, Shield};
 use super::super::modal::{Button, Modal, Passage};

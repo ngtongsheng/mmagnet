@@ -1,8 +1,8 @@
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::time::Instant;
 
-use rsmagnet::config::ConfigError;
-use rsmagnet::settings::{Saved, WorkerUpdate};
+use mmagnet::config::ConfigError;
+use mmagnet::settings::{Saved, WorkerUpdate};
 
 use super::super::super::fixtures::config;
 use super::*;

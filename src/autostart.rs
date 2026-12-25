@@ -6,7 +6,7 @@ use std::path::Path;
 use crate::registry::{failure, reg, system_program};
 
 const LOGON_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-const VALUE: &str = "rsmagnet";
+const VALUE: &str = "mmagnet";
 /// Windows ignores longer entries.
 const MAX_COMMAND_UTF16: usize = 260;
 
@@ -85,7 +85,7 @@ mod tests {
     impl TestKey {
         fn new() -> Self {
             Self(format!(
-                r"HKCU\Software\rsmagnet-test-{}",
+                r"HKCU\Software\mmagnet-test-{}",
                 std::process::id()
             ))
         }
@@ -109,10 +109,10 @@ mod tests {
         disable_in(&key.0).expect("nothing to disable");
 
         for folder in ["Old Folder", "New Folder"] {
-            let program = PathBuf::from(format!(r"C:\{folder}\rsmagnet.exe"));
+            let program = PathBuf::from(format!(r"C:\{folder}\mmagnet.exe"));
             enable_in(&key.0, &program).expect("enable");
             assert!(is_enabled_in(&key.0).expect("read"));
-            let expected = format!("--headless \"C:\\{folder}\\rsmagnet.exe\" sweep");
+            let expected = format!("--headless \"C:\\{folder}\\mmagnet.exe\" sweep");
             assert!(entry().contains(&expected), "{}", entry());
         }
 
@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn a_command_that_windows_would_ignore_is_refused() {
-        let long = PathBuf::from(format!(r"C:\{}\rsmagnet.exe", "a".repeat(250)));
+        let long = PathBuf::from(format!(r"C:\{}\mmagnet.exe", "a".repeat(250)));
         assert!(sweep_command(&long).is_err());
     }
 }

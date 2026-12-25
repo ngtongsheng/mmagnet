@@ -6,10 +6,10 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use rsmagnet::settings::AdapterChoice;
-use rsmagnet::text::{printable, size};
-use rsmagnet::worker::ipc::{JobStatus, LeakReport, LeakVerdict, NetworkState, Preview, Sighting};
-use rsmagnet::worker::queue::{FileState, JobFile, JobState};
+use mmagnet::settings::AdapterChoice;
+use mmagnet::text::{printable, size};
+use mmagnet::worker::ipc::{JobStatus, LeakReport, LeakVerdict, NetworkState, Preview, Sighting};
+use mmagnet::worker::queue::{FileState, JobFile, JobState};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -68,7 +68,7 @@ pub enum Output {
         enabled: bool,
     },
     #[cfg(windows)]
-    Links(rsmagnet::links::Status),
+    Links(mmagnet::links::Status),
 }
 
 impl Output {
@@ -298,8 +298,8 @@ fn vpn(report: &VpnReport) -> String {
 }
 
 #[cfg(windows)]
-fn links(status: &rsmagnet::links::Status) -> String {
-    use rsmagnet::links::Registration;
+fn links(status: &mmagnet::links::Status) -> String {
+    use mmagnet::links::Registration;
 
     let owner = |registration| match registration {
         Registration::Ours => "ours",
@@ -418,7 +418,7 @@ fn job(status: &JobStatus, with_files: bool) -> String {
         }
         let releasable = |file: &JobFile| matches!(&file.state, FileState::Held { reason, .. } if reason.releasable());
         if job.files.iter().any(releasable) {
-            text.push_str("Held files can be released in the TUI only: rsmagnet tui\n");
+            text.push_str("Held files can be released in the TUI only: mmagnet tui\n");
         }
     }
     text
@@ -443,9 +443,9 @@ fn file_line(file: &JobFile) -> String {
 
 #[cfg(test)]
 mod tests {
-    use rsmagnet::gate::HeldReason;
-    use rsmagnet::worker::ipc::Progress;
-    use rsmagnet::worker::queue::{Job, PauseReason};
+    use mmagnet::gate::HeldReason;
+    use mmagnet::worker::ipc::Progress;
+    use mmagnet::worker::queue::{Job, PauseReason};
 
     use super::*;
 
@@ -642,7 +642,7 @@ mod tests {
             job(&status, true),
             format!(
                 "1  held  {HARMLESS}\n  {HARMLESS}\n   0  held (type-mismatch)  {HARMLESS}: \
-                 {HARMLESS}\nHeld files can be released in the TUI only: rsmagnet tui\n"
+                 {HARMLESS}\nHeld files can be released in the TUI only: mmagnet tui\n"
             )
         );
     }

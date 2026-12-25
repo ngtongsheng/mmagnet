@@ -16,17 +16,17 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use difficult::{Behaviour, Chokes, Event};
-use rsmagnet::config::Config;
-use rsmagnet::gate::defender::Defender;
-use rsmagnet::safety::allowlist::Allowlist;
-use rsmagnet::worker::ipc::{Client, Request, Response, Source};
-use rsmagnet::worker::queue::JobState;
-use rsmagnet::worker::{self, Network, Notifier, Options, VpnSources};
+use mmagnet::config::Config;
+use mmagnet::gate::defender::Defender;
+use mmagnet::safety::allowlist::Allowlist;
+use mmagnet::worker::ipc::{Client, Request, Response, Source};
+use mmagnet::worker::queue::JobState;
+use mmagnet::worker::{self, Network, Notifier, Options, VpnSources};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 
 /// Tells the worker process where the only peers are, separated by commas.
-const PEERS: &str = "RSMAGNET_DIFFICULT_PEERS";
+const PEERS: &str = "MMAGNET_DIFFICULT_PEERS";
 const SEED: u64 = 11;
 /// Slow enough that the download is not over before the peer has done what it does.
 const RATE: u32 = 256 << 10;
@@ -214,7 +214,7 @@ fn worker_process() {
         network: Network::Peers(peers.expect("peer addresses")),
         vpn: VpnSources::this_pc(),
         trash: |_| Err(std::io::Error::other("tests never use the Recycle Bin")),
-        // Silent, because the tests move the install with RSMAGNET_HOME.
+        // Silent, because the tests move the install with MMAGNET_HOME.
         notifier: Notifier::this_pc(),
         idle_timeout: Duration::from_secs(60),
         program: PathBuf::new(),
@@ -333,13 +333,13 @@ impl Download {
 fn start_worker(home: PathBuf, peers: &str) -> (Worker, Client) {
     let child = Command::new(std::env::current_exe().expect("test binary"))
         .args(["--exact", "worker_process", "--ignored", "--nocapture"])
-        .env("RSMAGNET_HOME", &home)
+        .env("MMAGNET_HOME", &home)
         .env(PEERS, peers)
         .stdout(Stdio::null())
         .spawn()
         .expect("start worker");
     let worker = Worker(child);
-    // What `Config::load` makes of `RSMAGNET_HOME` in the worker process.
+    // What `Config::load` makes of `MMAGNET_HOME` in the worker process.
     let config = Config {
         quarantine_dir: home.join("quarantine"),
         output_dir: home.join("output"),

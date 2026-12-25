@@ -1,10 +1,10 @@
 //! What the modals ask before something is moved or deleted.
 
+use mmagnet::gate::HeldReason;
+use mmagnet::worker::ipc::JobStatus;
+use mmagnet::worker::queue::{FileState, JobFile, JobState};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
-use rsmagnet::gate::HeldReason;
-use rsmagnet::worker::ipc::JobStatus;
-use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
 use super::super::input::Action;
 use super::super::modal::{AlsoRemove, Button, Modal, Passage, TickBox};

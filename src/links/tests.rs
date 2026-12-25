@@ -12,8 +12,8 @@ struct TestKey {
 impl TestKey {
     fn new(name: &str) -> Self {
         let id = std::process::id();
-        // Not `rsmagnet-test-<pid>` itself: the autostart test deletes that one when it ends.
-        let key = format!(r"HKEY_CURRENT_USER\Software\rsmagnet-test-{id}-links-{name}");
+        // Not `mmagnet-test-<pid>` itself: the autostart test deletes that one when it ends.
+        let key = format!(r"HKEY_CURRENT_USER\Software\mmagnet-test-{id}-links-{name}");
         let roots = Roots {
             user: format!(r"{key}\user"),
             machine: format!(r"{key}\machine"),
@@ -35,10 +35,10 @@ impl TestKey {
 
     fn value(&self, sub_key: &str, name: &str) -> String {
         let script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
-            $found = [Microsoft.Win32.Registry]::GetValue($env:RSMAGNET_KEY, $env:RSMAGNET_NAME, 'unset'); \
+            $found = [Microsoft.Win32.Registry]::GetValue($env:MMAGNET_KEY, $env:MMAGNET_NAME, 'unset'); \
             if ($null -eq $found) { 'unset' } else { $found }";
         let key = self.roots.user(sub_key);
-        let variables = [("RSMAGNET_KEY", &*key), ("RSMAGNET_NAME", name)];
+        let variables = [("MMAGNET_KEY", &*key), ("MMAGNET_NAME", name)];
         let printed = powershell(script, &variables).expect("read");
         printed.trim_end_matches(['\r', '\n']).to_owned()
     }
@@ -56,11 +56,11 @@ impl Drop for TestKey {
 }
 
 fn program(folder: &str) -> PathBuf {
-    PathBuf::from(format!(r"C:\{folder}\rsmagnet.exe"))
+    PathBuf::from(format!(r"C:\{folder}\mmagnet.exe"))
 }
 
 fn quoted(folder: &str) -> String {
-    format!(r#""C:\{folder}\rsmagnet.exe" open -- "%1""#)
+    format!(r#""C:\{folder}\mmagnet.exe" open -- "%1""#)
 }
 
 /// Another program's registration of both, below `root`.
@@ -100,15 +100,15 @@ fn enable_writes_the_entry_again_for_another_path_and_disable_leaves_nothing() {
         }
     }
     assert_eq!(test.value(r"Classes\magnet", "URL Protocol"), "");
-    assert_eq!(test.value(r"Classes\rsmagnet.magnet", "URL Protocol"), "");
+    assert_eq!(test.value(r"Classes\mmagnet.magnet", "URL Protocol"), "");
     assert_eq!(test.value(r"Classes\.torrent", ""), TORRENT_ID);
     let open_with = r"Classes\.torrent\OpenWithProgids";
     assert_eq!(test.value(open_with, TORRENT_ID), "");
     let registered = test.value("RegisteredApplications", APPLICATION);
     assert_eq!(registered, CAPABILITIES);
-    let urls = r"rsmagnet\Capabilities\UrlAssociations";
+    let urls = r"mmagnet\Capabilities\UrlAssociations";
     assert_eq!(test.value(urls, "magnet"), MAGNET_ID);
-    let files = r"rsmagnet\Capabilities\FileAssociations";
+    let files = r"mmagnet\Capabilities\FileAssociations";
     assert_eq!(test.value(files, ".torrent"), TORRENT_ID);
     assert!(!test.dump("user").contains("REG_EXPAND_SZ"));
 
@@ -179,18 +179,18 @@ fn a_failure_half_way_removes_what_was_written() {
     set_value(&locked, Some("Other.torrent"), "").expect("seed");
     let before = test.dump("user");
     let deny = "$ErrorActionPreference = 'Stop'; \
-        $sub = $env:RSMAGNET_KEY.Substring($env:RSMAGNET_KEY.IndexOf('\\') + 1); \
+        $sub = $env:MMAGNET_KEY.Substring($env:MMAGNET_KEY.IndexOf('\\') + 1); \
         $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($sub, 'ReadWriteSubTree', 'ChangePermissions'); \
         $acl = $key.GetAccessControl(); \
         $user = [Security.Principal.WindowsIdentity]::GetCurrent().User; \
         $acl.AddAccessRule((New-Object Security.AccessControl.RegistryAccessRule($user, 'SetValue', 'Deny'))); \
         $key.SetAccessControl($acl)";
-    powershell(deny, &[("RSMAGNET_KEY", &locked)]).expect("deny");
+    powershell(deny, &[("MMAGNET_KEY", &locked)]).expect("deny");
 
     let result = enable_in(&test.roots, &program("Apps"));
     // Lifted before anything can fail the test: reg.exe cannot delete a locked key.
     let allow = deny.replace("$acl.AddAccessRule(", "$null = $acl.RemoveAccessRule(");
-    powershell(&allow, &[("RSMAGNET_KEY", &locked)]).expect("allow");
+    powershell(&allow, &[("MMAGNET_KEY", &locked)]).expect("allow");
     let error = result.expect_err("cannot write");
     assert!(error.to_string().contains("OpenWithProgids"), "{error}");
     assert!(

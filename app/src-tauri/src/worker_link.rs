@@ -3,14 +3,14 @@
 use std::io;
 use std::sync::{Mutex, PoisonError};
 
-use rsmagnet::worker::ipc::{Client, Reply, Request};
+use mmagnet::worker::ipc::{Client, Reply, Request};
 
 type Connect = Box<dyn Fn() -> io::Result<Client> + Send + Sync>;
 
 /// One connection, kept between requests. It blocks, so use it off the main thread only.
 ///
 /// Requests wait for each other, and the page asks for the queue every second. A request that can
-/// take long, like a preview, must open its own connection with `rsmagnet::worker::connect`.
+/// take long, like a preview, must open its own connection with `mmagnet::worker::connect`.
 pub struct WorkerLink {
     connect: Connect,
     kept: Mutex<Option<Client>>,

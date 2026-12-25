@@ -1,4 +1,4 @@
-//! What `rsmagnet open` takes. A website chooses the argument, so anything but one magnet link or
+//! What `mmagnet open` takes. A website chooses the argument, so anything but one magnet link or
 //! one .torrent file is refused before a file is read or the worker is asked about it.
 
 use std::ffi::OsString;

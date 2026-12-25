@@ -63,7 +63,7 @@ async fn a_finished_download_is_told_once() {
         let expected = if cfg!(windows) {
             notification("Download complete", &["Done"])
         } else {
-            notification("1 file held back", &["Done", "open rsmagnet to decide"])
+            notification("1 file held back", &["Done", "open mmagnet to decide"])
         };
         assert_eq!(home.told(1).await, [expected]);
     })
@@ -81,7 +81,7 @@ async fn held_files_are_counted_and_checking_them_again_says_nothing() {
         let _worker = home.start(UNSCANNED, vec![address]).await;
         let id = home.add(torrent.source(), None).await;
         home.wait_for(&id, |state| state == JobState::Held).await;
-        let held = notification("2 files held back", &["Held", "open rsmagnet to decide"]);
+        let held = notification("2 files held back", &["Held", "open mmagnet to decide"]);
         assert_eq!(home.told(1).await, std::slice::from_ref(&held));
 
         for _ in 0..2 {
@@ -307,8 +307,8 @@ async fn a_lost_adapter_is_told_once_for_all_jobs_and_not_again_soon() {
 
 #[cfg(windows)]
 #[test]
-#[ignore = "shows a real notification and writes rsmagnet's app id into the registry"]
+#[ignore = "shows a real notification and writes mmagnet's app id into the registry"]
 fn a_real_notification_is_shown() {
-    let test = notification("rsmagnet test", &["<b>a & b</b>", "sent by a test"]);
+    let test = notification("mmagnet test", &["<b>a & b</b>", "sent by a test"]);
     crate::worker::notify::toast::show(&test).expect("shown");
 }

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use rsmagnet::worker::ipc::MAX_TORRENT_BYTES;
+use mmagnet::worker::ipc::MAX_TORRENT_BYTES;
 use serde_json::{Value, json};
 
 /// A separate install in a temp folder. Stops its worker when dropped, also if the test fails.
@@ -23,8 +23,8 @@ impl Home {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_rsmagnet"));
-        command.args(args).env("RSMAGNET_HOME", self.0.path());
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mmagnet"));
+        command.args(args).env("MMAGNET_HOME", self.0.path());
         command
     }
 
@@ -108,7 +108,7 @@ fn help_and_version_succeed_and_fit_in_json() {
         "{help}"
     );
     let (code, version) = home.json(&["--version"]);
-    let expected = json!({ "version": concat!("rsmagnet ", env!("CARGO_PKG_VERSION")) });
+    let expected = json!({ "version": concat!("mmagnet ", env!("CARGO_PKG_VERSION")) });
     assert_eq!((code, version), (0, expected));
 }
 
@@ -195,18 +195,18 @@ fn settings_are_shown_and_changed_without_a_worker() {
 }
 
 const LOCKED_BY_HAND: &str = "# mine\nmax_active = 3 # three\n# the lock\n\
-                              vpn_adapter = 'rsmagnet test adapter'\n# end\n";
+                              vpn_adapter = 'mmagnet test adapter'\n# end\n";
 
 #[test]
 fn a_lock_is_shown_and_removed_without_a_worker() {
     let home = Home::new();
     let path = home.0.path().join("config.toml");
     fs::write(&path, LOCKED_BY_HAND).expect("write");
-    let locked = json!({ "vpn_adapter": "rsmagnet test adapter", "state": null, "note": null });
+    let locked = json!({ "vpn_adapter": "mmagnet test adapter", "state": null, "note": null });
     assert_eq!(home.json(&["vpn"]), (0, locked));
     assert_eq!(
         home.json(&["config"]).1["vpn_adapter"],
-        "rsmagnet test adapter"
+        "mmagnet test adapter"
     );
 
     let (code, unlocked) = home.json(&["vpn", "unlock"]);
@@ -272,7 +272,7 @@ fn a_listed_adapter_can_be_locked_and_unlocked_without_a_worker() {
 fn an_unknown_adapter_is_exit_2_and_names_those_there_are() {
     let home = Home::new();
     let names = adapters(&home);
-    let (code, refused) = home.json(&["vpn", "lock", "rsmagnet test adapter"]);
+    let (code, refused) = home.json(&["vpn", "lock", "mmagnet test adapter"]);
     let message = refused["error"]["message"].as_str().expect("message");
     assert_eq!(error_of(code, &refused), (2, "usage".to_owned()));
     assert!(message.contains("Connect the VPN first"), "{message}");
@@ -336,9 +336,9 @@ fn a_worker_that_cannot_be_started_is_exit_5() {
 mod with_a_worker {
     use std::time::{Duration, Instant};
 
-    use rsmagnet::config::Config;
-    use rsmagnet::safety::allowlist::Allowlist;
-    use rsmagnet::worker::ipc::Client;
+    use mmagnet::config::Config;
+    use mmagnet::safety::allowlist::Allowlist;
+    use mmagnet::worker::ipc::Client;
 
     use super::*;
 
@@ -485,7 +485,7 @@ mod with_a_worker {
 
         let (code, shown) = home.json(&["vpn"]);
         assert_eq!(code, 0, "{shown}");
-        assert_eq!(shown["vpn_adapter"], "rsmagnet test adapter");
+        assert_eq!(shown["vpn_adapter"], "mmagnet test adapter");
         assert!(shown["state"]["held"]["reason"].is_string(), "{shown}");
         assert_eq!(shown["note"], Value::Null);
 
@@ -494,7 +494,7 @@ mod with_a_worker {
         let (code, shown) = home.json(&["vpn"]);
         assert_eq!(
             (code, &shown["vpn_adapter"]),
-            (0, &json!("rsmagnet test adapter"))
+            (0, &json!("mmagnet test adapter"))
         );
         let note = shown["note"].as_str().expect("note");
         assert!(note.contains("config.toml says no lock"), "{note}");

@@ -1,4 +1,4 @@
-//! Which network addresses a torrent may make rsmagnet contact.
+//! Which network addresses a torrent may make mmagnet contact.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 

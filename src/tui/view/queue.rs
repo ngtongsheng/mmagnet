@@ -1,13 +1,13 @@
 //! The list of jobs, two lines each.
 
+use mmagnet::text::size;
+use mmagnet::worker::ipc::JobStatus;
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Rect;
 use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
-use rsmagnet::text::size;
-use rsmagnet::worker::ipc::JobStatus;
 
 use super::super::app::App;
 use super::super::clicks::Regions;
@@ -42,7 +42,7 @@ pub(super) fn draw(frame: &mut Frame, regions: &mut Regions, area: Rect, app: &A
     });
     let [down, up] = speeds(down, up);
     let block = vpn::titled(
-        panel("rsmagnet"),
+        panel("mmagnet"),
         app.network.as_ref(),
         [down, up],
         area.width,

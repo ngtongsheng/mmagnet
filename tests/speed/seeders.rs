@@ -1,4 +1,4 @@
-//! Other BitTorrent clients on this machine that have the data: seeders made from rsmagnet's own
+//! Other BitTorrent clients on this machine that have the data: seeders made from mmagnet's own
 //! engine, and peers that behave like those of a real swarm.
 
 use std::fs;

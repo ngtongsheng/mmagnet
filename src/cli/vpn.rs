@@ -1,12 +1,12 @@
-//! `rsmagnet vpn`: shows, sets, removes and checks the VPN lock.
+//! `mmagnet vpn`: shows, sets, removes and checks the VPN lock.
 
 use clap::Subcommand;
-use rsmagnet::config::Config;
-use rsmagnet::settings::{
+use mmagnet::config::Config;
+use mmagnet::settings::{
     AdapterChoice, LockUpdate, SavedLock, adapter_choices, running_worker, save_vpn_lock,
 };
-use rsmagnet::text::printable;
-use rsmagnet::worker::ipc::{Client, FailureKind, NetworkState, NetworkStatus, Request, Response};
+use mmagnet::text::printable;
+use mmagnet::worker::ipc::{Client, FailureKind, NetworkState, NetworkStatus, Request, Response};
 
 use super::output::{Output, VpnReport};
 use super::{CliError, ErrorCode, connect, load_config, save_failed, unavailable, unexpected};
@@ -180,7 +180,7 @@ mod tests {
     use std::num::{NonZeroU32, NonZeroUsize};
     use std::path::PathBuf;
 
-    use rsmagnet::safety::allowlist::Allowlist;
+    use mmagnet::safety::allowlist::Allowlist;
 
     use super::*;
 

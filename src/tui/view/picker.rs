@@ -1,12 +1,12 @@
 //! Choosing files as a folder tree, before a download and to change a job later.
 
+use mmagnet::text::size;
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
-use rsmagnet::text::size;
 
 use super::super::app::{Picker, Target};
 use super::super::clicks::Regions;

@@ -8,7 +8,7 @@ pub mod worker_link;
 use std::io;
 use std::sync::Arc;
 
-use rsmagnet::config::Config;
+use mmagnet::config::Config;
 
 use crate::worker_link::WorkerLink;
 
@@ -16,7 +16,7 @@ pub fn run() -> tauri::Result<()> {
     // Read again for each connection, so a corrected `config.toml` needs no restart.
     let link = WorkerLink::new(|| {
         let config = Config::load().map_err(io::Error::other)?;
-        rsmagnet::worker::connect(&config)
+        mmagnet::worker::connect(&config)
     });
     tauri::Builder::default()
         .manage(Arc::new(link))

@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use rsmagnet::worker::ipc::{Preview, PreviewFile, Response};
+use mmagnet::worker::ipc::{Preview, PreviewFile, Response};
 
 use super::super::super::fixtures::folder;
 use super::*;

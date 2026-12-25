@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::PathBuf;
 
-use rsmagnet::gate::HeldReason;
-use rsmagnet::worker::queue::{FileState, JobFile};
+use mmagnet::gate::HeldReason;
+use mmagnet::worker::queue::{FileState, JobFile};
 
 use super::delivered_folder;
 

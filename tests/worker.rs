@@ -7,10 +7,10 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use rsmagnet::config::Config;
-use rsmagnet::safety::allowlist::Allowlist;
-use rsmagnet::worker::ipc::{Client, Request, Response};
-use rsmagnet::worker::spawn;
+use mmagnet::config::Config;
+use mmagnet::safety::allowlist::Allowlist;
+use mmagnet::worker::ipc::{Client, Request, Response};
+use mmagnet::worker::spawn;
 
 /// Every worker the test starts, including one that lost the race and is about to exit. Stops them
 /// even if the test fails.
@@ -50,8 +50,8 @@ fn a_client_starts_one_worker_and_can_start_another_after_a_crash() {
     let started = Started::default();
     let start = || {
         let id = spawn::detached(
-            env!("CARGO_BIN_EXE_rsmagnet").as_ref(),
-            &[("RSMAGNET_HOME", home.path().as_os_str())],
+            env!("CARGO_BIN_EXE_mmagnet").as_ref(),
+            &[("MMAGNET_HOME", home.path().as_os_str())],
         )?;
         started.0.lock().expect("ids").push(id);
         Ok(())
@@ -87,9 +87,9 @@ fn a_worker_that_cannot_start_leaves_the_reason() {
     let state = home.path().join("state");
     fs::create_dir(&state).expect("create dir");
     fs::write(state.join("jobs.json"), "damaged").expect("write");
-    let output = Command::new(env!("CARGO_BIN_EXE_rsmagnet"))
+    let output = Command::new(env!("CARGO_BIN_EXE_mmagnet"))
         .arg("worker")
-        .env("RSMAGNET_HOME", home.path())
+        .env("MMAGNET_HOME", home.path())
         .output()
         .expect("run");
     assert!(!output.status.success());

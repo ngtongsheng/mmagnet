@@ -1,4 +1,4 @@
-use rsmagnet::worker::ipc::{LeakReport, LeakVerdict, NetworkState, Response, Sighting};
+use mmagnet::worker::ipc::{LeakReport, LeakVerdict, NetworkState, Response, Sighting};
 
 use super::super::super::fixtures::{adapter, network};
 use super::*;
@@ -42,7 +42,7 @@ fn the_title_names_the_adapter_that_is_locked_or_waited_for() {
     for width in [60, 100] {
         shows(
             &top(&app, width),
-            &[" rsmagnet ", " VPN: Tunnel ", "↓ 0 B/s"],
+            &[" mmagnet ", " VPN: Tunnel ", "↓ 0 B/s"],
         );
     }
     assert_eq!(title_colour(&app, "VPN:"), theme::ACCENT);
@@ -65,7 +65,7 @@ fn a_long_adapter_name_is_cut_in_the_title_and_the_totals_give_way() {
     let mut app = listing(vec![running]);
     network(&mut app, Some(LONG), NetworkState::Locked { dns: true });
     let narrow = top(&app, 60);
-    shows(&narrow, &[" rsmagnet ", " VPN: A tunnel", "…", "window "]);
+    shows(&narrow, &[" mmagnet ", " VPN: A tunnel", "…", "window "]);
     shows(&narrow, &["↓ 1.2 MiB/s"]);
     hides(&narrow, &["↑"]);
     shows(&top(&app, 100), &["↑ 50.0 KiB/s", " VPN: A tunnel", "…"]);

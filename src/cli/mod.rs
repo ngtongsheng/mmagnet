@@ -14,10 +14,10 @@ use std::thread;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use rsmagnet::config::{Config, ConfigError};
-use rsmagnet::settings::{Saved, SettingsChange, WorkerUpdate};
-use rsmagnet::text::printable;
-use rsmagnet::worker::ipc::{
+use mmagnet::config::{Config, ConfigError};
+use mmagnet::settings::{Saved, SettingsChange, WorkerUpdate};
+use mmagnet::text::printable;
+use mmagnet::worker::ipc::{
     Client, Failure, FailureKind, JobStatus, Preview, Request, Response, Source,
 };
 
@@ -29,7 +29,7 @@ use vpn::VpnAction;
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Parser)]
-#[command(name = "rsmagnet", version, about)]
+#[command(name = "mmagnet", version, about)]
 struct Cli {
     /// Print exactly one JSON document on stdout, errors included
     #[arg(long, global = true)]
@@ -97,7 +97,7 @@ enum Command {
         #[command(subcommand)]
         action: AutostartAction,
     },
-    /// Open magnet links and .torrent files with rsmagnet
+    /// Open magnet links and .torrent files with mmagnet
     #[cfg(windows)]
     Links {
         #[command(subcommand)]
@@ -154,7 +154,7 @@ enum AutostartAction {
 enum LinksAction {
     /// Register this program for magnet links and .torrent files, for your account
     ///
-    /// What another program has registered stays; then choose rsmagnet in Settings.
+    /// What another program has registered stays; then choose mmagnet in Settings.
     Enable,
     /// Remove what `enable` registered
     Disable,
@@ -258,7 +258,7 @@ fn open_tui(opened: Option<Result<PathBuf, &str>>) -> Result<(), CliError> {
     if !(io::stdin().is_terminal() && io::stdout().is_terminal()) {
         return Err(CliError::new(
             ErrorCode::Refused,
-            "the terminal interface needs a terminal; without one, see rsmagnet --help",
+            "the terminal interface needs a terminal; without one, see mmagnet --help",
         ));
     }
     tui::run(load_config()?, opened).map_err(|e| {
@@ -279,7 +279,7 @@ fn keep_window() {
 }
 
 fn worker() -> ExitCode {
-    match rsmagnet::worker::main() {
+    match mmagnet::worker::main() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e:#}");
@@ -334,7 +334,7 @@ fn load_config() -> Result<Config, CliError> {
 }
 
 fn connect() -> Result<Client, CliError> {
-    rsmagnet::worker::connect(&load_config()?).map_err(unavailable)
+    mmagnet::worker::connect(&load_config()?).map_err(unavailable)
 }
 
 fn unavailable(error: std::io::Error) -> CliError {
@@ -398,7 +398,7 @@ fn check_selection(preview: &Preview, numbers: &[usize]) -> Result<(), CliError>
                 ErrorCode::Refused,
                 format!(
                     "file {number} ({}) is not on the allowlist; only the TUI can add it: \
-                     rsmagnet tui",
+                     mmagnet tui",
                     printable(&file.path.join("/"))
                 ),
             ));
@@ -567,7 +567,7 @@ fn in_use(saved: Saved) -> Result<Config, CliError> {
 
 #[cfg(windows)]
 fn autostart(action: &AutostartAction) -> Result<Output, CliError> {
-    use rsmagnet::autostart;
+    use mmagnet::autostart;
 
     let enabled = match action {
         AutostartAction::Enable => autostart::enable().map(|()| true),
@@ -581,7 +581,7 @@ fn autostart(action: &AutostartAction) -> Result<Output, CliError> {
 
 #[cfg(windows)]
 fn links(action: &LinksAction) -> Result<Output, CliError> {
-    use rsmagnet::links;
+    use mmagnet::links;
 
     let status = match action {
         LinksAction::Enable => links::enable(),
@@ -597,8 +597,8 @@ fn links(action: &LinksAction) -> Result<Output, CliError> {
 mod tests {
     use std::num::{NonZeroU32, NonZeroUsize};
 
-    use rsmagnet::safety::allowlist::Allowlist;
-    use rsmagnet::worker::ipc::PreviewFile;
+    use mmagnet::safety::allowlist::Allowlist;
+    use mmagnet::worker::ipc::PreviewFile;
 
     use super::*;
 

@@ -1,4 +1,4 @@
-//! rsmagnet: torrent downloads land in quarantine and leave only after checks.
+//! mmagnet: torrent downloads land in quarantine and leave only after checks.
 
 #[cfg(windows)]
 pub mod autostart;

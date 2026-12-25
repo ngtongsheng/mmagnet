@@ -1,12 +1,12 @@
 use std::collections::VecDeque;
 use std::time::Instant;
 
+use mmagnet::gate::HeldReason;
+use mmagnet::worker::ipc::Source;
+use mmagnet::worker::queue::{FileState, JobFile, JobState};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use rsmagnet::gate::HeldReason;
-use rsmagnet::worker::ipc::Source;
-use rsmagnet::worker::queue::{FileState, JobFile, JobState};
 
 use super::super::fixtures::{folder, held, job, listing, picking};
 use super::super::view;

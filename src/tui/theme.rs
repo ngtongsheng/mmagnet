@@ -1,10 +1,10 @@
 //! The colours, and how each state of a job or file looks. A state is always a word too, so colour
 //! never carries meaning alone.
 
+use mmagnet::gate::HeldReason;
+use mmagnet::worker::queue::{FileState, Job, JobState, PauseReason};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
-use rsmagnet::gate::HeldReason;
-use rsmagnet::worker::queue::{FileState, Job, JobState, PauseReason};
 
 pub const BACKGROUND: Color = Color::from_u32(0x000e_1718);
 pub const TEXT: Color = Color::from_u32(0x00db_e7e5);

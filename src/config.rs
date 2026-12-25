@@ -10,8 +10,8 @@ use serde::Deserialize;
 
 use crate::safety::allowlist::Allowlist;
 
-const APP_DIR: &str = "rsmagnet";
-const HOME_OVERRIDE: &str = "RSMAGNET_HOME";
+const APP_DIR: &str = "mmagnet";
+const HOME_OVERRIDE: &str = "MMAGNET_HOME";
 const DEFAULT_UPLOAD_LIMIT_KBPS: NonZeroU32 = NonZeroU32::new(100).unwrap();
 /// librqbit drops a peer that asks for a 16 KiB block when one second of the cap cannot hold it.
 pub const MIN_UPLOAD_LIMIT_KBPS: u32 = 16;
@@ -77,7 +77,7 @@ impl Config {
         Ok(Location::find()?.file)
     }
 
-    /// Reads `config.toml` from the user's config folder. `RSMAGNET_HOME` moves the config file and
+    /// Reads `config.toml` from the user's config folder. `MMAGNET_HOME` moves the config file and
     /// all other folders into one folder, for tests.
     pub fn load() -> Result<Self, ConfigError> {
         let location = Location::find()?;
@@ -165,7 +165,7 @@ impl Config {
     }
 }
 
-/// Where `config.toml` is, and the folder that `RSMAGNET_HOME` moves everything into.
+/// Where `config.toml` is, and the folder that `MMAGNET_HOME` moves everything into.
 pub(crate) struct Location {
     pub(crate) file: PathBuf,
     pub(crate) home: Option<PathBuf>,
@@ -197,7 +197,7 @@ pub(crate) fn read_text(path: &Path) -> Result<String, ConfigError> {
 }
 
 /// The folder whose `.torrent` files the interface lists. It is no setting of `config.toml`, but
-/// `RSMAGNET_HOME` moves it like the other folders.
+/// `MMAGNET_HOME` moves it like the other folders.
 pub fn downloads_dir() -> Option<PathBuf> {
     downloads_in(std::env::var_os(HOME_OVERRIDE).map(PathBuf::from))
 }

@@ -9,15 +9,15 @@ mod queue;
 mod settings;
 mod vpn;
 
+use mmagnet::text::size;
+use mmagnet::worker::ipc::{JobStatus, Progress};
+use mmagnet::worker::queue::JobState;
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Alignment, Constraint, Layout, Margin, Rect};
 use ratatui::style::{Style, Stylize};
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph, Wrap};
-use rsmagnet::text::size;
-use rsmagnet::worker::ipc::{JobStatus, Progress};
-use rsmagnet::worker::queue::JobState;
 
 use super::app::{App, Network, Screen};
 use super::clicks::Regions;

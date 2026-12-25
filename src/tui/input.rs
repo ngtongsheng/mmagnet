@@ -4,10 +4,10 @@
 use std::io;
 use std::time::{Duration, Instant};
 
+use mmagnet::worker::ipc::Request;
 use ratatui::crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEventKind,
 };
-use rsmagnet::worker::ipc::Request;
 
 use super::app::{App, Screen};
 use super::clicks::Regions;

@@ -1,4 +1,4 @@
-//! Changes the settings that rsmagnet itself may change in `config.toml`, and nothing else in it,
+//! Changes the settings that mmagnet itself may change in `config.toml`, and nothing else in it,
 //! and tells a running worker about them.
 
 use std::fs;
@@ -309,7 +309,7 @@ mod tests {
     #[test]
     fn a_missing_file_and_folder_are_created_with_only_the_changed_key() {
         let home = tempfile::tempdir().expect("temp dir");
-        let folder = home.path().join("new").join("rsmagnet");
+        let folder = home.path().join("new").join("mmagnet");
         let path = folder.join("config.toml");
         let config = upload(250).save_to(&path, Some(home.path())).expect("save");
         assert_eq!(config.upload_limit_kbps.get(), 250);

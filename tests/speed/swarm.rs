@@ -9,11 +9,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rsmagnet::config::Config;
-use rsmagnet::gate::scanner::{ScanOutcome, Scanner};
-use rsmagnet::worker::ipc::{Request, Response, Source};
-use rsmagnet::worker::queue::JobState;
-use rsmagnet::worker::{self, Network, Notifier, Options, VpnSources};
+use mmagnet::config::Config;
+use mmagnet::gate::scanner::{ScanOutcome, Scanner};
+use mmagnet::worker::ipc::{Request, Response, Source};
+use mmagnet::worker::queue::JobState;
+use mmagnet::worker::{self, Network, Notifier, Options, VpnSources};
 use serde_json::{Map, Value, json};
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
@@ -136,7 +136,7 @@ pub fn run(config: Config, torrent: PathBuf, log: PathBuf) {
         network: Network::Public,
         vpn: VpnSources::this_pc(),
         trash: |_| Err(io::Error::other("tests never use the Recycle Bin")),
-        // Silent in an install that RSMAGNET_HOME moved.
+        // Silent in an install that MMAGNET_HOME moved.
         notifier: Notifier::this_pc(),
         idle_timeout: super::LIMIT,
         program: env::current_exe().expect("own program"),

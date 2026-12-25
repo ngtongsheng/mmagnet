@@ -19,7 +19,7 @@ pub fn detached(program: &Path, environment: &[(&str, &OsStr)]) -> io::Result<u3
     // folder is one that nobody wants to delete or unmount.
     const SCRIPT: &str = "$ErrorActionPreference = 'Stop'; \
         (Start-Process -PassThru -WindowStyle Hidden -WorkingDirectory $env:SystemRoot \
-        -FilePath $env:RSMAGNET_WORKER_PROGRAM -ArgumentList worker).Id";
+        -FilePath $env:MMAGNET_WORKER_PROGRAM -ArgumentList worker).Id";
 
     let system_root = std::env::var_os("SystemRoot")
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "%SystemRoot% is not set"))?;
@@ -27,7 +27,7 @@ pub fn detached(program: &Path, environment: &[(&str, &OsStr)]) -> io::Result<u3
         PathBuf::from(system_root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
     let output = Command::new(powershell)
         .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
-        .env("RSMAGNET_WORKER_PROGRAM", program)
+        .env("MMAGNET_WORKER_PROGRAM", program)
         .envs(environment.iter().copied())
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::null())

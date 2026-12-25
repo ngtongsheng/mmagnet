@@ -1,14 +1,14 @@
 //! One job: how far it is, and each file with its verdict.
 
+use mmagnet::text::size;
+use mmagnet::worker::ipc::JobStatus;
+use mmagnet::worker::queue::{FileState, JobFile};
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
-use rsmagnet::text::size;
-use rsmagnet::worker::ipc::JobStatus;
-use rsmagnet::worker::queue::{FileState, JobFile};
 
 use super::super::app::App;
 use super::super::clicks::Regions;

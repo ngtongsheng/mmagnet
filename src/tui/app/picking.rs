@@ -3,8 +3,8 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use rsmagnet::worker::ipc::{JobStatus, Request, Response, Source};
-use rsmagnet::worker::queue::JobState;
+use mmagnet::worker::ipc::{JobStatus, Request, Response, Source};
+use mmagnet::worker::queue::JobState;
 
 use super::super::file_tree::FileTree;
 use super::super::widgets::Scroll;

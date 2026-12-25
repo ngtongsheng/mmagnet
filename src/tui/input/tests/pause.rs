@@ -1,5 +1,5 @@
-use rsmagnet::worker::ipc::Response;
-use rsmagnet::worker::queue::PauseReason;
+use mmagnet::worker::ipc::Response;
+use mmagnet::worker::queue::PauseReason;
 
 use super::*;
 

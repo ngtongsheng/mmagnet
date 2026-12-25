@@ -1,5 +1,5 @@
-use rsmagnet::worker::ipc::Progress;
-use rsmagnet::worker::queue::{Job, PauseReason, Reached};
+use mmagnet::worker::ipc::Progress;
+use mmagnet::worker::queue::{Job, PauseReason, Reached};
 use serde_json::Value;
 
 use super::*;

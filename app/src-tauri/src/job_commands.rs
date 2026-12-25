@@ -1,7 +1,7 @@
 //! What the panel's buttons ask for. A command takes a job's id and nothing else: the page never sends a path.
 
-use rsmagnet::config::Config;
-use rsmagnet::worker::ipc::{Request, Response};
+use mmagnet::config::Config;
+use mmagnet::worker::ipc::{Request, Response};
 
 use crate::delivered_folder::delivered_folder;
 use crate::queue_snapshot::{UNEXPECTED, one_line};
@@ -59,7 +59,7 @@ fn load() -> Result<Config, String> {
 /// Over a connection of its own: a pause answers only once the transfer has ended, and the kept
 /// connection has to carry the queue every second.
 fn send(config: &Config, request: &Request) -> Result<Response, String> {
-    rsmagnet::worker::connect(config)
+    mmagnet::worker::connect(config)
         .and_then(|mut client| client.request(request))
         .map_err(|e| e.to_string())?
         .map_err(|failure| failure.message)

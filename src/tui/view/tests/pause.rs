@@ -1,5 +1,5 @@
+use mmagnet::worker::queue::PauseReason;
 use ratatui::style::Color;
-use rsmagnet::worker::queue::PauseReason;
 
 use super::*;
 

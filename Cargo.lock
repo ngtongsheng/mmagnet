@@ -3414,6 +3414,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "mmagnet"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "dirs",
+ "fs4",
+ "hickory-resolver",
+ "interprocess",
+ "librqbit",
+ "librqbit-core",
+ "librqbit-dualstack-sockets",
+ "librqbit-peer-protocol",
+ "magika",
+ "ort",
+ "ratatui",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tauri-winrt-notification",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "toml_edit",
+ "tracing",
+ "trash",
+ "webpki-root-certs",
+ "widestring",
+]
+
+[[package]]
+name = "mmagnet-app"
+version = "0.1.0"
+dependencies = [
+ "mmagnet",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-opener",
+ "tempfile",
+]
+
+[[package]]
 name = "moka"
 version = "0.12.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4710,51 +4755,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f35ee2729c56bb610f6dba436bf78135f728b7373bdffae2ec815b2d3eb98cc3"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "rsmagnet"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "dirs",
- "fs4",
- "hickory-resolver",
- "interprocess",
- "librqbit",
- "librqbit-core",
- "librqbit-dualstack-sockets",
- "librqbit-peer-protocol",
- "magika",
- "ort",
- "ratatui",
- "reqwest",
- "serde",
- "serde_json",
- "tauri-winrt-notification",
- "tempfile",
- "tokio",
- "tokio-util",
- "toml",
- "toml_edit",
- "tracing",
- "trash",
- "webpki-root-certs",
- "widestring",
-]
-
-[[package]]
-name = "rsmagnet-app"
-version = "0.1.0"
-dependencies = [
- "rsmagnet",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-opener",
- "tempfile",
 ]
 
 [[package]]

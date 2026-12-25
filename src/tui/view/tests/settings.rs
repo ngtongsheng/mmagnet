@@ -1,4 +1,4 @@
-use rsmagnet::settings::{Saved, WorkerUpdate};
+use mmagnet::settings::{Saved, WorkerUpdate};
 
 use super::super::super::fixtures::config;
 use super::*;

@@ -1,14 +1,14 @@
 use std::time::{Duration, Instant};
 
+use mmagnet::gate::HeldReason;
+use mmagnet::worker::ipc::{JobStatus, Request, Response};
+use mmagnet::worker::queue::{FileState, JobFile};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use rsmagnet::gate::HeldReason;
-use rsmagnet::worker::ipc::{JobStatus, Request, Response};
-use rsmagnet::worker::queue::{FileState, JobFile};
 
 use super::super::field::Caret;
 use super::super::fixtures::{folder, held, job, listing, picking};
@@ -121,7 +121,7 @@ fn queue_gives_each_job_two_lines_and_the_totals() {
     shows(
         &screen,
         &[
-            " rsmagnet ",
+            " mmagnet ",
             "↓ 1.2 MiB/s  ↑ 50.0 KiB/s ╮",
             "▌ Show",
             "● downloading",

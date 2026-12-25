@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use rsmagnet::gate::HeldReason;
-use rsmagnet::worker::ipc::{JobStatus, Preview, PreviewFile};
+use mmagnet::gate::HeldReason;
+use mmagnet::worker::ipc::{JobStatus, Preview, PreviewFile};
 
 use super::super::fixtures::{held, job, listing, picking};
 use super::*;

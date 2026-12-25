@@ -2,7 +2,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use rsmagnet::worker::queue::{FileState, JobFile};
+use mmagnet::worker::queue::{FileState, JobFile};
 
 /// The folder directly below `output_dir` that holds the first delivered file, else that file's parent.
 /// The error is a sentence for the user. The answer is always a folder, so opening it runs nothing.

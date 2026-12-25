@@ -5,15 +5,15 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use rsmagnet::config::Config;
-use rsmagnet::gate::HeldReason;
-use rsmagnet::safety::allowlist::Allowlist;
-use rsmagnet::settings::AdapterChoice;
-use rsmagnet::worker::ipc::{
+use mmagnet::config::Config;
+use mmagnet::gate::HeldReason;
+use mmagnet::safety::allowlist::Allowlist;
+use mmagnet::settings::AdapterChoice;
+use mmagnet::worker::ipc::{
     JobStatus, NetworkState, NetworkStatus, Preview, PreviewFile, Progress, Request, Response,
     Source,
 };
-use rsmagnet::worker::queue::{FileState, Job, JobFile, JobState};
+use mmagnet::worker::queue::{FileState, Job, JobFile, JobState};
 
 use super::app::{App, Screen};
 use tempfile::TempDir;

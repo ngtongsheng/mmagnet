@@ -1,6 +1,6 @@
-use rsmagnet::config::ConfigError;
-use rsmagnet::settings::{LockUpdate, SavedLock};
-use rsmagnet::worker::ipc::{
+use mmagnet::config::ConfigError;
+use mmagnet::settings::{LockUpdate, SavedLock};
+use mmagnet::worker::ipc::{
     LeakReport, LeakVerdict, NetworkState, NetworkStatus, Response, Sighting,
 };
 

@@ -24,35 +24,35 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rsmagnet::config::Config;
-use rsmagnet::gate::defender::Defender;
-use rsmagnet::worker::ipc::{Client, Request, Response, Source};
-use rsmagnet::worker::queue::JobState;
-use rsmagnet::worker::{self, Network, Notifier, Options, VpnSources};
+use mmagnet::config::Config;
+use mmagnet::gate::defender::Defender;
+use mmagnet::worker::ipc::{Client, Request, Response, Source};
+use mmagnet::worker::queue::JobState;
+use mmagnet::worker::{self, Network, Notifier, Options, VpnSources};
 use serde_json::{Value, json};
 use web_server::{Answers, WebServer};
 
 /// The folder with the data and its .torrent: written by `make`, read by `seeders` and `web_server`.
-const DATA: &str = "RSMAGNET_SPEED_DATA";
+const DATA: &str = "MMAGNET_SPEED_DATA";
 /// `make`: the size of the data.
-const MIB: &str = "RSMAGNET_SPEED_MIB";
+const MIB: &str = "MMAGNET_SPEED_MIB";
 /// `make`, optional: the address that `web_server` printed, to become the torrent's web seed.
-const WEB_SEED: &str = "RSMAGNET_SPEED_WEB_SEED";
+const WEB_SEED: &str = "MMAGNET_SPEED_WEB_SEED";
 /// `seeders` and `difficult_seeders`: how many.
-const SEEDERS: &str = "RSMAGNET_SPEED_SEEDERS";
+const SEEDERS: &str = "MMAGNET_SPEED_SEEDERS";
 /// `seeders`, optional: the upload limit of each, in KiB per second.
-const UPLOAD_KIB: &str = "RSMAGNET_SPEED_UPLOAD_KIB";
+const UPLOAD_KIB: &str = "MMAGNET_SPEED_UPLOAD_KIB";
 /// `seeders`, optional: how late everything arrives, in each direction.
-const DELAY_MS: &str = "RSMAGNET_SPEED_DELAY_MS";
+const DELAY_MS: &str = "MMAGNET_SPEED_DELAY_MS";
 /// `web_server`: how it answers, `exact` for the benchmark.
-const ANSWERS: &str = "RSMAGNET_SPEED_ANSWERS";
+const ANSWERS: &str = "MMAGNET_SPEED_ANSWERS";
 /// `worker`: the only peers, separated by commas, or `none`.
-const PEERS: &str = "RSMAGNET_SPEED_PEERS";
+const PEERS: &str = "MMAGNET_SPEED_PEERS";
 /// `download`: the .torrent file.
-const TORRENT: &str = "RSMAGNET_SPEED_TORRENT";
+const TORRENT: &str = "MMAGNET_SPEED_TORRENT";
 
 /// `swarm`: the file that gets what happens to the torrent.
-const LOG: &str = "RSMAGNET_SPEED_LOG";
+const LOG: &str = "MMAGNET_SPEED_LOG";
 
 /// How often `download` asks, and how often it tries to reach a worker that is starting.
 const POLL: Duration = Duration::from_millis(50);
@@ -136,7 +136,7 @@ fn worker() {
         network: Network::Peers(peers),
         vpn: VpnSources::this_pc(),
         trash: |_| Err(io::Error::other("tests never use the Recycle Bin")),
-        // Silent in an install that RSMAGNET_HOME moved.
+        // Silent in an install that MMAGNET_HOME moved.
         notifier: Notifier::this_pc(),
         idle_timeout: Duration::from_secs(60),
         program: PathBuf::new(),
@@ -210,11 +210,11 @@ fn swarm() {
     swarm::run(separate_install(), torrent.into(), log.into());
 }
 
-/// The install that RSMAGNET_HOME names. Without it this would be the user's own.
+/// The install that MMAGNET_HOME names. Without it this would be the user's own.
 fn separate_install() -> Config {
     assert!(
-        env::var_os("RSMAGNET_HOME").is_some(),
-        "RSMAGNET_HOME must name a folder for the benchmark"
+        env::var_os("MMAGNET_HOME").is_some(),
+        "MMAGNET_HOME must name a folder for the benchmark"
     );
     Config::load().expect("config")
 }

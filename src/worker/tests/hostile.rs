@@ -570,7 +570,7 @@ async fn a_panic_inside_the_engine_fails_the_torrent() {
                 }
                 tokio::time::sleep(Duration::from_millis(50)).await;
             };
-            assert!(error.contains("rsmagnet failed on this torrent"), "{error}");
+            assert!(error.contains("mmagnet failed on this torrent"), "{error}");
         }
     })
     .await;
