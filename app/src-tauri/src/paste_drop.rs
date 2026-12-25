@@ -85,10 +85,19 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     }
 }
 
+/// What a pasted text names. A web link is taken here only: a click from outside never downloads one.
+fn pasted_target(text: &str) -> Result<Target, &'static str> {
+    let link = pasted::unquoted(text);
+    if pasted::web_link(link) {
+        return Ok(Target::Path(link.into()));
+    }
+    pasted::read(text).map(Target::Path)
+}
+
 /// Text from the clipboard, as it was.
 #[tauri::command]
 pub fn paste_text(clicked: State<'_, Clicked>, text: String) -> Option<Click> {
-    clicked.put(pasted::read(&text).map(Target::Path), true);
+    clicked.put(pasted_target(&text), true);
     clicked.newest()
 }
 

@@ -1,5 +1,5 @@
 use mmagnet::worker::ipc::{Failure, Progress};
-use mmagnet::worker::queue::{Job, PauseReason, Reached};
+use mmagnet::worker::queue::{Job, PauseReason, Reached, WebSource};
 use serde_json::Value;
 
 use super::*;
@@ -107,6 +107,20 @@ fn open_network() -> NetworkStatus {
         vpn_adapter: None,
         state: NetworkState::Open,
     }
+}
+
+#[test]
+fn a_web_download_is_marked_and_its_link_is_not_sent() {
+    let mut job = status("w1", "manual.pdf", JobState::Downloading);
+    job.job.web = Some(WebSource {
+        url: "https://example.org/manual.pdf?key=secret".to_owned(),
+        sha256: None,
+    });
+
+    let sent = json(vec![job], open_network());
+
+    assert_eq!(sent["jobs"][0]["web"], true);
+    assert!(!sent.to_string().contains("example.org"), "{sent}");
 }
 
 #[test]

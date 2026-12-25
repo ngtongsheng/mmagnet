@@ -58,7 +58,7 @@ function summary(job: Job): string {
       const reached = job.progress ?? job.reached;
       if (reached && reached.totalBytes > 0) known.push(amountOf(reached.doneBytes, reached.totalBytes));
       else if (job.files.length > 0) known.push(size(job.files));
-      if (job.peers !== null) known.push(count(job.peers, "peer"));
+      if (job.peers !== null && !job.web) known.push(count(job.peers, "peer"));
     }
   }
   return known.join(", ");
@@ -91,7 +91,7 @@ function actions(job: Job): JobAction[] {
   const remove: JobAction = { label: "Delete", command: "delete" };
   switch (job.state) {
     case "checking":
-      return [{ label: "Files" }];
+      return job.web ? [] : [{ label: "Files" }];
     case "done":
     case "held":
       return deliveredFiles(job).length > 0 ? [{ label: "Open folder", command: "open_folder" }, remove] : [remove];
@@ -99,13 +99,15 @@ function actions(job: Job): JobAction[] {
     case "failed":
     case "cancelled":
       return [remove];
-    default:
-      return [
-        job.paused ? { label: "Resume", command: "resume_job" } : { label: "Pause", command: "pause_job" },
-        // The worker changes the choice of a job that waits or downloads.
-        { label: "Files", command: job.state === "fetching" ? undefined : "files" },
-        remove,
-      ];
+    default: {
+      const pause: JobAction = job.paused
+        ? { label: "Resume", command: "resume_job" }
+        : { label: "Pause", command: "pause_job" };
+      // A web download is one file, so there is nothing to choose.
+      if (job.web) return [pause, remove];
+      // The worker changes the choice of a job that waits or downloads.
+      return [pause, { label: "Files", command: job.state === "fetching" ? undefined : "files" }, remove];
+    }
   }
 }
 

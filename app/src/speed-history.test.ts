@@ -18,6 +18,7 @@ function job(id: string, bytesPerSecond: number, state: Job["state"] = "download
     files: [],
     check: null,
     torrent: null,
+    web: false,
   };
 }
 

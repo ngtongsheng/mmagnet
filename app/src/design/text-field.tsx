@@ -1,12 +1,14 @@
 // A line of text to type or paste into. Read-only, it shows what was typed.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import "./base.css";
 import "./text-field.css";
 
 interface TextFieldProps {
   /** The accessible name. */
   label: string;
+  /** Shows the label above the field too. */
+  captioned?: boolean;
   value: string;
   placeholder?: string;
   /** Left out: the field is read-only. */
@@ -17,16 +19,18 @@ interface TextFieldProps {
   focused?: boolean;
 }
 
-export function TextField({ label, value, placeholder, onChange, onEnter, focused }: TextFieldProps) {
+export function TextField({ label, captioned, value, placeholder, onChange, onEnter, focused }: TextFieldProps) {
   const input = useRef<HTMLInputElement>(null);
+  const id = useId();
   // After the dialog around it has opened and taken the keyboard.
   useEffect(() => {
     if (focused) input.current?.focus();
   }, [focused]);
 
-  return (
+  const field = (
     <input
       ref={input}
+      id={id}
       type="text"
       className="ui-text-field"
       aria-label={label}
@@ -40,5 +44,12 @@ export function TextField({ label, value, placeholder, onChange, onEnter, focuse
         if (event.key === "Enter" && !event.nativeEvent.isComposing) onEnter?.();
       }}
     />
+  );
+  if (!captioned) return field;
+  return (
+    <div className="ui-text-field-captioned">
+      <label htmlFor={id}>{label}</label>
+      {field}
+    </div>
   );
 }

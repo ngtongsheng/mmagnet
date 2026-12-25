@@ -85,6 +85,7 @@ function stateText(job: Job): string {
     const held = job.files.filter((file) => file.state === "held").length;
     return `${held} ${held === 1 ? "file" : "files"} held`;
   }
+  if (job.web && job.cause === "no-answer") return STATE_TEXT[job.state] ?? "No answer";
   return STATE_TEXT[job.state] ?? (job.cause ? CAUSE_TEXT[job.cause] : (job.waiting ?? ""));
 }
 

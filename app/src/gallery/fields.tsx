@@ -16,6 +16,9 @@ export function TextFieldStates() {
       <State name="empty" width={550}>
         <TextField label="Empty" value={typed} placeholder="Paste a magnet link" onChange={setTyped} />
       </State>
+      <State name="with its label shown" width={550}>
+        <TextField label="SHA-256, if the site gives one" captioned value="" placeholder="Optional" onChange={press} />
+      </State>
       <State name="read-only, too long" width={340}>
         <TextField label="Read-only" value={`magnet:?xt=urn:btih:${"88594aaacbde40ef3e25".repeat(2)}`} />
       </State>

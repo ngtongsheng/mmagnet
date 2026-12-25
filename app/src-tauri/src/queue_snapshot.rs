@@ -44,6 +44,8 @@ struct JobView {
     check: Option<CheckView>,
     /// The name of the .torrent file the job was added from, while that file exists. Never its path.
     torrent: Option<String>,
+    /// A web download. Never its link.
+    web: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -232,6 +234,7 @@ impl From<JobStatus> for JobView {
                         .map(|name| name.to_string_lossy().into_owned())
                 })
                 .map(|name| printable(&name)),
+            web: job.web.is_some(),
         }
     }
 }

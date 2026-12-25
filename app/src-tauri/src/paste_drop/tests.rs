@@ -62,3 +62,17 @@ fn a_copied_file_is_taken_up_to_the_limit() {
         assert_eq!(copied(other), Err(pasted::REFUSED));
     }
 }
+
+#[test]
+fn a_pasted_web_link_is_taken_and_a_clicked_one_is_not() {
+    let link = "https://example.org/manual.pdf";
+    let quoted = format!(" \"{link}\" ");
+    assert_eq!(pasted_target(&quoted), Ok(Target::Path(link.into())));
+    assert_eq!(pasted_target("http://example.org/a"), Err(pasted::REFUSED));
+
+    let clicked = Clicked::default();
+    let line = ["magnet", "open", "--", link].map(std::ffi::OsString::from);
+    assert!(clicked.take(&line));
+    let click = serde_json::to_value(clicked.newest()).expect("json");
+    assert!(click["refused"].is_string(), "{click}");
+}

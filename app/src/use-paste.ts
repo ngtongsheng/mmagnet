@@ -1,8 +1,12 @@
 import { useEffect } from "react";
 import { type Click, pasteFile, pasteText, problemText } from "./api.ts";
+import { webLink } from "./web-link.ts";
 
-/** While `enabled`, Ctrl+V outside a text field hands the clipboard over. An empty one or a picture does nothing. */
-export function usePaste(enabled: boolean, onPasted: (click: Click) => void) {
+/**
+ * While `enabled`, Ctrl+V outside a text field hands the clipboard over. An empty one or a picture does nothing.
+ * A pasted web link comes back with the click, for the dialog to show.
+ */
+export function usePaste(enabled: boolean, onPasted: (click: Click, link?: string) => void) {
   useEffect(() => {
     if (!enabled) return;
     const paste = (event: ClipboardEvent) => {
@@ -14,7 +18,7 @@ export function usePaste(enabled: boolean, onPasted: (click: Click) => void) {
       if (file ? file.type.startsWith("image/") : !text.trim()) return;
       event.preventDefault();
       (file ? pasteFile(file) : pasteText(text)).then(
-        (click) => click && onPasted(click),
+        (click) => click && onPasted(click, file ? undefined : webLink(text)),
         // Such as a copied folder, which cannot be read.
         (reason) => onPasted({ number: 0, magnet: false, refused: problemText(reason), deliberate: true }),
       );

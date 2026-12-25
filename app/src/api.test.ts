@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseClick, parseDrag, parseQueue, parseReadError } from "./api.ts";
+import { parseClick, parseDrag, parsePreview, parseQueue, parseReadError } from "./api.ts";
 import sample from "./queue-sample.json";
 
 test("a real answer comes through unchanged", () => {
@@ -45,4 +45,9 @@ test.each([
   ["VPN state", { ...sample, vpn: { adapter: null } }],
 ])("a wrong %s is refused by name", (field, answer) => {
   expect(() => parseQueue(answer)).toThrow(`"${field}"`);
+});
+
+test("the preview of a web download is its own kind and holds no link", () => {
+  const found = { kind: "web", token: 2, name: "a.pdf", size: 7, allowlisted: false };
+  expect(parsePreview({ ...found, url: "https://example.org/a.pdf" })).toEqual(found);
 });

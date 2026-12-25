@@ -18,6 +18,7 @@ function job(changes: Partial<Job>): Job {
     files: [],
     check: null,
     torrent: null,
+    web: false,
     ...changes,
   };
 }

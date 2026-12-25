@@ -12,6 +12,7 @@ import {
   type Preview,
   problemText,
   type Suggestion,
+  type WebPreview,
 } from "../api.ts";
 import { Button } from "../design/button.tsx";
 import { Dialog } from "../design/dialog.tsx";
@@ -22,31 +23,37 @@ import { ProgressBar } from "../design/progress-bar.tsx";
 import { TextField } from "../design/text-field.tsx";
 import { downloadLabel } from "../file-choice.ts";
 import { usePaste } from "../use-paste.ts";
+import { webLink } from "../web-link.ts";
 import { FilesDialog } from "./files-dialog.tsx";
+import { WebDialog } from "./web-dialog.tsx";
 import "./add-dialog.css";
 
 /** A magnet link or an info hash. Only their lists take a while: peers have to send them. */
 const MAGNET = /^[\s"]*(magnet:|([0-9a-f]{40}|[a-z2-7]{32})[\s"]*$)/i;
-/** A link to a .torrent file, which the worker fetches. */
+/** A link, which the worker asks for. */
 const LINK = /^[\s"]*https:\/\//i;
 
 interface AddDialogProps {
   clicked?: Click;
+  /** The web link that was pasted, if the click is one. */
+  link?: string;
   onClose: () => void;
   onAdded: (id: string) => void;
   /** Ctrl+V outside the field. */
-  onPasted: (click: Click) => void;
+  onPasted: (click: Click, link?: string) => void;
 }
 
-export function AddDialog({ clicked, onClose, onAdded, onPasted }: AddDialogProps) {
+export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDialogProps) {
   const [typed, setTyped] = useState("");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [chosen, setChosen] = useState<string>();
   const [busy, setBusy] = useState(false);
   const opensClick = clicked !== undefined && clicked.refused === null;
   const [waitingSince, setWaitingSince] = useState(() => (opensClick ? Date.now() : undefined));
-  const [preview, setPreview] = useState<Preview>();
+  const [preview, setPreview] = useState<Preview | WebPreview>();
   const [error, setError] = useState(clicked?.refused ?? undefined);
+  // The web link that is asked for now. The field may hold another text than the pasted link.
+  const [web, setWeb] = useState(opensClick ? link : undefined);
 
   useEffect(() => {
     listSuggestions().then(setSuggestions, (reason) => setError((before) => before ?? problemText(reason)));
@@ -63,6 +70,7 @@ export function AddDialog({ clicked, onClose, onAdded, onPasted }: AddDialogProp
   const open = async (choice: Choice) => {
     setBusy(true);
     setError(undefined);
+    setWeb("typed" in choice ? webLink(choice.typed) : "clicked" in choice ? link : undefined);
     if ("typed" in choice && (MAGNET.test(choice.typed) || LINK.test(choice.typed))) setWaitingSince(Date.now());
     try {
       // Null: the file dialog was closed.
@@ -85,6 +93,9 @@ export function AddDialog({ clicked, onClose, onAdded, onPasted }: AddDialogProp
     open({ clicked: clicked.number });
   });
 
+  if (preview && "kind" in preview) {
+    return <WebDialog link={web ?? ""} found={preview} onAdded={onAdded} onClose={onClose} />;
+  }
   if (preview) {
     return (
       <FilesDialog
@@ -98,7 +109,13 @@ export function AddDialog({ clicked, onClose, onAdded, onPasted }: AddDialogProp
   }
   if (waitingSince !== undefined) {
     return (
-      <Loading typed={typed} magnet={typed !== "" || clicked?.magnet === true} since={waitingSince} onClose={onClose} />
+      <Loading
+        typed={typed}
+        web={web}
+        magnet={typed !== "" || clicked?.magnet === true}
+        since={waitingSince}
+        onClose={onClose}
+      />
     );
   }
 
@@ -126,7 +143,7 @@ export function AddDialog({ clicked, onClose, onAdded, onPasted }: AddDialogProp
       }
     >
       <TextField
-        label="Magnet link or path of a .torrent file"
+        label="Magnet link, web link or path of a .torrent file"
         value={typed}
         placeholder="Paste a link, or drop a file anywhere"
         onChange={setTyped}
@@ -160,12 +177,13 @@ export function AddDialog({ clicked, onClose, onAdded, onPasted }: AddDialogProp
 interface LoadingProps {
   /** Empty for a click: the page does not know what was clicked. */
   typed: string;
+  web: string | undefined;
   magnet: boolean;
   since: number;
   onClose: () => void;
 }
 
-function Loading({ typed, magnet, since, onClose }: LoadingProps) {
+function Loading({ typed, web, magnet, since, onClose }: LoadingProps) {
   const [now, setNow] = useState(since);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 250);
@@ -176,7 +194,7 @@ function Loading({ typed, magnet, since, onClose }: LoadingProps) {
 
   return (
     <Dialog
-      title="Getting the file list"
+      title={web ? "Web download" : "Getting the file list"}
       size="large"
       onClose={onClose}
       actions={
@@ -185,14 +203,16 @@ function Loading({ typed, magnet, since, onClose }: LoadingProps) {
         </Button>
       }
     >
-      {typed && <TextField label={link ? "Link" : "Magnet link"} value={typed} />}
-      <ProgressBar label="Waiting for the file list" tone="downloading" />
+      {(web || typed) && <TextField label={web || link ? "Link" : "Magnet link"} value={web ?? typed} />}
+      <ProgressBar label={web ? "Waiting for the site" : "Waiting for the file list"} tone="downloading" />
       <Notice tone="soft">
-        {link
-          ? "Fetching the .torrent file. Nothing is downloaded yet."
-          : magnet
-            ? `Asking peers for the list, ${seconds} ${seconds === 1 ? "second" : "seconds"} so far. Nothing is downloaded yet.`
-            : "Reading the .torrent file. Nothing is downloaded yet."}
+        {web
+          ? "Asking the site for the name and size. Nothing is downloaded yet."
+          : link
+            ? "Fetching the .torrent file. Nothing is downloaded yet."
+            : magnet
+              ? `Asking peers for the list, ${seconds} ${seconds === 1 ? "second" : "seconds"} so far. Nothing is downloaded yet.`
+              : "Reading the .torrent file. Nothing is downloaded yet."}
       </Notice>
     </Dialog>
   );

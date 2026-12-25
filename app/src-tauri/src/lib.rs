@@ -41,6 +41,7 @@ pub fn run() -> tauri::Result<()> {
         add_commands::list_suggestions,
         add_commands::open_preview,
         add_commands::add_job,
+        add_commands::web::add_web,
         file_choice::job_files,
         file_choice::select_files,
         vpn_commands::vpn_choices,

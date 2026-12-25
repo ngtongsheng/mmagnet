@@ -1,6 +1,6 @@
 // What the mocked backend holds for each board: the jobs and values on the design pictures.
 
-import type { Job, JobFile, LeakAnswer, Preview, Queue, Settings, Suggestion, VpnChoices } from "../api.ts";
+import type { Job, JobFile, LeakAnswer, Preview, Queue, Settings, Suggestion, VpnChoices, WebPreview } from "../api.ts";
 
 export interface Board {
   queue: Queue;
@@ -15,8 +15,11 @@ export interface Board {
   ask?: "Delete" | "Release anyway";
   /** The bytes per second that the first job had before the window opened. */
   speeds?: number[];
-  /** Which state of the Add dialog to open: itself, the wait for a magnet link's files, or the choice of files. */
-  add?: "start" | "loading" | "files";
+  /**
+   * Which state of the Add dialog to open: itself, the wait for a magnet link's files, the choice of files, or a web
+   * download.
+   */
+  add?: "start" | "loading" | "files" | "web";
   /** The header's dialog to open. */
   dialog?: "VPN lock" | "Settings";
   /** The name of a file that is dragged over the window. */
@@ -41,6 +44,7 @@ function job(id: number, name: string, changes: Partial<Job>): Job {
     files: [],
     check: null,
     torrent: null,
+    web: false,
     ...changes,
   };
 }
@@ -133,6 +137,14 @@ export const PREVIEW: Preview = {
   freeBytes: 412e9,
 };
 
+export const WEB_PREVIEW: WebPreview = {
+  kind: "web",
+  token: 2,
+  name: "manual.pdf",
+  size: 18e6,
+  allowlisted: true,
+};
+
 export const VPN_CHOICES: VpnChoices = {
   adapters: [
     { name: "WireGuard", connected: true, problem: null },
@@ -192,6 +204,8 @@ export const BOARDS: Record<string, Board> = {
   Add: { queue: QUEUE, speeds: SPEEDS, add: "start" },
   Loading: { queue: QUEUE, speeds: SPEEDS, add: "loading" },
   Files: { queue: QUEUE, speeds: SPEEDS, add: "files" },
+  Web: { queue: QUEUE, speeds: SPEEDS, add: "web" },
+  WebDark: { queue: QUEUE, dark: true, speeds: SPEEDS, add: "web" },
   Worker: { queue: QUEUE, speeds: SPEEDS, stopped: true },
   // The panel where the picture has it; the taskbar and the notification around it are Windows' own.
   Tray: { queue: { jobs: JOBS.slice(0, 4), vpn: LOCKED }, panel: true },

@@ -26,7 +26,7 @@ import "./components/app.css";
 /** The dialog of a choice or question that is open over the window. */
 type Open =
   | { kind: "add" }
-  | { kind: "clicked"; click: Click }
+  | { kind: "clicked"; click: Click; link?: string }
   | { kind: "files"; id: string; choice: JobChoice }
   | { kind: "delete"; job: Job }
   | { kind: "release"; file: Releasable }
@@ -60,7 +60,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   );
   const [drag, setDrag] = useState<Drag | null>(null);
   useEffect(() => followDrag(setDrag), []);
-  const pasted = (click: Click) => setOpen({ kind: "clicked", click });
+  const pasted = (click: Click, link?: string) => setOpen({ kind: "clicked", click, link });
   // In the Add dialog, it listens itself.
   usePaste(!open && queue !== undefined && error?.kind !== "worker", pasted);
   const add = () => setOpen({ kind: "add" });
@@ -142,6 +142,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
           // A new click starts a new dialog.
           key={open.kind === "clicked" ? open.click.number : "add"}
           clicked={open.kind === "clicked" ? open.click : undefined}
+          link={open.kind === "clicked" ? open.link : undefined}
           onClose={close}
           onPasted={pasted}
           onAdded={(id) => {

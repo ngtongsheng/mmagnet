@@ -13,6 +13,19 @@
   text-overflow: ellipsis;
 }
 
+.ui-text-field-captioned {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 6px;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.ui-text-field-captioned .ui-text-field {
+  font-weight: 400;
+}
+
 .ui-text-field::placeholder {
   color: var(--ink-soft);
 }

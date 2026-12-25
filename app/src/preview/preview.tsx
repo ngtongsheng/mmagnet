@@ -7,7 +7,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "../App.tsx";
 import { TrayPanel } from "../tray/tray-panel.tsx";
-import { BOARDS, LEAK, PREVIEW, SETTINGS, SUGGESTIONS, VPN_CHOICES } from "./boards.ts";
+import { BOARDS, LEAK, PREVIEW, SETTINGS, SUGGESTIONS, VPN_CHOICES, WEB_PREVIEW } from "./boards.ts";
 import "./preview.css";
 
 const name = new URLSearchParams(window.location.search).get("board") ?? "Main";
@@ -31,7 +31,10 @@ mockIPC(
     if (command === "check_leak") return LEAK;
     if (command === "read_settings") return SETTINGS;
     // The list of a magnet link never arrives: that board shows the wait.
-    if (command === "open_preview") return board.add === "loading" ? new Promise(() => {}) : PREVIEW;
+    if (command === "open_preview") {
+      if (board.add === "loading") return new Promise(() => {});
+      return board.add === "web" ? WEB_PREVIEW : PREVIEW;
+    }
     if (command !== "read_queue") return null;
     if (answers-- > 0) return board.queue;
     if (failures-- > 0) return Promise.reject({ kind: "worker", message: "Cannot read the queue: it stopped" });
@@ -120,6 +123,13 @@ function openAdd(state: NonNullable<typeof board.add>) {
         return completeWhen(the(".ui-tick-row"));
       }
       const field = the(".ui-text-field")();
+      if (state === "web") {
+        if (field) type(field, "https://download.example.org/tools/manual.pdf");
+        return whenThere(button("Next"), (next) => {
+          next.click();
+          completeWhen(text("dialog", "Same checks"));
+        });
+      }
       if (field) type(field, "magnet:?xt=urn:btih:88594aaacbde40ef3e25…");
       whenThere(button("Next"), (next) => {
         next.click();

@@ -78,6 +78,8 @@ export interface Job {
   check: Check | null;
   /** The name of the .torrent file the job was added from, while that file exists. */
   torrent: string | null;
+  /** A web download. Its link stays on the Rust side. */
+  web: boolean;
 }
 
 export type Vpn = { adapter: string | null } & ({ state: "open" | "locked" } | { state: "held"; reason: string });
@@ -137,6 +139,16 @@ export interface Offer {
 /** The file list of a torrent that is about to be added; `token` stands for it. */
 export interface Preview extends Offer {
   token: number;
+}
+
+/** The file behind a web link that is about to be added; `token` stands for it. */
+export interface WebPreview {
+  kind: "web";
+  token: number;
+  /** From a stranger. */
+  name: string;
+  size: number;
+  allowlisted: boolean;
 }
 
 export interface JobChoice extends Offer {
@@ -231,12 +243,16 @@ export const fitPanel = async (height: number): Promise<void> => {
 export const listSuggestions = async (): Promise<Suggestion[]> => parseSuggestions(await invoke("list_suggestions"));
 
 /** Null if the file dialog was closed without a choice. */
-export const openPreview = async (choice: Choice): Promise<Preview | null> =>
+export const openPreview = async (choice: Choice): Promise<Preview | WebPreview | null> =>
   parsePreview(await invoke("open_preview", { choice }));
 
 /** Adds the torrent of a preview and gives the new job's id. */
 export const addJob = async (token: number, files: number[]): Promise<string> =>
   text(await invoke("add_job", { token, files }), "id");
+
+/** Adds the web download of a preview and gives the new job's id. An empty `sha256` compares nothing. */
+export const addWeb = async (token: number, sha256: string): Promise<string> =>
+  text(await invoke("add_web", { token, sha256 }), "id");
 
 export const jobFiles = async (id: string): Promise<JobChoice> => parseJobChoice(await invoke("job_files", { id }));
 
@@ -374,9 +390,18 @@ export function parseDrag(answer: unknown): Drag | null {
   return { file: optional(record(answer, "drag").file, "file", text) };
 }
 
-export function parsePreview(answer: unknown): Preview | null {
+export function parsePreview(answer: unknown): Preview | WebPreview | null {
   if (answer === null) return null;
-  return { ...parseOffer(answer), token: number(record(answer, "preview").token, "token") };
+  const preview = record(answer, "preview");
+  const token = number(preview.token, "token");
+  if (preview.kind !== "web") return { ...parseOffer(answer), token };
+  return {
+    kind: "web",
+    token,
+    name: text(preview.name, "name"),
+    size: number(preview.size, "size"),
+    allowlisted: flag(preview.allowlisted, "allowlisted"),
+  };
 }
 
 export function parseJobChoice(answer: unknown): JobChoice {
@@ -464,6 +489,7 @@ function parseJob(value: unknown): Job {
     files: list(job.files, "files", parseFile),
     check: optional(job.check, "check", parseCheck),
     torrent: optional(job.torrent, "torrent", text),
+    web: flag(job.web, "web"),
   };
 }
 

@@ -1,4 +1,4 @@
-use mmagnet::worker::ipc::{Preview, PreviewFile};
+use mmagnet::worker::ipc::{Preview, PreviewFile, WebPreview};
 use tempfile::TempDir;
 
 use super::*;
@@ -42,9 +42,9 @@ fn an_old_token_adds_nothing() {
 
     let slow = open.begin();
     let quick = open.begin();
-    open.keep(quick, magnet("magnet:?quick"), None);
+    open.keep(quick, Held::Torrent(magnet("magnet:?quick"), None));
     // The answer of the earlier request comes last.
-    open.keep(slow, magnet("magnet:?slow"), None);
+    open.keep(slow, Held::Torrent(magnet("magnet:?slow"), None));
 
     assert!(open.add_request(slow, vec![0]).is_err());
     assert_eq!(
@@ -87,7 +87,7 @@ fn the_answers_to_the_page_hold_no_path() {
     let config = Config::load().expect("config");
     let answer = PreviewAnswer {
         token: 1,
-        offer: offer(preview, &config),
+        shown: Shown::Torrent(offer(preview, &config)),
     };
     let mut answer = serde_json::to_value(answer).expect("serialize");
     assert!(answer["freeBytes"].take().is_number());
@@ -100,6 +100,89 @@ fn the_answers_to_the_page_hold_no_path() {
             "freeBytes": null,
         })
     );
+}
+
+const LINK: &str = "https://example.org/a/manual.pdf?key=secret";
+
+fn found(name: &str) -> WebPreview {
+    WebPreview {
+        name: name.to_owned(),
+        size: 7,
+        allowlisted: false,
+    }
+}
+
+#[test]
+fn a_web_download_is_added_with_the_kept_link_name_and_size() {
+    let open = OpenPreview::default();
+    let token = open.begin();
+    open.keep(
+        token,
+        Held::Web(web::taken(LINK.to_owned(), found("a\u{202E}b")).0),
+    );
+    let added = |sha256| {
+        Ok(Request::AddWeb {
+            url: LINK.to_owned(),
+            name: "a\u{202E}b".to_owned(),
+            size: 7,
+            sha256,
+        })
+    };
+
+    assert_eq!(open.add_web_request(token, " "), added(None));
+    let typed = format!("SHA256:{}", "AB".repeat(32));
+    assert_eq!(
+        open.add_web_request(token, &typed),
+        added(Some("ab".repeat(32)))
+    );
+    let refused = open.add_web_request(token, "abc").expect_err("no hash");
+    assert!(refused.contains("not a SHA-256"), "{refused}");
+    assert!(open.add_request(token, vec![0]).is_err());
+
+    open.begin();
+    assert!(open.add_web_request(token, "").is_err());
+}
+
+#[test]
+fn a_torrent_is_not_added_as_a_web_download() {
+    let open = OpenPreview::default();
+    let token = open.begin();
+    let magnet = Source::Magnet("magnet:?a".to_owned());
+    open.keep(token, Held::Torrent(magnet, None));
+
+    assert!(open.add_web_request(token, "").is_err());
+}
+
+#[test]
+fn the_answer_for_a_web_link_holds_no_link_and_a_plain_name() {
+    let (_, offered) = web::taken(LINK.to_owned(), found("a\u{202E}b\n.pdf"));
+    let answer = PreviewAnswer {
+        token: 3,
+        shown: Shown::Web(offered),
+    };
+
+    assert_eq!(
+        serde_json::to_value(answer).expect("serialize"),
+        serde_json::json!({
+            "token": 3,
+            "kind": "web",
+            "name": printable("a\u{202E}b\n.pdf"),
+            "size": 7,
+            "allowlisted": false,
+        })
+    );
+}
+
+#[test]
+fn a_link_to_a_torrent_file_is_no_web_download() {
+    let target = |text: &str| Target::Path(PathBuf::from(text));
+
+    assert_eq!(web::link(&target(LINK)), Some(LINK.to_owned()));
+    assert_eq!(
+        web::link(&target("https://example.org/a.torrent?k=1")),
+        None
+    );
+    assert_eq!(web::link(&target("C:\\a\\x.torrent")), None);
 }
 
 #[test]

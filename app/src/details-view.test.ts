@@ -18,9 +18,27 @@ function job(changes: Partial<Job>): Job {
     files: [],
     check: null,
     torrent: null,
+    web: false,
     ...changes,
   };
 }
+
+describe("a web download", () => {
+  const web = (changes: Partial<Job>) => jobDetails(job({ web: true, ...changes }));
+  const labels = (changes: Partial<Job>) => web(changes).actions.map(({ label }) => label);
+
+  it("has no files to choose and no peers", () => {
+    expect(labels({})).toEqual(["Pause", "Delete"]);
+    expect(labels({ paused: true, state: "queued" })).toEqual(["Resume", "Delete"]);
+    expect(labels({ state: "checking" })).toEqual([]);
+    expect(web({ peers: 0, reached: { doneBytes: 1e6, totalBytes: 2e6 } }).summary).toBe("1 of 2 MB");
+  });
+
+  it("says that the server does not answer, not peers", () => {
+    const silent = web({ cause: "no-answer", waiting: "the server sends nothing" });
+    expect(silent.status).toEqual({ title: "No answer", sentence: "The server sends nothing." });
+  });
+});
 
 const file = (size: number, state: "pending" | "clean" | "released"): JobFile => ({
   index: 0,

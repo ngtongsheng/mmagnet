@@ -18,6 +18,7 @@ const BARE: Job = {
   files: [],
   check: null,
   torrent: null,
+  web: false,
 };
 const job = (changes: Partial<Job>): Job => ({ ...BARE, ...changes });
 const held = (index: number) =>

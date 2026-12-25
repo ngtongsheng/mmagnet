@@ -25,7 +25,8 @@
         }
       ],
       "check": null,
-      "torrent": "night-film.torrent"
+      "torrent": "night-film.torrent",
+      "web": false
     },
     {
       "id": "a2",
@@ -44,7 +45,8 @@
       },
       "files": [],
       "check": null,
-      "torrent": null
+      "torrent": null,
+      "web": false
     },
     {
       "id": "a3",
@@ -71,7 +73,8 @@
         "running": "allowed-type",
         "passed": ["scan"]
       },
-      "torrent": null
+      "torrent": null,
+      "web": false
     },
     {
       "id": "a4",
@@ -108,7 +111,8 @@
         }
       ],
       "check": null,
-      "torrent": null
+      "torrent": null,
+      "web": false
     },
     {
       "id": "a5",
@@ -124,7 +128,8 @@
       "reached": null,
       "files": [],
       "check": null,
-      "torrent": null
+      "torrent": null,
+      "web": false
     }
   ],
   "vpn": {

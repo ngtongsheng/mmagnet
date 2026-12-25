@@ -20,6 +20,8 @@ use crate::file_choice::{Offer, offer};
 use crate::job_commands::{load, run, send};
 use crate::queue_snapshot::UNEXPECTED;
 
+pub mod web;
+
 #[derive(Debug, Serialize)]
 pub struct Suggestion {
     name: String,
@@ -43,42 +45,54 @@ pub enum Choice {
 pub struct PreviewAnswer {
     token: u64,
     #[serde(flatten)]
-    offer: Offer,
+    shown: Shown,
 }
 
-/// The torrent that the open file picker is about. Only the newest request's one is kept, so an answer that comes late
-/// replaces nothing, and an old token adds nothing.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum Shown {
+    Torrent(Offer),
+    Web(web::Offered),
+}
+
+/// What the open dialog is about.
+#[derive(Debug)]
+enum Held {
+    Torrent(Source, Option<PathBuf>),
+    Web(web::Download),
+}
+
+/// What the open dialog is about: a torrent or a web download. Only the newest request's one is kept, so an answer that
+/// comes late replaces nothing, and an old token adds nothing.
 #[derive(Debug, Default)]
 pub struct OpenPreview(Mutex<Kept>);
 
 #[derive(Debug, Default)]
 struct Kept {
     newest: u64,
-    torrent: Option<(Source, Option<PathBuf>)>,
+    held: Option<Held>,
 }
 
 impl OpenPreview {
     fn begin(&self) -> u64 {
         let mut kept = self.kept();
         kept.newest += 1;
-        kept.torrent = None;
+        kept.held = None;
         kept.newest
     }
 
-    fn keep(&self, token: u64, source: Source, origin: Option<PathBuf>) {
+    fn keep(&self, token: u64, held: Held) {
         let mut kept = self.kept();
         if kept.newest == token {
-            kept.torrent = Some((source, origin));
+            kept.held = Some(held);
         }
     }
 
     fn add_request(&self, token: u64, files: Vec<usize>) -> Result<Request, String> {
         let kept = self.kept();
-        let (source, origin) = kept
-            .torrent
-            .as_ref()
-            .filter(|_| kept.newest == token)
-            .ok_or("this file list is out of date, open the torrent again")?;
+        let Some(Held::Torrent(source, origin)) = kept.of(token) else {
+            return Err("this file list is out of date, open the torrent again".to_owned());
+        };
         Ok(Request::Add {
             source: source.clone(),
             files: Some(files),
@@ -89,6 +103,12 @@ impl OpenPreview {
     fn kept(&self) -> MutexGuard<'_, Kept> {
         // Every change is a single assignment, so a panic elsewhere leaves nothing half done.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Kept {
+    fn of(&self, token: u64) -> Option<&Held> {
+        self.held.as_ref().filter(|_| self.newest == token)
     }
 }
 
@@ -104,7 +124,7 @@ pub async fn list_suggestions() -> Result<Vec<Suggestion>, String> {
     .await
 }
 
-/// Lists the files of a torrent. `None`: the user closed the file dialog without a choice. A magnet link can take up
+/// Lists the files of a torrent, or asks what is behind a web link. `None`: the user closed the file dialog without a choice. A magnet link can take up
 /// to a minute, over a connection of its own.
 #[tauri::command]
 pub async fn open_preview(
@@ -118,6 +138,10 @@ pub async fn open_preview(
         let Some(target) = chosen(&config, choice, &window)? else {
             return Ok(None);
         };
+        if let Some(url) = web::link(&target) {
+            let (download, offered) = web::preview(&config, url)?;
+            return Ok(Some((Held::Web(download), Shown::Web(offered))));
+        }
         let (source, origin) = source_of(&config, target)?;
         let request = Request::Preview {
             source: source.clone(),
@@ -125,12 +149,13 @@ pub async fn open_preview(
         let Response::Preview(preview) = send(&config, &request)? else {
             return Err(UNEXPECTED.to_owned());
         };
-        Ok(Some((source, origin, offer(preview, &config))))
+        let offered = Shown::Torrent(offer(preview, &config));
+        Ok(Some((Held::Torrent(source, origin), offered)))
     })
     .await?;
-    Ok(found.map(|(source, origin, offer)| {
-        open.keep(token, source, origin);
-        PreviewAnswer { token, offer }
+    Ok(found.map(|(held, shown)| {
+        open.keep(token, held);
+        PreviewAnswer { token, shown }
     }))
 }
 
@@ -244,7 +269,7 @@ fn typed_path(typed: &str) -> Result<PathBuf, String> {
     // Explorer's "Copy as path" puts quotes around it.
     let text = typed.trim().trim_matches('"').trim();
     if text.is_empty() {
-        return Err("type a magnet link or the path of a .torrent file".to_owned());
+        return Err("type a link or the path of a .torrent file".to_owned());
     }
     Ok(PathBuf::from(text))
 }
