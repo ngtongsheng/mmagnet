@@ -18,6 +18,9 @@ use crate::worker::{VpnSources, unusable_adapter};
 pub struct SettingsChange {
     pub upload_limit_kbps: Option<u32>,
     pub max_active: Option<u32>,
+    /// `Some(None)` ends the limit: the key leaves the file.
+    pub download_limit_kbps: Option<Option<u32>>,
+    pub keep_awake: Option<bool>,
 }
 
 /// A change that is in `config.toml` now.
@@ -127,8 +130,11 @@ impl SettingsChange {
     /// touched. Blocks while it talks to the worker.
     pub fn save(&self) -> Result<Saved, ConfigError> {
         let location = Location::find()?;
+        let before = Config::load()?;
         let config = self.save_to(&location.file, location.home.as_deref())?;
-        let worker = tell_worker(&config);
+        let download_options_changed = (before.download_limit_kbps, before.keep_awake)
+            != (config.download_limit_kbps, config.keep_awake);
+        let worker = tell_worker(&config, download_options_changed);
         Ok(Saved { config, worker })
     }
 
@@ -141,6 +147,14 @@ impl SettingsChange {
                 if let Some(new) = new {
                     set(document, key, i64::from(new).into());
                 }
+            }
+            match self.download_limit_kbps {
+                Some(Some(new)) => set(document, "download_limit_kbps", i64::from(new).into()),
+                Some(None) => remove(document, "download_limit_kbps"),
+                None => {}
+            }
+            if let Some(new) = self.keep_awake {
+                set(document, "keep_awake", new.into());
             }
         })
     }
@@ -170,29 +184,41 @@ fn rewrite(
     Ok(config)
 }
 
-/// Sends both values to the worker if one runs. Never starts one.
-pub(crate) fn tell_worker(config: &Config) -> WorkerUpdate {
+/// Sends the limits to the worker if one runs, and the download options if one of them changed.
+/// Never starts a worker.
+pub(crate) fn tell_worker(config: &Config, download_options_changed: bool) -> WorkerUpdate {
     let mut client = match running_worker(config) {
         Ok(Some(client)) => client,
         Ok(None) => return WorkerUpdate::NoWorker,
         Err(e) => return WorkerUpdate::NotTaken(e.to_string()),
     };
-    let request = Request::SetLimits {
+    let limits = Request::SetLimits {
         upload_limit_kbps: config.upload_limit_kbps,
         max_active: config.max_active,
     };
-    let problem = match client.request(&request) {
-        Ok(Ok(Response::LimitsSet)) => return WorkerUpdate::Active,
-        Ok(Ok(_)) => "the worker gave an unexpected answer".to_owned(),
-        // The values are valid, so only a worker that does not know the request calls it that.
-        Ok(Err(failure)) if failure.kind == FailureKind::Invalid => {
-            "the running worker is an older version; it uses the new values after it restarts"
-                .to_owned()
-        }
-        Ok(Err(failure)) => failure.message,
-        Err(e) => e.to_string(),
+    let options = Request::SetDownloadOptions {
+        download_limit_kbps: config.download_limit_kbps,
+        keep_awake: config.keep_awake,
     };
-    WorkerUpdate::NotTaken(problem)
+    let requests = [
+        Some((limits, Response::LimitsSet)),
+        download_options_changed.then_some((options, Response::DownloadOptionsSet)),
+    ];
+    for (request, done) in requests.into_iter().flatten() {
+        let problem = match client.request(&request) {
+            Ok(Ok(response)) if response == done => continue,
+            Ok(Ok(_)) => "the worker gave an unexpected answer".to_owned(),
+            // The values are valid, so only a worker that does not know the request calls it that.
+            Ok(Err(failure)) if failure.kind == FailureKind::Invalid => {
+                "the running worker is an older version; it uses the new values after it restarts"
+                    .to_owned()
+            }
+            Ok(Err(failure)) => failure.message,
+            Err(e) => e.to_string(),
+        };
+        return WorkerUpdate::NotTaken(problem);
+    }
+    WorkerUpdate::Active
 }
 
 fn tell_worker_lock(config: &Config) -> LockUpdate {
@@ -327,6 +353,7 @@ mod tests {
         let change = SettingsChange {
             upload_limit_kbps: Some(200),
             max_active: Some(5),
+            ..SettingsChange::default()
         };
         let after = before.replace("=  3", "=  5").replace("= 50", "= 200");
         assert_eq!(saved(before, change), after);
@@ -341,6 +368,33 @@ mod tests {
         assert_eq!(
             saved("# only a note\n", active(4)),
             "# only a note\nmax_active = 4\n"
+        );
+    }
+
+    fn download(limit: Option<u32>) -> SettingsChange {
+        SettingsChange {
+            download_limit_kbps: Some(limit),
+            ..SettingsChange::default()
+        }
+    }
+
+    #[test]
+    fn the_download_limit_and_keep_awake_are_saved_and_comments_survive() {
+        let before = "# mine\nmax_active = 3 # three\n# end\n";
+        let limited = saved(before, download(Some(250)));
+        assert_eq!(limited, format!("{before}download_limit_kbps = 250\n"));
+        assert_eq!(saved(&limited, download(None)), before);
+        assert_eq!(saved(before, download(None)), before);
+        assert_eq!(
+            saved(
+                "download_limit_kbps = 16 # slow\nkeep_awake = true # yes\n",
+                SettingsChange {
+                    download_limit_kbps: Some(None),
+                    keep_awake: Some(false),
+                    ..SettingsChange::default()
+                }
+            ),
+            "# slow\nkeep_awake = false # yes\n"
         );
     }
 
@@ -433,6 +487,8 @@ mod tests {
         let cases = [
             (valid, upload(15), "must be at least 16"),
             (valid, upload(0), "upload_limit_kbps"),
+            (valid, download(Some(15)), "must be at least 16"),
+            (valid, download(Some(0)), "download_limit_kbps"),
             (valid, active(0), "max_active"),
             ("alowlist = []\n", active(4), "alowlist"),
             ("upload_limit_kbps = 15\n", upload(100), "upload_limit_kbps"),

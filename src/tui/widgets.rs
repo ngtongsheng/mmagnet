@@ -182,7 +182,8 @@ pub fn list_modal(
     // A blank row and the tick boxes or the fields themselves.
     let field_rows = field_rows(modal);
     let ticks = u16::try_from(modal.tick_boxes.len()).unwrap_or(u16::MAX);
-    let rows = ticks.saturating_add(field_rows);
+    let gap = u16::from(ticks > 0 && field_rows > 0);
+    let rows = ticks.saturating_add(field_rows).saturating_add(gap);
     let extra_height = if rows > 0 { rows + 1 } else { 0 };
     let problem_height = u16::try_from(problem.len()).unwrap_or(u16::MAX);
     let text_height = u16::try_from(lines.len()).unwrap_or(u16::MAX);
@@ -227,7 +228,7 @@ pub fn list_modal(
     fields(frame, regions, extra, modal, text_width);
     tick_boxes(frame, regions, extra, modal, text_width);
     // In a field, the button that Enter presses is lit.
-    let in_field = (!modal.fields.is_empty()).then_some(1);
+    let in_field = (!modal.fields.is_empty() && modal.focused_box().is_none()).then_some(1);
     button_row(
         frame,
         regions,
@@ -251,9 +252,17 @@ fn field_rows(modal: &Modal) -> u16 {
     u16::try_from(rows).unwrap_or(u16::MAX)
 }
 
-/// The fields take the last rows of the area.
+/// The fields take the last rows of the area, above the tick boxes and a blank row.
 fn fields(frame: &mut Frame, regions: &mut Regions, area: Rect, modal: &Modal, text_width: usize) {
-    let mut y = area.bottom().saturating_sub(field_rows(modal));
+    let ticks = u16::try_from(modal.tick_boxes.len()).unwrap_or(u16::MAX);
+    let below = if ticks > 0 {
+        ticks.saturating_add(1)
+    } else {
+        0
+    };
+    let mut y = area
+        .bottom()
+        .saturating_sub(field_rows(modal).saturating_add(below));
     for (index, input) in modal.fields.iter().enumerate() {
         let focused = modal.focused_field() == Some(index);
         let top = y;

@@ -15,7 +15,7 @@ fn asking(origin: Option<&Path>, files: Vec<JobFile>) -> App {
 }
 
 /// What each tick box stands for, and whether it is ticked.
-fn boxes(app: &App) -> Vec<(AlsoRemove, bool)> {
+fn boxes(app: &App) -> Vec<(Tick, bool)> {
     let dialog = app.dialog.as_ref().expect("question");
     let boxes = dialog.modal.tick_boxes.iter();
     boxes
@@ -48,7 +48,7 @@ fn the_box_of_the_torrent_file_starts_ticked_each_time() {
     let downloads = folder(&["a.torrent"]);
     let origin = downloads.path().join("a.torrent");
     let mut app = asking(Some(&origin), Vec::new());
-    assert_eq!(boxes(&app), [(AlsoRemove::Torrent, true)]);
+    assert_eq!(boxes(&app), [(Tick::Torrent, true)]);
     app.toggle_tick(0);
     assert_eq!(app.confirm(), request(false, false));
 
@@ -69,7 +69,7 @@ fn each_box_toggles_alone_and_both_values_are_sent() {
         let mut app = asking(Some(&origin), vec![delivered(0, "a.mkv")]);
         assert_eq!(
             boxes(&app),
-            [(AlsoRemove::Downloads, false), (AlsoRemove::Torrent, true)]
+            [(Tick::Downloads, false), (Tick::Torrent, true)]
         );
         for &index in toggled {
             app.toggle_tick(index);

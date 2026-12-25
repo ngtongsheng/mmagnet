@@ -35,6 +35,8 @@ impl Install {
             allowlist: Allowlist::default(),
             upload_limit_kbps: 100.try_into().expect("nonzero"),
             max_active: 2.try_into().expect("nonzero"),
+            download_limit_kbps: None,
+            keep_awake: true,
             vpn_adapter: None,
         };
         let program = home.path().join("mmagnet-app.exe");

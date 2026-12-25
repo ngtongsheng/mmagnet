@@ -138,6 +138,7 @@ pub fn run(config: Config, torrent: PathBuf, log: PathBuf) {
         trash: |_| Err(io::Error::other("tests never use the Recycle Bin")),
         // Silent in an install that MMAGNET_HOME moved.
         notifier: Notifier::this_pc(),
+        awake: mmagnet::worker::Awake(std::sync::Arc::new(|| None)),
         idle_timeout: super::LIMIT,
         program: env::current_exe().expect("own program"),
     };

@@ -7,7 +7,7 @@ use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
 
 use super::super::input::Action;
-use super::super::modal::{AlsoRemove, Button, Modal, Passage, TickBox};
+use super::super::modal::{Button, Modal, Passage, Tick, TickBox};
 use super::super::theme;
 use super::job_name;
 
@@ -123,7 +123,7 @@ pub fn delete(status: &JobStatus) -> Modal {
     let downloads = (delivered > 0).then(|| {
         let noun = if delivered == 1 { "file" } else { "files" };
         TickBox {
-            what: AlsoRemove::Downloads,
+            what: Tick::Downloads,
             label: format!("Also move {delivered} {noun} from Downloads to the Recycle Bin"),
             ticked: false,
         }
@@ -131,7 +131,7 @@ pub fn delete(status: &JobStatus) -> Modal {
     // Ticked from the start: whoever deletes a job expects its .torrent file to go too.
     let on_disk = job.origin.as_ref().is_some_and(|path| path.is_file());
     let torrent = on_disk.then(|| TickBox {
-        what: AlsoRemove::Torrent,
+        what: Tick::Torrent,
         label: "Also move the .torrent file to the Recycle Bin".to_owned(),
         ticked: true,
     });

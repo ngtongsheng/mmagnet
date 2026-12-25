@@ -540,6 +540,7 @@ async fn a_magnet_download_from_a_web_seed_continues_after_a_restart() {
             vpn: no_vpn_lock(),
             trash: fake_trash,
             notifier: home.notifier(),
+            awake: home.awake(),
             idle_timeout: Duration::from_secs(1),
             program: PathBuf::new(),
         };

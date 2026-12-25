@@ -154,6 +154,9 @@ export const SETTINGS: Settings = {
   uploadLimitKbps: 100,
   minUploadLimitKbps: 16,
   maxActive: 3,
+  downloadLimitKbps: null,
+  minDownloadLimitKbps: 16,
+  keepAwake: true,
   links: true,
   notes: [],
 };

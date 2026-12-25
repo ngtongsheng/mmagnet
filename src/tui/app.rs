@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use std::mem;
 use std::path::PathBuf;
 
+use mmagnet::settings::SettingsChange;
 use mmagnet::worker::ipc::{JobStatus, Request, Response, Source};
 use mmagnet::worker::queue::{FileState, JobFile, JobState};
 use ratatui::crossterm::event::Event;
@@ -12,7 +13,7 @@ use ratatui::crossterm::event::Event;
 use super::field::Caret;
 use super::file_tree::FileTree;
 use super::input::Shield;
-use super::modal::{AlsoRemove, Modal};
+use super::modal::{Modal, Tick};
 use super::view::questions;
 use super::widgets::Scroll;
 
@@ -100,6 +101,8 @@ pub struct App {
     pub settings_wanted: bool,
     /// The VPN lock was opened: the caller reads the adapters and calls `show_adapters`.
     pub vpn_wanted: bool,
+    /// Settings was saved: the caller writes it and calls `settings_saved`.
+    pub settings_to_save: Option<SettingsChange>,
     /// What the worker said last about the VPN lock. None before it was asked.
     pub network: Option<Network>,
     pub quit: bool,
@@ -238,6 +241,8 @@ impl App {
     pub fn toggle_tick(&mut self, index: usize) {
         if let Some(dialog) = &mut self.dialog {
             dialog.modal.toggle_tick(index);
+        } else if let Some(form) = self.form() {
+            form.toggle_tick(index);
         }
     }
 
@@ -331,8 +336,8 @@ impl App {
             },
             Question::Delete(delete) => Request::Delete {
                 id: delete.id,
-                downloads: modal.ticked(AlsoRemove::Downloads),
-                torrent: modal.ticked(AlsoRemove::Torrent),
+                downloads: modal.ticked(Tick::Downloads),
+                torrent: modal.ticked(Tick::Torrent),
             },
         })
     }

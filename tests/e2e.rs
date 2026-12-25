@@ -47,6 +47,7 @@ fn worker_process() {
         trash: |_| Err(std::io::Error::other("tests never use the Recycle Bin")),
         // Silent, because the tests move the install with MMAGNET_HOME.
         notifier: Notifier::this_pc(),
+        awake: mmagnet::worker::Awake(std::sync::Arc::new(|| None)),
         idle_timeout: Duration::from_secs(60),
         program: PathBuf::new(),
     };
@@ -85,6 +86,8 @@ impl Install {
             allowlist: Allowlist::default(),
             upload_limit_kbps: NonZeroU32::new(100).expect("nonzero"),
             max_active: 2.try_into().expect("nonzero"),
+            download_limit_kbps: None,
+            keep_awake: true,
             vpn_adapter: None,
         };
         Self { root, config }

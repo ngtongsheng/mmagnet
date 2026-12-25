@@ -1,8 +1,7 @@
-use std::num::{NonZeroU32, NonZeroUsize};
 use std::time::Instant;
 
 use mmagnet::config::ConfigError;
-use mmagnet::settings::{Saved, WorkerUpdate};
+use mmagnet::settings::{Saved, SettingsChange, WorkerUpdate};
 
 use super::super::super::fixtures::config;
 use super::*;
@@ -45,11 +44,19 @@ fn replace(app: &mut App, text: &str) {
     enter_text(app, text);
 }
 
-fn limits(upload: u32, active: usize) -> Option<Request> {
-    Some(Request::SetLimits {
-        upload_limit_kbps: NonZeroU32::new(upload).expect("nonzero"),
-        max_active: NonZeroUsize::new(active).expect("nonzero"),
+fn limits(upload: u32, active: u32) -> Option<SettingsChange> {
+    Some(SettingsChange {
+        upload_limit_kbps: Some(upload),
+        max_active: Some(active),
+        download_limit_kbps: Some(None),
+        keep_awake: Some(true),
     })
+}
+
+/// Presses a key that saves and returns what is to be written.
+fn save(app: &mut App, code: KeyCode) -> Option<SettingsChange> {
+    assert_eq!(press(app, code), None);
+    app.settings_to_save.take()
 }
 
 fn saved(worker: WorkerUpdate) -> Result<Saved, ConfigError> {
@@ -112,10 +119,10 @@ fn edited_values_are_saved_by_enter_and_only_digits_are_typed() {
     assert_eq!(fields(&app), ["250", "2"]);
     press(&mut app, KeyCode::Tab);
     replace(&mut app, "5");
-    assert_eq!(press(&mut app, KeyCode::Enter), limits(250, 5));
+    assert_eq!(save(&mut app, KeyCode::Enter), limits(250, 5));
     // The modal waits for the answer, and one Save is enough.
     assert_eq!(fields(&app), ["250", "5"]);
-    assert_eq!(press(&mut app, KeyCode::Enter), None);
+    assert_eq!(save(&mut app, KeyCode::Enter), None);
 }
 
 #[test]
@@ -142,7 +149,31 @@ fn tab_arrows_and_clicks_change_the_field() {
     enter_text(&mut app, "7");
     press(&mut app, KeyCode::Backspace);
     assert_eq!(fields(&app), ["100246", "2135"]);
-    assert_eq!(click(&mut app, "Save ⏎"), limits(100_246, 2135));
+    assert_eq!(click(&mut app, "Save ⏎"), None);
+    assert_eq!(app.settings_to_save, limits(100_246, 2135));
+}
+
+#[test]
+fn the_download_limit_and_keep_awake_are_saved_from_their_field_and_box() {
+    let mut app = open();
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Tab);
+    enter_text(&mut app, "250");
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Char(' '));
+    let saved = save(&mut app, KeyCode::Char('v'));
+    assert_eq!(saved, None, "v opens the VPN lock");
+
+    let mut app = open();
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Down);
+    enter_text(&mut app, "250");
+    click(&mut app, "Keep the PC awake while downloading");
+    let change = click(&mut app, "Save ⏎");
+    assert_eq!(change, None);
+    let change = app.settings_to_save.take().expect("saved");
+    assert_eq!(change.download_limit_kbps, Some(Some(250)));
+    assert_eq!(change.keep_awake, Some(false));
 }
 
 #[test]
@@ -154,16 +185,20 @@ fn a_value_that_cannot_be_saved_keeps_the_modal_open_with_the_reason() {
         (1, "", "type the number of downloads"),
         (1, "0", "the number of downloads must be at least 1"),
         (1, "4294967296", "the number of downloads is too large"),
+        (2, "15", "the download limit must be at least 16"),
     ];
     for (field, typed, reason) in cases {
         let mut app = open();
-        if field == 1 {
+        for _ in 0..field {
             press(&mut app, KeyCode::Down);
         }
         replace(&mut app, typed);
         assert_eq!(press(&mut app, KeyCode::Enter), None, "{typed:?}");
         assert_eq!(problem(&app), reason);
-        assert_eq!(fields(&app)[field], typed);
+        let Screen::Settings(dialog) = &app.screen else {
+            panic!("no settings: {:?}", app.screen);
+        };
+        assert_eq!(dialog.modal.text(field), Some(typed));
     }
 }
 
@@ -178,10 +213,12 @@ fn esc_and_cancel_change_nothing() {
     assert_eq!(click(&mut app, "Cancel Esc"), None);
     assert!(matches!(app.screen, Screen::Queue));
 
+    // Past the three fields and the box is Cancel.
     let mut app = open();
-    press(&mut app, KeyCode::Tab);
-    press(&mut app, KeyCode::Tab);
-    assert_eq!(press(&mut app, KeyCode::Enter), None);
+    for _ in 0..4 {
+        press(&mut app, KeyCode::Tab);
+    }
+    assert_eq!(save(&mut app, KeyCode::Enter), None);
     assert!(matches!(app.screen, Screen::Queue));
 }
 
@@ -218,7 +255,7 @@ fn a_failed_save_keeps_what_was_typed() {
     app.settings_saved(failed());
     assert_eq!(problem(&app), "config key `output_dir`: broken");
     assert_eq!(fields(&app), ["300", "2"]);
-    assert_eq!(press(&mut app, KeyCode::Enter), limits(300, 2));
+    assert_eq!(save(&mut app, KeyCode::Enter), limits(300, 2));
 
     // Closed while the Save ran: the outcome is still told.
     press(&mut app, KeyCode::Esc);

@@ -71,6 +71,8 @@ struct Home {
     config: Config,
     /// The notifications of this home's workers.
     told: Arc<Mutex<Vec<Notification>>>,
+    /// How many holds on the PC this home's workers have now.
+    holds: Arc<AtomicUsize>,
 }
 
 impl Home {
@@ -82,17 +84,38 @@ impl Home {
             state_dir: root.path().join("state"),
             allowlist: Allowlist::default(),
             upload_limit_kbps: NonZeroU32::new(100).expect("nonzero"),
+            download_limit_kbps: None,
             max_active: NonZeroUsize::new(2).expect("nonzero"),
+            keep_awake: true,
             vpn_adapter: None,
         };
-        let told = Arc::default();
-        Self { root, config, told }
+        Self {
+            root,
+            config,
+            told: Arc::default(),
+            holds: Arc::default(),
+        }
     }
 
     /// Records instead of showing anything.
     fn notifier(&self) -> Notifier {
         let told = self.told.clone();
         Notifier(Arc::new(move |notification| lock(&told).push(notification)))
+    }
+
+    /// Counts instead of keeping the PC awake.
+    fn awake(&self) -> Awake {
+        struct Held(Arc<AtomicUsize>);
+        impl Drop for Held {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        let holds = self.holds.clone();
+        Awake(Arc::new(move || {
+            holds.fetch_add(1, Ordering::SeqCst);
+            Some(Box::new(Held(holds.clone())) as awake::Hold)
+        }))
     }
 
     /// A worker that has not begun its work yet.
@@ -113,6 +136,7 @@ impl Home {
             vpn,
             trash: fake_trash,
             notifier: self.notifier(),
+            awake: self.awake(),
             idle_timeout: NEVER_IDLE,
             program: PathBuf::new(),
         };
@@ -769,6 +793,7 @@ async fn the_worker_exits_when_idle_but_not_under_a_client() {
             vpn: no_vpn_lock(),
             trash: fake_trash,
             notifier: home.notifier(),
+            awake: home.awake(),
             idle_timeout,
             program: PathBuf::new(),
         };
@@ -803,6 +828,7 @@ async fn a_replaced_program_ends_the_worker_despite_a_polling_client() {
             vpn: no_vpn_lock(),
             trash: fake_trash,
             notifier: home.notifier(),
+            awake: home.awake(),
             idle_timeout: NEVER_IDLE,
             program: program.clone(),
         };
@@ -840,6 +866,7 @@ async fn a_second_worker_steps_back() {
             vpn: no_vpn_lock(),
             trash: fake_trash,
             notifier: home.notifier(),
+            awake: home.awake(),
             idle_timeout: NEVER_IDLE,
             program: PathBuf::new(),
         };

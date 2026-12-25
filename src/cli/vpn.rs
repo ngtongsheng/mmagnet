@@ -191,7 +191,9 @@ mod tests {
             state_dir: PathBuf::new(),
             allowlist: Allowlist::default(),
             upload_limit_kbps: NonZeroU32::MIN,
+            download_limit_kbps: None,
             max_active: NonZeroUsize::MIN,
+            keep_awake: true,
             vpn_adapter: vpn_adapter.map(str::to_owned),
         }
     }

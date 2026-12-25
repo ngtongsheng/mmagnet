@@ -193,6 +193,8 @@ struct Settings {
     network: Network,
     /// Bytes per second.
     upload_limit: std::sync::Mutex<NonZeroU32>,
+    /// Bytes per second; `None` is no limit.
+    download_limit: std::sync::Mutex<Option<NonZeroU32>>,
     quarantine_dir: PathBuf,
     state_dir: PathBuf,
     /// Tests put in what librqbit reports after a failed write.
@@ -201,12 +203,16 @@ struct Settings {
 }
 
 impl Settings {
-    fn apply_upload_limit(&self, session: &Session) {
+    fn apply_limits(&self, session: &Session) {
         // Held while the session is told, so an older value never lands after a newer one.
         let limit = lock(&self.upload_limit);
         // librqbit lets a second's worth out at once after every change, also to the same value.
         if session.ratelimits.get_upload_bps() != Some(*limit) {
             session.ratelimits.set_upload_bps(Some(*limit));
+        }
+        let limit = lock(&self.download_limit);
+        if session.ratelimits.get_download_bps() != *limit {
+            session.ratelimits.set_download_bps(*limit);
         }
     }
 }
@@ -221,6 +227,7 @@ impl Torrents {
         let settings = Arc::new(Settings {
             network,
             upload_limit: bytes_per_second(config.upload_limit_kbps).into(),
+            download_limit: config.download_limit_kbps.map(bytes_per_second).into(),
             quarantine_dir: config.quarantine_dir.clone(),
             state_dir: config.state_dir.clone(),
             #[cfg(test)]
@@ -248,7 +255,15 @@ impl Torrents {
     pub fn set_upload_limit(&self, kibibytes_per_second: NonZeroU32) {
         *lock(&self.settings.upload_limit) = bytes_per_second(kibibytes_per_second);
         if let Some(session) = self.line().session.get() {
-            self.settings.apply_upload_limit(session);
+            self.settings.apply_limits(session);
+        }
+    }
+
+    /// Caps all downloads from now on, also the running ones; `None` ends the cap.
+    pub fn set_download_limit(&self, kibibytes_per_second: Option<NonZeroU32>) {
+        *lock(&self.settings.download_limit) = kibibytes_per_second.map(bytes_per_second);
+        if let Some(session) = self.line().session.get() {
+            self.settings.apply_limits(session);
         }
     }
 
@@ -380,7 +395,7 @@ impl Line {
             persistence: None,
             ratelimits: LimitsConfig {
                 upload_bps: Some(*lock(&self.settings.upload_limit)),
-                download_bps: None,
+                download_bps: *lock(&self.settings.download_limit),
             },
             ..Default::default()
         };
@@ -427,7 +442,7 @@ impl Line {
             .await
             .context("cannot start BitTorrent")?;
         // A change made while the session was opening found none to tell.
-        self.settings.apply_upload_limit(session);
+        self.settings.apply_limits(session);
         Ok(session)
     }
 

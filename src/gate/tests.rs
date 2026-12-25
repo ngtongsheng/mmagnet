@@ -80,6 +80,8 @@ impl Fixture {
             upload_limit_kbps: NonZeroU32::MIN,
             max_active: NonZeroUsize::MIN,
             vpn_adapter: None,
+            download_limit_kbps: None,
+            keep_awake: true,
         };
         let mut gate = Gate::new(&config, FakeScanner(scan)).expect("magika session");
         gate.process(&self.job(&self.job_dir()), selected, report)

@@ -1,6 +1,6 @@
 //! The command line: a client of the background worker. Nothing here asks a question, and nothing
 //! releases a held file or widens the allowlist; only the TUI or Magnet does that. `config set` reaches
-//! the two settings that no safety check depends on, `vpn` the VPN lock, and nothing else in `config.toml`.
+//! the settings that no safety check depends on, `vpn` the VPN lock, and nothing else in `config.toml`.
 
 mod output;
 mod vpn;
@@ -84,7 +84,7 @@ enum Command {
     ///
     /// Files that could not be scanned earlier are scanned again.
     Sweep,
-    /// Show the upload limit and the number of active downloads; `config set` changes one
+    /// Show the limits, the number of active downloads and keep-awake; `config set` changes one
     Config {
         #[command(subcommand)]
         action: Option<ConfigAction>,
@@ -124,9 +124,8 @@ enum ConfigAction {
     /// Save one setting in config.toml; running downloads follow at once
     Set {
         key: Setting,
-        /// A whole number
-        #[arg(value_parser = clap::value_parser!(u32).range(1..))]
-        value: u32,
+        /// A whole number; `none` ends the download limit, `keep_awake` takes `on` or `off`
+        value: String,
     },
 }
 
@@ -139,6 +138,12 @@ enum Setting {
     /// Downloads that run at the same time, at least 1
     #[value(name = "max_active")]
     MaxActive,
+    /// Download limit in KiB/s, at least 16, or `none`
+    #[value(name = "download_limit_kbps")]
+    DownloadLimitKbps,
+    /// Whether the PC stays awake while a download moves: `on` or `off`
+    #[value(name = "keep_awake")]
+    KeepAwake,
 }
 
 #[cfg(windows)]
@@ -551,24 +556,48 @@ fn config(action: Option<ConfigAction>) -> Result<Output, CliError> {
     // value is the new one.
     let mut config = load_config()?;
     if let Some(ConfigAction::Set { key, value }) = action {
-        config = save_setting(key, value)?;
+        config = save_setting(key, &value)?;
     }
     let file = Config::file().map_err(|e| CliError::new(ErrorCode::Failed, e))?;
     Ok(Output::Settings {
         upload_limit_kbps: config.upload_limit_kbps,
         max_active: config.max_active,
+        download_limit_kbps: config.download_limit_kbps,
+        keep_awake: config.keep_awake,
         vpn_adapter: config.vpn_adapter,
         file,
     })
 }
 
-fn save_setting(key: Setting, value: u32) -> Result<Config, CliError> {
+fn save_setting(key: Setting, value: &str) -> Result<Config, CliError> {
+    let change =
+        change_of(key, value).map_err(|problem| CliError::new(ErrorCode::Usage, problem))?;
+    in_use(change.save().map_err(save_failed)?)
+}
+
+/// What the typed value of `config set` changes, or why it is none for this key.
+fn change_of(key: Setting, value: &str) -> Result<SettingsChange, String> {
+    let number = || {
+        let number = value.parse::<u32>().ok().filter(|&number| number > 0);
+        number.ok_or_else(|| format!("{value:?} is not a whole number from 1"))
+    };
     let mut change = SettingsChange::default();
     match key {
-        Setting::UploadLimitKbps => change.upload_limit_kbps = Some(value),
-        Setting::MaxActive => change.max_active = Some(value),
+        Setting::UploadLimitKbps => change.upload_limit_kbps = Some(number()?),
+        Setting::MaxActive => change.max_active = Some(number()?),
+        Setting::DownloadLimitKbps => {
+            let limit = (value != "none").then(number).transpose()?;
+            change.download_limit_kbps = Some(limit);
+        }
+        Setting::KeepAwake => {
+            change.keep_awake = Some(match value {
+                "on" => true,
+                "off" => false,
+                _ => return Err(format!("keep_awake is on or off, not {value:?}")),
+            });
+        }
     }
-    in_use(change.save().map_err(save_failed)?)
+    Ok(change)
 }
 
 /// The file was valid before, so a bad value is the new one.
@@ -640,6 +669,8 @@ mod tests {
                 allowlist: Allowlist::default(),
                 upload_limit_kbps: NonZeroU32::MIN,
                 max_active: NonZeroUsize::MIN,
+                download_limit_kbps: None,
+                keep_awake: true,
                 vpn_adapter: None,
             },
             worker: WorkerUpdate::NotTaken("why".to_owned()),

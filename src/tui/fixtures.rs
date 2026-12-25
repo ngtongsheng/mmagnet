@@ -47,7 +47,9 @@ pub fn config(upload_limit_kbps: u32, max_active: usize) -> Config {
         state_dir: "state".into(),
         allowlist: Allowlist::default(),
         upload_limit_kbps: NonZeroU32::new(upload_limit_kbps).expect("nonzero"),
+        download_limit_kbps: None,
         max_active: NonZeroUsize::new(max_active).expect("nonzero"),
+        keep_awake: true,
         vpn_adapter: None,
     }
 }

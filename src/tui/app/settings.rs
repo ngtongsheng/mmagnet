@@ -1,22 +1,22 @@
-//! The Settings modal: the two numbers of `config.toml` that mmagnet changes itself, and the way to
+//! The Settings modal: the settings of `config.toml` that mmagnet changes itself, and the way to
 //! the VPN lock.
 
-use std::num::{NonZeroU32, NonZeroUsize};
+use std::num::NonZeroU32;
 
-use mmagnet::config::{Config, ConfigError, MIN_UPLOAD_LIMIT_KBPS};
-use mmagnet::settings::{Saved, WorkerUpdate};
-use mmagnet::worker::ipc::Request;
+use mmagnet::config::{Config, ConfigError, MIN_DOWNLOAD_LIMIT_KBPS, MIN_UPLOAD_LIMIT_KBPS};
+use mmagnet::settings::{Saved, SettingsChange, WorkerUpdate};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
 
 use super::super::input::Action;
-use super::super::modal::{Button, Modal, Passage};
+use super::super::modal::{Button, Modal, Passage, Tick};
 use super::super::theme;
 use super::{App, Screen};
 
 /// The positions of the fields.
 const UPLOAD: usize = 0;
 const ACTIVE: usize = 1;
+const DOWNLOAD: usize = 2;
 
 #[derive(Debug)]
 pub struct SettingsDialog {
@@ -54,6 +54,17 @@ impl SettingsDialog {
             .with_labelled_field(
                 "Downloads at once (at least 1)",
                 config.max_active.to_string(),
+            )
+            .with_labelled_field(
+                "Download limit (KiB/s, empty is none)",
+                config
+                    .download_limit_kbps
+                    .map_or_else(String::new, |limit| limit.to_string()),
+            )
+            .add_tick_box(
+                Tick::KeepAwake,
+                "Keep the PC awake while downloading",
+                config.keep_awake,
             );
         Self {
             modal,
@@ -62,15 +73,20 @@ impl SettingsDialog {
         }
     }
 
-    /// The request that saves what is typed, or why it cannot be saved.
-    fn request(&self) -> Result<Request, String> {
+    /// What Save writes, or why it cannot be saved.
+    fn change(&self) -> Result<SettingsChange, String> {
         let typed = |index| self.modal.text(index).unwrap_or_default();
         let upload = number(typed(UPLOAD), "upload limit", MIN_UPLOAD_LIMIT_KBPS)?;
         let active = number(typed(ACTIVE), "number of downloads", 1)?;
-        let max_active = NonZeroUsize::try_from(active).map_err(|e| e.to_string())?;
-        Ok(Request::SetLimits {
-            upload_limit_kbps: upload,
-            max_active,
+        let download = match typed(DOWNLOAD) {
+            "" => None,
+            typed => Some(number(typed, "download limit", MIN_DOWNLOAD_LIMIT_KBPS)?.get()),
+        };
+        Ok(SettingsChange {
+            upload_limit_kbps: Some(upload.get()),
+            max_active: Some(active.get()),
+            download_limit_kbps: Some(download),
+            keep_awake: Some(self.modal.ticked(Tick::KeepAwake)),
         })
     }
 }
@@ -98,25 +114,22 @@ impl App {
         }
     }
 
-    /// `Request::SetLimits` stands for the whole Save: the caller writes the file, tells the worker
-    /// and answers with `settings_saved`. The modal stays open until then.
-    pub fn save_settings(&mut self) -> Option<Request> {
+    /// Puts the change into `settings_to_save`: the caller writes the file, tells the worker and
+    /// answers with `settings_saved`. The modal stays open until then.
+    pub fn save_settings(&mut self) {
         let Screen::Settings(dialog) = &mut self.screen else {
-            return None;
+            return;
         };
         if dialog.saving {
-            return None;
+            return;
         }
-        match dialog.request() {
-            Ok(request) => {
+        match dialog.change() {
+            Ok(change) => {
                 dialog.problem = None;
                 dialog.saving = true;
-                Some(request)
+                self.settings_to_save = Some(change);
             }
-            Err(problem) => {
-                dialog.problem = Some(problem);
-                None
-            }
+            Err(problem) => dialog.problem = Some(problem),
         }
     }
 
@@ -147,8 +160,14 @@ impl App {
 fn outcome(saved: &Saved) -> String {
     let jobs = saved.config.max_active.get();
     let noun = if jobs == 1 { "download" } else { "downloads" };
+    let download = saved
+        .config
+        .download_limit_kbps
+        .map_or_else(String::new, |limit| {
+            format!(", download limit {limit} KiB/s")
+        });
     let values = format!(
-        "saved: upload limit {} KiB/s, {jobs} {noun} at once",
+        "saved: upload limit {} KiB/s, {jobs} {noun} at once{download}",
         saved.config.upload_limit_kbps
     );
     match &saved.worker {

@@ -298,6 +298,10 @@ export interface Settings {
   uploadLimitKbps: number;
   minUploadLimitKbps: number;
   maxActive: number;
+  /** Null is no limit. */
+  downloadLimitKbps: number | null;
+  minDownloadLimitKbps: number;
+  keepAwake: boolean;
   /** Whether magnet links and .torrent files are registered; null if that cannot be read. */
   links: boolean | null;
   /** What the user may have to do about the links. */
@@ -308,6 +312,9 @@ export interface Settings {
 export interface SettingsChange {
   uploadLimitKbps: number | null;
   maxActive: number | null;
+  /** `kbps: null` ends the limit. */
+  downloadLimit: { kbps: number | null } | null;
+  keepAwake: boolean | null;
   links: boolean | null;
 }
 
@@ -393,6 +400,9 @@ export function parseSettings(answer: unknown): Settings {
     uploadLimitKbps: number(settings.uploadLimitKbps, "uploadLimitKbps"),
     minUploadLimitKbps: number(settings.minUploadLimitKbps, "minUploadLimitKbps"),
     maxActive: number(settings.maxActive, "maxActive"),
+    downloadLimitKbps: optional(settings.downloadLimitKbps, "downloadLimitKbps", number),
+    minDownloadLimitKbps: number(settings.minDownloadLimitKbps, "minDownloadLimitKbps"),
+    keepAwake: flag(settings.keepAwake, "keepAwake"),
     links: optional(settings.links, "links", flag),
     notes: list(settings.notes, "notes", (note) => text(note, "note")),
   };

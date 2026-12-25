@@ -15,6 +15,8 @@ const HOME_OVERRIDE: &str = "MMAGNET_HOME";
 const DEFAULT_UPLOAD_LIMIT_KBPS: NonZeroU32 = NonZeroU32::new(100).unwrap();
 /// librqbit drops a peer that asks for a 16 KiB block when one second of the cap cannot hold it.
 pub const MIN_UPLOAD_LIMIT_KBPS: u32 = 16;
+/// The engine's limiter fails if one second of the cap cannot hold one 16 KiB block.
+pub const MIN_DOWNLOAD_LIMIT_KBPS: u32 = 16;
 const DEFAULT_MAX_ACTIVE: NonZeroUsize = NonZeroUsize::new(2).unwrap();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,7 +29,11 @@ pub struct Config {
     pub state_dir: PathBuf,
     pub allowlist: Allowlist,
     pub upload_limit_kbps: NonZeroU32,
+    /// `None` is no limit.
+    pub download_limit_kbps: Option<NonZeroU32>,
     pub max_active: NonZeroUsize,
+    /// Keeps the PC from sleeping while a download moves. Read on every system, used on Windows.
+    pub keep_awake: bool,
     /// The network adapter that all traffic is held to, as Windows names it. `None` is no lock.
     pub vpn_adapter: Option<String>,
 }
@@ -67,7 +73,9 @@ struct ConfigFile {
     output_dir: Option<PathBuf>,
     allowlist: Option<Vec<String>>,
     upload_limit_kbps: Option<NonZeroU32>,
+    download_limit_kbps: Option<NonZeroU32>,
     max_active: Option<NonZeroUsize>,
+    keep_awake: Option<bool>,
     vpn_adapter: Option<String>,
 }
 
@@ -105,13 +113,24 @@ impl Config {
                 require_absolute(key, path)?;
             }
         }
-        if let Some(limit) = file.upload_limit_kbps
-            && limit.get() < MIN_UPLOAD_LIMIT_KBPS
-        {
-            return Err(ConfigError::BadValue {
-                key: "upload_limit_kbps",
-                problem: format!("must be at least {MIN_UPLOAD_LIMIT_KBPS}"),
-            });
+        for (key, limit, least) in [
+            (
+                "upload_limit_kbps",
+                file.upload_limit_kbps,
+                MIN_UPLOAD_LIMIT_KBPS,
+            ),
+            (
+                "download_limit_kbps",
+                file.download_limit_kbps,
+                MIN_DOWNLOAD_LIMIT_KBPS,
+            ),
+        ] {
+            if limit.is_some_and(|limit| limit.get() < least) {
+                return Err(ConfigError::BadValue {
+                    key,
+                    problem: format!("must be at least {least}"),
+                });
+            }
         }
         if let Some(name) = &file.vpn_adapter
             && name.trim().is_empty()
@@ -159,7 +178,9 @@ impl Config {
             state_dir,
             allowlist,
             upload_limit_kbps: file.upload_limit_kbps.unwrap_or(DEFAULT_UPLOAD_LIMIT_KBPS),
+            download_limit_kbps: file.download_limit_kbps,
             max_active: file.max_active.unwrap_or(DEFAULT_MAX_ACTIVE),
+            keep_awake: file.keep_awake.unwrap_or(true),
             vpn_adapter: file.vpn_adapter,
         })
     }
@@ -272,7 +293,9 @@ mod tests {
                 state_dir: home.join("state"),
                 allowlist: Allowlist::default(),
                 upload_limit_kbps: NonZeroU32::new(100).expect("nonzero"),
+                download_limit_kbps: None,
                 max_active: NonZeroUsize::new(2).expect("nonzero"),
+                keep_awake: true,
                 vpn_adapter: None,
             }
         );
@@ -291,7 +314,8 @@ mod tests {
         let (quarantine, output) = (dir.path().join("q"), dir.path().join("o"));
         let text = format!(
             "quarantine_dir = '{}'\noutput_dir = '{}'\nallowlist = ['flac']\n\
-             upload_limit_kbps = 50\nmax_active = 4\nvpn_adapter = 'My VPN'\n",
+             upload_limit_kbps = 50\nmax_active = 4\nvpn_adapter = 'My VPN'\n\
+             download_limit_kbps = 16\nkeep_awake = false\n",
             quarantine.display(),
             output.display()
         );
@@ -304,7 +328,9 @@ mod tests {
                 state_dir: config.state_dir.clone(),
                 allowlist: Allowlist::new(["flac"]),
                 upload_limit_kbps: NonZeroU32::new(50).expect("nonzero"),
+                download_limit_kbps: NonZeroU32::new(16),
                 max_active: NonZeroUsize::new(4).expect("nonzero"),
+                keep_awake: false,
                 vpn_adapter: Some("My VPN".to_owned()),
             }
         );
@@ -320,6 +346,8 @@ mod tests {
             ("upload_limit_kbps = 'fast'".to_owned(), "upload_limit_kbps"),
             ("upload_limit_kbps = -1".to_owned(), "upload_limit_kbps"),
             ("upload_limit_kbps = 15".to_owned(), "upload_limit_kbps"),
+            ("download_limit_kbps = 15".to_owned(), "download_limit_kbps"),
+            ("keep_awake = 'yes'".to_owned(), "keep_awake"),
             ("vpn_adapter = ' '".to_owned(), "vpn_adapter"),
             ("allowlist = ['.mkv']".to_owned(), "allowlist"),
             ("quarantine_dir = 'q'".to_owned(), "quarantine_dir"),

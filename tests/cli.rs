@@ -174,10 +174,11 @@ fn open_is_exit_4_without_a_terminal_and_hidden_from_help() {
 fn settings_are_shown_and_changed_without_a_worker() {
     let home = Home::new();
     let path = home.0.path().join("config.toml");
-    let json = |upload: u32, active: u32| json!({ "upload_limit_kbps": upload, "max_active": active, "vpn_adapter": null, "file": path });
+    let json = |upload: u32, active: u32| json!({ "upload_limit_kbps": upload, "max_active": active, "download_limit_kbps": null, "keep_awake": true, "vpn_adapter": null, "file": path });
     let text = |upload: u32, active: u32| {
         format!(
-            "upload_limit_kbps: {upload} KiB/s\nmax_active: {active}\nfile: {}\n",
+            "upload_limit_kbps: {upload} KiB/s\nmax_active: {active}\ndownload_limit_kbps: none\n\
+             keep_awake: on\nfile: {}\n",
             path.display()
         )
     };
@@ -191,6 +192,13 @@ fn settings_are_shown_and_changed_without_a_worker() {
     assert_eq!(set, (0, json(250, 4)));
     assert_eq!(home.json(&["config"]), (0, json(250, 4)));
     assert_eq!(home.run(&["config"]).stdout, text(250, 4));
+
+    let (code, set) = home.json(&["config", "set", "download_limit_kbps", "500"]);
+    assert_eq!((code, &set["download_limit_kbps"]), (0, &json!(500)));
+    let (code, set) = home.json(&["config", "set", "keep_awake", "off"]);
+    assert_eq!((code, &set["keep_awake"]), (0, &json!(false)));
+    let (code, set) = home.json(&["config", "set", "download_limit_kbps", "none"]);
+    assert_eq!((code, &set["download_limit_kbps"]), (0, &json!(null)));
     assert!(!home.0.path().join("state").exists());
 }
 
@@ -290,6 +298,9 @@ fn a_setting_that_is_not_accepted_is_exit_2_and_writes_nothing() {
         ["max_active", "0"],
         ["output_dir", "x"],
         ["max_active", "abc"],
+        ["download_limit_kbps", "15"],
+        ["download_limit_kbps", "0"],
+        ["keep_awake", "yes"],
     ];
     for [key, value] in cases {
         let args = ["config", "set", key, value];
@@ -352,6 +363,8 @@ mod with_a_worker {
                 allowlist: Allowlist::default(),
                 upload_limit_kbps: 100.try_into().expect("nonzero"),
                 max_active: 2.try_into().expect("nonzero"),
+                download_limit_kbps: None,
+                keep_awake: true,
                 vpn_adapter: None,
             })
         }

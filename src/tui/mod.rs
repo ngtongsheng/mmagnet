@@ -131,11 +131,23 @@ fn event_loop(
             // Anew each time: the file can be edited by hand or by `config set`.
             app.show_settings(Config::load());
         }
+        if let Some(change) = app.settings_to_save.take() {
+            save_settings(change, &answers);
+        }
         if mem::take(&mut app.vpn_wanted) {
             read_adapters(&answers);
         }
     }
     Ok(())
+}
+
+/// Writes the file first, and never starts a worker.
+fn save_settings(change: SettingsChange, answers: &Sender<Answer>) {
+    let answers = answers.clone();
+    thread::spawn(move || {
+        // Fails only if the interface has closed, and then nobody wants the answer.
+        let _ = answers.send(Answer::Settings(change.save()));
+    });
 }
 
 /// Windows may take a while to list them, so this has a thread of its own.
@@ -157,18 +169,7 @@ fn send(config: &Config, request: Request, answers: &Sender<Answer>) {
     let answers = answers.clone();
     thread::spawn(move || {
         let answer = match request {
-            // Writes the file first, and never starts a worker.
-            Request::SetLimits {
-                upload_limit_kbps,
-                max_active,
-            } => {
-                let change = SettingsChange {
-                    upload_limit_kbps: Some(upload_limit_kbps.get()),
-                    max_active: u32::try_from(max_active.get()).ok(),
-                };
-                Answer::Settings(change.save())
-            }
-            // The same: `config.toml` first, then a worker that runs.
+            // `config.toml` first, then a worker that runs.
             Request::SetVpnLock { adapter } => Answer::Lock(save_vpn_lock(adapter.as_deref())),
             request => {
                 let reply = mmagnet::worker::connect(&config)

@@ -62,6 +62,8 @@ pub enum Output {
     Settings {
         upload_limit_kbps: NonZeroU32,
         max_active: NonZeroUsize,
+        download_limit_kbps: Option<NonZeroU32>,
+        keep_awake: bool,
         vpn_adapter: Option<String>,
         file: PathBuf,
     },
@@ -173,11 +175,15 @@ fn document(output: &Output) -> serde_json::Result<Value> {
         Output::Settings {
             upload_limit_kbps,
             max_active,
+            download_limit_kbps,
+            keep_awake,
             vpn_adapter,
             file,
         } => json!({
             "upload_limit_kbps": upload_limit_kbps,
             "max_active": max_active,
+            "download_limit_kbps": download_limit_kbps,
+            "keep_awake": keep_awake,
             "vpn_adapter": vpn_adapter,
             "file": file,
         }),
@@ -233,9 +239,17 @@ fn human(output: &Output) -> String {
         Output::Settings {
             upload_limit_kbps,
             max_active,
+            download_limit_kbps,
+            keep_awake,
             file,
             ..
-        } => settings(*upload_limit_kbps, *max_active, file),
+        } => settings(
+            *upload_limit_kbps,
+            *max_active,
+            *download_limit_kbps,
+            *keep_awake,
+            file,
+        ),
         Output::Vpn(report) => vpn(report),
         Output::Adapters(adapters) => adapter_list(adapters),
         Output::LeakCheck(report) => leak_check(report),
@@ -284,10 +298,20 @@ fn deletion(id: &str, trashed: &[PathBuf], problems: &[String]) -> String {
     text
 }
 
-fn settings(upload_limit_kbps: NonZeroU32, max_active: NonZeroUsize, file: &Path) -> String {
+fn settings(
+    upload_limit_kbps: NonZeroU32,
+    max_active: NonZeroUsize,
+    download_limit_kbps: Option<NonZeroU32>,
+    keep_awake: bool,
+    file: &Path,
+) -> String {
     let file = printable(&file.display().to_string());
+    let download =
+        download_limit_kbps.map_or_else(|| "none".to_owned(), |limit| format!("{limit} KiB/s"));
+    let awake = if keep_awake { "on" } else { "off" };
     format!(
-        "upload_limit_kbps: {upload_limit_kbps} KiB/s\nmax_active: {max_active}\nfile: {file}\n"
+        "upload_limit_kbps: {upload_limit_kbps} KiB/s\nmax_active: {max_active}\n\
+         download_limit_kbps: {download}\nkeep_awake: {awake}\nfile: {file}\n"
     )
 }
 

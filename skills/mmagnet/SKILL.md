@@ -1,6 +1,6 @@
 ---
 name: mmagnet
-description: Download torrents through the mmagnet CLI, where every file passes a quarantine gate before it reaches the user's Downloads folder. Use only when the user gives a magnet link or .torrent file and asks to download it, asks for the status of a job, asks to delete a job or one held file, asks to check downloads left by another install, asks to see or change the upload limit or the number of active downloads, asks to pause or resume a download, asks to see, set, remove or check the VPN lock, or asks whether magnet links and .torrent files open in mmagnet or to change that. Never releases, moves or opens held or quarantined files.
+description: Download torrents through the mmagnet CLI, where every file passes a quarantine gate before it reaches the user's Downloads folder. Use only when the user gives a magnet link or .torrent file and asks to download it, asks for the status of a job, asks to delete a job or one held file, asks to check downloads left by another install, asks to see or change the upload or download limit, the number of active downloads or whether downloads keep the PC awake, asks to pause or resume a download, asks to see, set, remove or check the VPN lock, or asks whether magnet links and .torrent files open in mmagnet or to change that. Never releases, moves or opens held or quarantined files.
 ---
 
 # mmagnet for agents
@@ -101,11 +101,13 @@ With `--json` the output is one JSON document. Errors look like `{"error": {"cod
   Read-only. `magnet` and `torrent` are `"ours"`, `"other"` or `"none"`; a default app chosen in Settings wins over them.
   `other_program` is true when the entry starts another program file. Tell the user each note. `links enable` and
   `links disable` print the same document. `enable` leaves another program's registration as it is.
-- `mmagnet config --json`: `{"upload_limit_kbps": 100, "max_active": 2, "vpn_adapter": null, "file": "<path of
-  config.toml>"}`. Read-only. The upload limit is in KiB/s. `vpn_adapter` is null when the VPN lock is off.
+- `mmagnet config --json`: `{"upload_limit_kbps": 100, "max_active": 2, "download_limit_kbps": null,
+  "keep_awake": true, "vpn_adapter": null, "file": "<path of config.toml>"}`. Read-only. Limits are in KiB/s.
+  `download_limit_kbps` is null without a limit. `vpn_adapter` is null when the VPN lock is off.
 - `mmagnet config set <key> <value> --json`: changes one setting and prints the same document. Keys:
-  `upload_limit_kbps` (whole number, at least 16; there is no unlimited) and `max_active` (at least 1). Running
-  downloads follow at once; a lower `max_active` stops none. Exit 5 with a message that starts with `saved` means the
+  `upload_limit_kbps` (whole number, at least 16; there is no unlimited), `download_limit_kbps` (whole number, at
+  least 16, or `none`), `max_active` (at least 1) and `keep_awake` (`on` or `off`: whether a moving download keeps
+  the PC from sleeping). Running downloads follow at once; a lower `max_active` stops none. Exit 5 with a message that starts with `saved` means the
   file holds the value but the running worker does not use it: tell the user. An invalid `config.toml` is exit 1 and
   stays as it is: report the message, do not repair the file.
 

@@ -45,6 +45,8 @@ fn a_client_starts_one_worker_and_can_start_another_after_a_crash() {
         allowlist: Allowlist::default(),
         upload_limit_kbps: 100.try_into().expect("nonzero"),
         max_active: 2.try_into().expect("nonzero"),
+        download_limit_kbps: None,
+        keep_awake: true,
         vpn_adapter: None,
     };
     let started = Started::default();

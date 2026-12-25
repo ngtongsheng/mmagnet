@@ -192,6 +192,8 @@ async fn a_cap_below_the_minimum_is_refused() {
         }
         let refused = home.ask(limits(LOW - 1, 2)).await;
         assert!(matches!(refused, Err(f) if f.kind == FailureKind::Invalid));
+        let refused = home.ask(download_options(Some(LOW - 1), true)).await;
+        assert!(matches!(refused, Err(f) if f.kind == FailureKind::Invalid));
         // Nothing of a refused request is taken.
         assert_eq!(home.job(&ids[1]).await.state, JobState::Queued);
     })
@@ -199,8 +201,12 @@ async fn a_cap_below_the_minimum_is_refused() {
 }
 
 async fn tell(config: &Config) -> WorkerUpdate {
+    tell_changed(config, false).await
+}
+
+async fn tell_changed(config: &Config, download_options_changed: bool) -> WorkerUpdate {
     let config = config.clone();
-    tokio::task::spawn_blocking(move || tell_worker(&config))
+    tokio::task::spawn_blocking(move || tell_worker(&config, download_options_changed))
         .await
         .expect("client thread")
 }
@@ -215,6 +221,8 @@ async fn a_running_worker_is_told_and_none_is_started() {
 
         let _worker = home.start(NO_THREAT, vec![]).await;
         assert_eq!(tell(&home.config).await, WorkerUpdate::Active);
+        let changed = tell_changed(&home.config, true).await;
+        assert_eq!(changed, WorkerUpdate::Active);
     })
     .await;
 }
@@ -225,21 +233,193 @@ async fn an_older_worker_gives_a_readable_reason() {
         let home = Home::new();
         fs::create_dir_all(&home.config.state_dir).expect("create dir");
         let listener = ipc::listen(&home.config).expect("listen");
-        // Like a worker that knows nothing but `ping`: it calls every other request invalid.
+        // Like a worker that knows nothing but `ping`, then like one that does not know the download
+        // options: it calls every other request invalid.
         tokio::spawn(async move {
-            let mut connection = Connection::new(listener.accept().await.expect("accept"));
-            while let Ok(Some(request)) = ipc::receive(&mut connection).await {
-                let reply = match request {
-                    Request::Ping => Ok(Response::Pong),
-                    _ => Err(invalid("unknown variant")),
-                };
-                ipc::reply(&mut connection, &reply).await.expect("reply");
+            for knows_limits in [false, true] {
+                let mut connection = Connection::new(listener.accept().await.expect("accept"));
+                while let Ok(Some(request)) = ipc::receive(&mut connection).await {
+                    let reply = match request {
+                        Request::Ping => Ok(Response::Pong),
+                        // Takes the two older settings from the second time on.
+                        Request::SetLimits { .. } if knows_limits => Ok(Response::LimitsSet),
+                        _ => Err(invalid("unknown variant")),
+                    };
+                    ipc::reply(&mut connection, &reply).await.expect("reply");
+                }
             }
         });
         let WorkerUpdate::NotTaken(reason) = tell(&home.config).await else {
             panic!("taken");
         };
         assert!(reason.contains("after it restarts"), "{reason}");
+        let WorkerUpdate::NotTaken(reason) = tell_changed(&home.config, true).await else {
+            panic!("taken");
+        };
+        assert!(reason.contains("after it restarts"), "{reason}");
+    })
+    .await;
+}
+
+fn download_options(limit: Option<u32>, keep_awake: bool) -> Request {
+    Request::SetDownloadOptions {
+        download_limit_kbps: limit.map(kibibytes),
+        keep_awake,
+    }
+}
+
+async fn set_options(home: &Home, limit: Option<u32>, keep_awake: bool) {
+    let reply = home.ask(download_options(limit, keep_awake)).await;
+    assert_eq!(reply, Ok(Response::DownloadOptionsSet));
+}
+
+/// A download of this many KiB from a peer that sends as fast as it is asked.
+async fn start_download(home: &Home, kibibytes: usize) -> (String, Arc<Session>) {
+    let content = "0123456789abcdef".repeat(kibibytes * 64);
+    let torrent = home.torrent("Capped", &[("a.srt", &content)]).await;
+    let (seeder, address) = peer(&[&torrent], None).await;
+    home.start(NO_THREAT, vec![address]).await;
+    (home.add(torrent.source(), None).await, seeder)
+}
+
+fn downloaded(state: JobState) -> bool {
+    matches!(state, JobState::Checking | JobState::Done | JobState::Held)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_limit_holds_back_a_download() {
+    bounded(async {
+        let mut home = Home::new();
+        home.config.download_limit_kbps = Some(kibibytes(64));
+        let started = Instant::now();
+        let (id, _seeder) = start_download(&home, 320).await;
+        home.wait_for(&id, downloaded).await;
+        // Five seconds' worth, of which one may go at once.
+        let taken = started.elapsed();
+        assert!(taken >= Duration::from_secs(3), "{taken:?}");
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_download_limit_and_its_end_apply_to_a_running_download() {
+    bounded(async {
+        let home = Home::new();
+        let content = "0123456789abcdef".repeat(1024 * 64);
+        let torrent = home.torrent("Capped", &[("a.srt", &content)]).await;
+        // The peer is slow enough that the download is still running when the limit arrives.
+        let (_seeder, address) = peer(&[&torrent], Some(kibibytes(128 << 10))).await;
+        let worker = home.start(NO_THREAT, vec![address]).await;
+        set_options(&home, Some(LOW), true).await;
+        let id = home.add(torrent.source(), None).await;
+        // 1 MiB takes a minute at the low limit.
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_eq!(home.job(&id).await.state, JobState::Downloading);
+        let done = worker.list()[0]
+            .progress
+            .map_or(0, |progress| progress.done_bytes);
+        assert!(done <= u64::from(LOW << 10) * 6, "{done} bytes");
+
+        set_options(&home, None, true).await;
+        let ended = Instant::now();
+        home.wait_for(&id, downloaded).await;
+        assert!(ended.elapsed() < Duration::from_secs(20));
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_session_keeps_the_download_limit() {
+    bounded(async {
+        let home = Home::new();
+        let worker = home.start(NO_THREAT, vec![]).await;
+        set_options(&home, Some(64), true).await;
+        // What a change of the VPN lock does: another line, which opens another session.
+        worker.torrents.replace(Ok(None));
+        let options = worker.torrents.line().options().expect("options");
+        assert_eq!(options.ratelimits.download_bps, Some(kibibytes(64 << 10)));
+    })
+    .await;
+}
+
+/// Waits until the fake holds the PC this often.
+async fn holds(home: &Home, wanted: usize) {
+    while home.holds.load(Ordering::SeqCst) != wanted {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pc_is_held_awake_while_a_job_moves_and_the_setting_is_on() {
+    bounded(async {
+        let home = Home::new();
+        // Nobody has the torrent, so the download goes on until it counts as stalled.
+        let _worker = home.start(NO_THREAT, vec![]).await;
+        let torrent = home.torrent("Held", &[("a.srt", "content")]).await;
+        let id = home.add(torrent.source(), None).await;
+        holds(&home, 1).await;
+
+        set_options(&home, None, false).await;
+        holds(&home, 0).await;
+        set_options(&home, None, true).await;
+        holds(&home, 1).await;
+
+        let pause = Request::Pause { id: id.clone() };
+        assert_eq!(home.ask(pause).await, Ok(Response::Paused));
+        holds(&home, 0).await;
+        let resume = Request::Resume { id: id.clone() };
+        assert_eq!(home.ask(resume).await, Ok(Response::Resumed));
+        holds(&home, 1).await;
+
+        let cancel = Request::Cancel { id };
+        assert_eq!(home.ask(cancel).await, Ok(Response::Cancelled));
+        holds(&home, 0).await;
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stalled_download_lets_the_pc_sleep() {
+    bounded(async {
+        let home = Home::new();
+        let mut opened = home.open(NO_THREAT, Network::Peers(vec![])).await;
+        let worker = Arc::get_mut(&mut opened.0).expect("not shared yet");
+        worker.stall_limit = Duration::from_secs(4);
+        Home::serve(opened);
+        let torrent = home.torrent("Stalled", &[("a.srt", "content")]).await;
+        home.add(torrent.source(), None).await;
+        holds(&home, 1).await;
+        holds(&home, 0).await;
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_job_that_moves_counts() {
+    bounded(async {
+        let home = Home::new();
+        let worker = home.start(NO_THREAT, vec![]).await;
+        let torrent = home.torrent("Any", &[("a.srt", "content")]).await;
+        home.add(torrent.source(), None).await;
+        let status = worker.list().remove(0);
+        let moves = |state, waiting: Option<&str>| {
+            let mut status = status.clone();
+            status.job.state = state;
+            status.waiting = waiting.map(str::to_owned);
+            awake::any_moves(&[status])
+        };
+        for state in [
+            JobState::Fetching,
+            JobState::Downloading,
+            JobState::Checking,
+        ] {
+            assert!(moves(state, None), "{state:?}");
+            assert!(!moves(state, Some("no peers found yet")), "{state:?}");
+        }
+        // Queued is what a job is that the VPN lock holds.
+        for state in [JobState::Queued, JobState::Done, JobState::Held] {
+            assert!(!moves(state, None), "{state:?}");
+        }
     })
     .await;
 }

@@ -155,6 +155,12 @@ pub enum Request {
         upload_limit_kbps: NonZeroU32,
         max_active: NonZeroUsize,
     },
+    /// Replaces the download limit, `None` for no limit, and whether a moving download keeps the PC
+    /// awake. A request of its own, because an older worker refuses a field it does not know.
+    SetDownloadOptions {
+        download_limit_kbps: Option<NonZeroU32>,
+        keep_awake: bool,
+    },
     /// Asks for the VPN lock and what it means for the network now.
     Network,
     /// Holds all traffic to this adapter, or ends that with `None`. The answer comes once nothing
@@ -196,6 +202,7 @@ pub enum Response {
     Cleaned(Cleaned),
     Swept(Swept),
     LimitsSet,
+    DownloadOptionsSet,
     Network(NetworkStatus),
     LeakCheck(LeakReport),
 }

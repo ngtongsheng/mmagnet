@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readNumber, stepActive, stepUpload } from "./settings-values.ts";
+import { downloadText, readDownload, readNumber, stepActive, stepDownload, stepUpload } from "./settings-values.ts";
 
 describe("the upload limit", () => {
   it("steps by 10 up to 100 and by 50 above", () => {
@@ -18,6 +18,31 @@ describe("the upload limit", () => {
     expect(["15", "", "fast", "1.5", "-20", "4294967296"].map((typed) => readNumber(typed, 16))).toEqual(
       Array(6).fill(undefined),
     );
+  });
+});
+
+describe("the download limit", () => {
+  it("steps from none through 100, 250 and 500, then doubles", () => {
+    expect([null, 16, 100, 250, 500, 1000, 700].map((value) => stepDownload(value, 1))).toEqual([
+      100, 100, 250, 500, 1000, 2000, 1000,
+    ]);
+    expect([null, 16, 100, 250, 500, 2000, 700].map((value) => stepDownload(value, -1))).toEqual([
+      null,
+      null,
+      null,
+      100,
+      250,
+      1000,
+      500,
+    ]);
+    expect(stepDownload(4_000_000_000, 1)).toBeLessThanOrEqual(4_294_967_295);
+  });
+
+  it("takes any number from the smallest, and none for empty", () => {
+    expect(["", " none ", "16", "300 KB/s"].map((typed) => readDownload(typed, 16))).toEqual([null, null, 16, 300]);
+    expect(readDownload("15", 16)).toBeUndefined();
+    expect(downloadText(null)).toBe("None");
+    expect(downloadText(100)).toBe("100 KB/s");
   });
 });
 

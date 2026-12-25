@@ -7,12 +7,12 @@ fn modal(tick_box: Option<&str>) -> Modal {
         danger: true,
         action: Action::Confirm,
     };
-    let tick_box = tick_box.map(|label| unticked(AlsoRemove::Downloads, label));
+    let tick_box = tick_box.map(|label| unticked(Tick::Downloads, label));
     let tick_boxes = tick_box.into_iter().collect();
     Modal::new("Delete?", Vec::new(), tick_boxes, "Keep", vec![delete])
 }
 
-fn unticked(what: AlsoRemove, label: &str) -> TickBox {
+fn unticked(what: Tick, label: &str) -> TickBox {
     TickBox {
         what,
         label: label.to_owned(),
@@ -22,7 +22,7 @@ fn unticked(what: AlsoRemove, label: &str) -> TickBox {
 
 fn two_boxes() -> Modal {
     let mut modal = modal(Some("Also the files"));
-    let torrent = unticked(AlsoRemove::Torrent, "Also the .torrent");
+    let torrent = unticked(Tick::Torrent, "Also the .torrent");
     modal.tick_boxes.push(torrent);
     modal
 }
@@ -91,9 +91,9 @@ fn space_only_toggles_the_tick_box() {
     assert_eq!(modal(None).action(space), None);
     let mut modal = modal(Some("Also the files"));
     assert_eq!(modal.action(space), Some(Action::ToggleTick(0)));
-    assert!(!modal.ticked(AlsoRemove::Downloads));
+    assert!(!modal.ticked(Tick::Downloads));
     modal.toggle_tick(0);
-    assert!(modal.ticked(AlsoRemove::Downloads));
+    assert!(modal.ticked(Tick::Downloads));
 }
 
 #[test]

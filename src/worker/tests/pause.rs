@@ -128,6 +128,7 @@ async fn a_worker_with_only_paused_jobs_exits_and_the_next_one_starts_none() {
             vpn: no_vpn_lock(),
             trash: fake_trash,
             notifier: home.notifier(),
+            awake: home.awake(),
             idle_timeout: Duration::from_secs(1),
             program: PathBuf::new(),
         };

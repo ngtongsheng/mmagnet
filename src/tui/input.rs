@@ -40,7 +40,7 @@ pub enum Action {
     Open,
     StartAdd,
     OpenSettings,
-    /// A click on a text field, or Up and Down between two of them.
+    /// A click on a text field.
     FocusField(usize),
     SaveSettings,
     OpenVpn,
@@ -210,7 +210,7 @@ fn perform(app: &mut App, action: Action) -> Option<Request> {
         Action::StartAdd => app.start_add(),
         Action::OpenSettings => app.settings_wanted = true,
         Action::FocusField(index) => app.focus_field(index),
-        Action::SaveSettings => return app.save_settings(),
+        Action::SaveSettings => app.save_settings(),
         Action::OpenVpn => app.open_vpn(),
         Action::SaveVpn => return app.save_vpn(),
         Action::CheckVpn => return app.check_vpn(),
@@ -270,8 +270,8 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
             // A held Enter must not save what the first press did not.
             let held = key.code == KeyCode::Enter && !pressed;
             return match key.code {
-                KeyCode::Up => Some(Action::FocusField(0)),
-                KeyCode::Down => Some(Action::FocusField(1)),
+                KeyCode::Up => Some(Action::FocusPrevious),
+                KeyCode::Down => Some(Action::FocusNext),
                 // The fields take only digits, so the letter is free for its button.
                 KeyCode::Char('v') => Some(Action::OpenVpn),
                 code => dialog.modal.action(code).filter(|_| !held),

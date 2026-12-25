@@ -1,6 +1,7 @@
 //! The background worker: one process per user that owns the queue and all downloads. The CLI and the
 //! TUI are clients of it.
 
+mod awake;
 mod delete;
 mod http;
 pub mod ipc;
@@ -23,7 +24,7 @@ use std::fs::{self, File, TryLockError};
 use std::io;
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -32,11 +33,12 @@ use interprocess::local_socket::tokio::Listener;
 use interprocess::local_socket::traits::tokio::Listener as _;
 use tokio::sync::Notify;
 
-use crate::config::{Config, MIN_UPLOAD_LIMIT_KBPS};
+use crate::config::{Config, MIN_DOWNLOAD_LIMIT_KBPS, MIN_UPLOAD_LIMIT_KBPS};
 use crate::gate::scanner::{Patient, Scanner};
 use crate::gate::{self, FinishedJob, Gate, HeldReason, JobError, ReleaseError, Verdict};
 use crate::safety::allowlist::{FileClass, classify};
 use crate::safety::paths::{EntryKind, TorrentEntry, check_paths};
+pub use awake::Awake;
 use ipc::{
     Check, Cleaned, Client, Connection, Failure, FailureKind, JobStatus, Preview, PreviewFile,
     Progress, Reply, Request, Response, Source,
@@ -76,6 +78,8 @@ pub struct Options<S> {
     pub trash: fn(&Path) -> io::Result<()>,
     /// Shows the user what happened while they were not looking.
     pub notifier: Notifier,
+    /// Holds the PC awake while a download moves, if the setting is on.
+    pub awake: Awake,
     /// The worker exits after this long without unfinished jobs and without clients.
     pub idle_timeout: Duration,
     /// The worker's own executable. Once an update replaces it, the worker does not wait for
@@ -107,6 +111,7 @@ pub fn main() -> anyhow::Result<()> {
         vpn: VpnSources::this_pc(),
         trash: delete::move_to_recycle_bin,
         notifier: Notifier::this_pc(),
+        awake: Awake::this_pc(),
         idle_timeout: IDLE_TIMEOUT,
         program: std::env::current_exe().context("cannot find the worker's own program")?,
     };
@@ -190,6 +195,8 @@ async fn open<S: Scanner + 'static>(
         scan_patience: options.scan_patience,
         trash: options.trash,
         notices: Notices::new(options.notifier),
+        awake: options.awake,
+        keep_awake: AtomicBool::new(config.keep_awake),
         queue: Mutex::new(queue),
         transfers: Mutex::new(HashMap::new()),
         transfer_ended: Notify::new(),
@@ -289,9 +296,11 @@ impl From<QueueError> for Failure {
 }
 
 struct Worker<S> {
-    /// As read at the start. A client can change `upload_limit_kbps` and `max_active` since.
+    /// As read at the start. A client can change the limits, `max_active` and `keep_awake` since.
     config: Config,
     max_active: AtomicUsize,
+    keep_awake: AtomicBool,
+    awake: Awake,
     /// Tests shorten it.
     stall_limit: Duration,
     scanner: fn() -> S,
@@ -331,6 +340,23 @@ impl<S: Scanner + 'static> Worker<S> {
         tokio::select! {
             () = self.serve_clients(listener, idle_timeout, program) => {}
             never = self.watch_network() => match never {},
+            never = self.stay_awake() => match never {},
+        }
+    }
+
+    /// Looks about once a second and tells the holder only what changed. The hold ends with this
+    /// future, which drops the sender.
+    async fn stay_awake(&self) -> std::convert::Infallible {
+        let holder = self.awake.holder();
+        let mut held = false;
+        let mut tick = tokio::time::interval(Duration::from_secs(1));
+        loop {
+            tick.tick().await;
+            let wanted = self.keep_awake.load(Ordering::Relaxed) && awake::any_moves(&self.list());
+            // A holder that is gone holds nothing, and there is nobody else to tell.
+            if wanted != held && holder.send(wanted).is_ok() {
+                held = wanted;
+            }
         }
     }
 
@@ -379,6 +405,7 @@ impl<S: Scanner + 'static> Worker<S> {
                         | Request::Clean
                         | Request::Sweep
                         | Request::SetLimits { .. }
+                        | Request::SetDownloadOptions { .. }
                         | Request::Network
                         | Request::SetVpnLock { .. }
                         | Request::LeakCheck => panic::FAILED_ON_REQUEST,
@@ -434,6 +461,12 @@ impl<S: Scanner + 'static> Worker<S> {
             } => self
                 .set_limits(upload_limit_kbps, max_active)
                 .map(|()| Response::LimitsSet),
+            Request::SetDownloadOptions {
+                download_limit_kbps,
+                keep_awake,
+            } => self
+                .set_download_options(download_limit_kbps, keep_awake)
+                .map(|()| Response::DownloadOptionsSet),
             Request::Network => Ok(Response::Network(self.network())),
             Request::SetVpnLock { adapter } => {
                 self.set_vpn_lock(adapter).await.map(Response::Network)
@@ -727,6 +760,22 @@ impl<S: Scanner + 'static> Worker<S> {
         self.torrents.set_upload_limit(upload_limit_kbps);
         self.max_active.store(max_active.get(), Ordering::Relaxed);
         self.start_transfers();
+        Ok(())
+    }
+
+    /// Takes effect at once, also for running downloads.
+    fn set_download_options(
+        &self,
+        download_limit_kbps: Option<NonZeroU32>,
+        keep_awake: bool,
+    ) -> Result<(), Failure> {
+        if download_limit_kbps.is_some_and(|limit| limit.get() < MIN_DOWNLOAD_LIMIT_KBPS) {
+            return Err(invalid(format!(
+                "the download limit must be at least {MIN_DOWNLOAD_LIMIT_KBPS} KiB/s"
+            )));
+        }
+        self.torrents.set_download_limit(download_limit_kbps);
+        self.keep_awake.store(keep_awake, Ordering::Relaxed);
         Ok(())
     }
 
