@@ -36,8 +36,9 @@ export interface CheckBlock {
   sentence?: string;
   /** The gate's own words about a held file. */
   detail?: string;
-  /** Set for a held file. */
+  /** Set for a held file, with its `index`. */
   held?: HeldReason;
+  index?: number;
 }
 
 const steps = (mark: (step: GateStep, running: string) => Mark): CheckpointStep[] =>
@@ -58,6 +59,7 @@ export function checkBlocks(job: Job): CheckBlock[] {
         return {
           file: file.name,
           held: file.reason,
+          index: file.index,
           steps: steps((step) => HELD[file.reason][step] ?? OPEN),
           sentence: file.reason === "missing" ? "The file is gone from quarantine" : undefined,
           detail: file.reason === "not-allowlisted" ? undefined : file.detail,

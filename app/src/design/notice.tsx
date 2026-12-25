@@ -1,4 +1,4 @@
-// A sentence about a job: plain, or in a box under a title when something holds it up.
+// A sentence about a job: plain, in a box under a title when something holds it up, or on coral as a warning.
 
 import { Card } from "./card.tsx";
 import { classNames } from "./class-names.ts";
@@ -7,8 +7,8 @@ import "./notice.css";
 
 interface NoticeProps {
   title?: string;
-  /** `soft` is for what goes on as it should. */
-  tone?: "soft";
+  /** `soft` is for what goes on as it should, `held` a warning on the held colour, without a title. */
+  tone?: "soft" | "held";
   children: string;
 }
 

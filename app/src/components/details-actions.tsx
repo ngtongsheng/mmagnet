@@ -10,9 +10,11 @@ interface DetailsActionsProps {
   jobId: string;
   actions: JobAction[];
   onFiles: (id: string, choice: JobChoice) => void;
+  /** Opens the question before a delete. */
+  onDelete: () => void;
 }
 
-export function DetailsActions({ jobId, actions, onFiles }: DetailsActionsProps) {
+export function DetailsActions({ jobId, actions, onFiles, onDelete }: DetailsActionsProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   // Another job may be chosen before the file list arrives; then no dialog opens.
@@ -25,6 +27,7 @@ export function DetailsActions({ jobId, actions, onFiles }: DetailsActionsProps)
   }, []);
 
   const run = async (command: NonNullable<JobAction["command"]>) => {
+    if (command === "delete") return onDelete();
     setBusy(true);
     setError(undefined);
     try {

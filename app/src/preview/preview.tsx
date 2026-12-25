@@ -64,10 +64,17 @@ function completeWhen(find: () => HTMLElement | null | undefined) {
   );
 }
 
-function chooseRow(job: string) {
+function chooseRow(job: string, ask?: string) {
   whenThere(row(job), (element) => {
     element.click();
-    completeWhen(() => (row(job)()?.ariaCurrent === "true" ? element : null));
+    const chosen = () => (row(job)()?.ariaCurrent === "true" ? element : null);
+    if (ask === undefined) return completeWhen(chosen);
+    whenThere(chosen, () =>
+      whenThere(button(ask), (opens) => {
+        opens.click();
+        completeWhen(the("dialog[open]"));
+      }),
+    );
   });
 }
 
@@ -111,7 +118,7 @@ function openAdd(state: NonNullable<typeof board.add>) {
   });
 }
 
-const { filter, job, stopped, add } = board;
+const { filter, job, ask, stopped, add } = board;
 if (add) openAdd(add);
 else if (stopped) completeWhen(the("dialog[open]"));
 else if (filter) {
@@ -119,5 +126,5 @@ else if (filter) {
     card.click();
     completeWhen(the('.ui-filter-card[aria-pressed="true"]:not(:first-child)'));
   });
-} else if (job) chooseRow(job);
+} else if (job) chooseRow(job, ask);
 else completeWhen(the(board.queue.jobs.length > 0 ? ".ui-job-row" : ".ui-empty-area"));

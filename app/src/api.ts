@@ -74,6 +74,8 @@ export interface Job {
   reached: Reached | null;
   files: JobFile[];
   check: Check | null;
+  /** The name of the .torrent file the job was added from, while that file exists. */
+  torrent: string | null;
 }
 
 export type Vpn = { adapter: string | null } & ({ state: "open" | "locked" } | { state: "held"; reason: string });
@@ -154,6 +156,21 @@ export const selectFiles = async (id: string, files: number[]): Promise<void> =>
   await invoke("select_files", { id, files });
 };
 
+/** What a delete also moves to the Recycle Bin. */
+export interface AlsoRemove {
+  downloads: boolean;
+  torrent: boolean;
+}
+
+/** Deletes a job; the answer has a sentence for each file that was left alone. */
+export const deleteJob = async (id: string, also: AlsoRemove): Promise<string[]> =>
+  list(await invoke("delete_job", { id, ...also }), "problems", (problem) => text(problem, "problem"));
+
+/** Moves the held file with this `index` out of quarantine. */
+export const releaseFile = async (id: string, file: number): Promise<void> => {
+  await invoke("release_file", { id, file });
+};
+
 /** The sentence in what a command rejected with. */
 export const problemText = (reason: unknown): string => (reason instanceof Error ? reason.message : String(reason));
 
@@ -221,6 +238,7 @@ function parseJob(value: unknown): Job {
     reached: optional(job.reached, "reached", parseReached),
     files: list(job.files, "files", parseFile),
     check: optional(job.check, "check", parseCheck),
+    torrent: optional(job.torrent, "torrent", text),
   };
 }
 

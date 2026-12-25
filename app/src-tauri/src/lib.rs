@@ -17,6 +17,8 @@ pub fn run() -> tauri::Result<()> {
             job_commands::pause_job,
             job_commands::resume_job,
             job_commands::open_folder,
+            job_commands::delete_job,
+            job_commands::release_file,
             add_commands::list_suggestions,
             add_commands::open_preview,
             add_commands::add_job,

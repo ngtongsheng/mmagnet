@@ -80,6 +80,35 @@ fn hostile_characters_do_not_reach_the_page() {
 }
 
 #[test]
+fn a_torrent_file_is_named_without_its_folders_and_only_while_it_exists() {
+    let folder = tempfile::tempdir().expect("temp");
+    let torrent = folder.path().join("film.torrent");
+    std::fs::write(&torrent, "").expect("write");
+    let added_from = |origin: std::path::PathBuf| {
+        let mut job = status("1", "film", JobState::Done);
+        job.job.origin = Some(origin);
+        json(vec![job], open_network())
+    };
+
+    let page = added_from(torrent);
+    assert_eq!(page["jobs"][0]["torrent"], "film.torrent");
+    let folder_name = folder.path().file_name().expect("name").to_string_lossy();
+    for text in strings(&page) {
+        assert!(!text.contains(&*folder_name), "{text}");
+    }
+
+    let gone = added_from(folder.path().join("gone.torrent"));
+    assert_eq!(gone["jobs"][0]["torrent"], Value::Null);
+}
+
+fn open_network() -> NetworkStatus {
+    NetworkStatus {
+        vpn_adapter: None,
+        state: NetworkState::Open,
+    }
+}
+
+#[test]
 fn a_problem_becomes_one_line() {
     assert_eq!(one_line("not\r\n  started\u{202E}\n"), "not started");
 }
@@ -96,6 +125,10 @@ fn the_sample_of_the_page_is_what_the_window_sends() {
         upload_bytes_per_second: 5,
     });
     downloading.job.files = vec![file(0, &["film.mkv"], FileState::Pending)];
+    let folder = tempfile::tempdir().expect("temp");
+    let torrent = folder.path().join("night-film.torrent");
+    std::fs::write(&torrent, "").expect("write");
+    downloading.job.origin = Some(torrent);
 
     let mut paused = status("a2", "paused.iso", JobState::Queued);
     paused.job.paused = Some(PauseReason::User);

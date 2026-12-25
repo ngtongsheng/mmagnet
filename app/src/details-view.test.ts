@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Job, JobFile } from "./api.ts";
-import { jobDetails } from "./details-view.ts";
+import { heldLoss, jobDetails, releaseWarning, removeBoxes } from "./details-view.ts";
 
 function job(changes: Partial<Job>): Job {
   return {
@@ -17,6 +17,7 @@ function job(changes: Partial<Job>): Job {
     reached: null,
     files: [],
     check: null,
+    torrent: null,
     ...changes,
   };
 }
@@ -99,16 +100,66 @@ describe("jobDetails", () => {
   });
 
   it.each([
-    ["Pause (pause_job), Files (files), Delete", {}],
-    ["Resume (resume_job), Files (files), Delete", { state: "queued", paused: true }],
-    ["Pause (pause_job), Files, Delete", { state: "fetching" }],
+    ["Pause (pause_job), Files (files), Delete (delete)", {}],
+    ["Resume (resume_job), Files (files), Delete (delete)", { state: "queued", paused: true }],
+    ["Pause (pause_job), Files, Delete (delete)", { state: "fetching" }],
     ["Files", { state: "checking" }],
-    ["Open folder (open_folder), Delete", { state: "done", files: [file(1, "clean")] }],
-    ["Delete", { state: "held", files: [HELD] }],
-    ["Delete", { state: "cancelled" }],
+    ["Open folder (open_folder), Delete (delete)", { state: "done", files: [file(1, "clean")] }],
+    ["Delete (delete)", { state: "held", files: [HELD] }],
+    ["Delete (delete)", { state: "cancelled" }],
   ] as const)("offers %s", (buttons, changes) => {
     const offered = jobDetails(job(changes as Partial<Job>)).actions;
 
     expect(offered.map(({ label, command }) => (command ? `${label} (${command})` : label)).join(", ")).toBe(buttons);
+  });
+});
+
+describe("the delete question", () => {
+  const boxes = (changes: Partial<Job>) => removeBoxes(job(changes)).map((box) => [box.label, box.ticked]);
+
+  it("has no box without delivered files or a .torrent file", () => {
+    expect(boxes({ state: "held", files: [HELD] })).toEqual([]);
+  });
+
+  it("keeps delivered files unless ticked, and removes the .torrent file unless unticked", () => {
+    const files = [file(1, "clean"), file(1, "released"), HELD];
+
+    expect(boxes({ state: "held", files, torrent: "film.torrent" })).toEqual([
+      ["Also move 2 delivered files to the Recycle Bin", false],
+      ["Also move film.torrent to the Recycle Bin", true],
+    ]);
+    expect(boxes({ state: "done", files: [file(1, "clean")] })).toEqual([
+      ["Also move 1 delivered file to the Recycle Bin", false],
+    ]);
+  });
+
+  it("says how many held files are deleted for good, not counting missing ones", () => {
+    const gone: JobFile = { ...HELD, reason: "missing" };
+
+    expect(heldLoss(job({ files: [HELD, gone] }))).toBe("1 held file is deleted for good.");
+    expect(heldLoss(job({ files: [HELD, HELD] }))).toBe("2 held files are deleted for good.");
+    expect(heldLoss(job({ files: [gone, file(1, "clean")] }))).toBeUndefined();
+  });
+});
+
+describe("releaseWarning", () => {
+  const program =
+    "It is a program and was held for that reason. Once opened, it can do anything you can do on this PC.";
+
+  it.each([
+    ["setup.exe", "not-allowlisted", program],
+    ["movie.mp4.PS1", "not-allowlisted", program],
+    [
+      "exe/poster.jpg",
+      "not-allowlisted",
+      "Its type is not on your list of allowed types and it was held for that reason.",
+    ],
+    ["film.mkv", "type-mismatch", "Its content does not match its name."],
+    ["film.mkv", "unscanned", "No virus scan has vouched for it."],
+    ["film.mkv", "not-moved", "It passed every check but could not be moved."],
+    ["virus.exe", "threat", undefined],
+    ["gone.mkv", "missing", undefined],
+  ] as const)("for %s held as %s", (name, reason, warning) => {
+    expect(releaseWarning({ name, reason })).toBe(warning);
   });
 });

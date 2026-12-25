@@ -9,6 +9,13 @@
   font-size: var(--text-label);
 }
 
+.ui-notice-held {
+  padding: 14px;
+  border-radius: var(--radius-group);
+  background: var(--state-held);
+  color: var(--ink-on-state);
+}
+
 .ui-notice-title {
   font-size: var(--text-name);
   font-weight: var(--weight-label);

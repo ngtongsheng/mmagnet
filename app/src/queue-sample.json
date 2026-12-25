@@ -24,7 +24,8 @@
           "state": "pending"
         }
       ],
-      "check": null
+      "check": null,
+      "torrent": "night-film.torrent"
     },
     {
       "id": "a2",
@@ -42,7 +43,8 @@
         "totalBytes": 1000
       },
       "files": [],
-      "check": null
+      "check": null,
+      "torrent": null
     },
     {
       "id": "a3",
@@ -68,7 +70,8 @@
         "file": 4,
         "running": "allowed-type",
         "passed": ["scan"]
-      }
+      },
+      "torrent": null
     },
     {
       "id": "a4",
@@ -104,7 +107,8 @@
           "state": "released"
         }
       ],
-      "check": null
+      "check": null,
+      "torrent": null
     },
     {
       "id": "a5",
@@ -119,7 +123,8 @@
       "progress": null,
       "reached": null,
       "files": [],
-      "check": null
+      "check": null,
+      "torrent": null
     }
   ],
   "vpn": {

@@ -1,12 +1,12 @@
 // What the panel says about the chosen job: the words and numbers around its checks.
 
-import type { Job, JobFile } from "./api.ts";
+import type { AlsoRemove, HeldReason, Job, JobFile } from "./api.ts";
 import { formatSize, formatSpeed, jobRow } from "./job-view.ts";
 
 export interface JobAction {
   label: string;
-  /** Left out: the feature comes later, and the button cannot act. */
-  command?: "pause_job" | "resume_job" | "open_folder" | "files";
+  /** Left out: the button cannot act now. */
+  command?: "pause_job" | "resume_job" | "open_folder" | "files" | "delete";
 }
 
 const OVER = { rejected: "Rejected", failed: "Failed", cancelled: "Cancelled" } as const;
@@ -87,7 +87,7 @@ function status(job: Job): { title?: string; sentence: string } | undefined {
 
 /** The buttons at the bottom of the panel. */
 function actions(job: Job): JobAction[] {
-  const remove: JobAction = { label: "Delete" };
+  const remove: JobAction = { label: "Delete", command: "delete" };
   switch (job.state) {
     case "checking":
       return [{ label: "Files" }];
@@ -121,4 +121,61 @@ export function jobDetails(job: Job) {
     problem: job.detail === null ? undefined : sentence(job.detail),
     actions: actions(job),
   };
+}
+
+/** A tick box of the delete question. */
+export interface RemoveBox {
+  what: keyof AlsoRemove;
+  label: string;
+  /** How it starts. */
+  ticked: boolean;
+}
+
+/** As in the terminal: delivered files stay unless ticked; the .torrent file goes unless unticked. */
+export function removeBoxes(job: Job): RemoveBox[] {
+  const boxes: RemoveBox[] = [];
+  const delivered = deliveredFiles(job).length;
+  if (delivered > 0) {
+    const label = `Also move ${count(delivered, "delivered file")} to the Recycle Bin`;
+    boxes.push({ what: "downloads", label, ticked: false });
+  }
+  if (job.torrent !== null) {
+    boxes.push({ what: "torrent", label: `Also move ${job.torrent} to the Recycle Bin`, ticked: true });
+  }
+  return boxes;
+}
+
+/** What a delete takes with it from quarantine that the user may still have wanted. */
+export function heldLoss(job: Job): string | undefined {
+  const held = job.files.filter((file) => file.state === "held" && file.reason !== "missing").length;
+  if (held === 0) return undefined;
+  return `${count(held, "held file")} ${held === 1 ? "is" : "are"} deleted for good.`;
+}
+
+/** Programs and scripts that Windows runs when they are opened. */
+const RUNNABLE = new Set(
+  "appx bat cmd com cpl exe hta jar js jse lnk msc msi msix msp pif ps1 py pyw reg scr sh vb vbe vbs wsf wsh".split(
+    " ",
+  ),
+);
+
+const PROGRAM = "It is a program and was held for that reason. Once opened, it can do anything you can do on this PC.";
+
+/** Why releasing a held file is a risk, or undefined where it cannot be released. */
+export function releaseWarning({ name, reason }: { name: string; reason: HeldReason }): string | undefined {
+  switch (reason) {
+    case "not-allowlisted":
+      return RUNNABLE.has(name.slice(name.lastIndexOf(".") + 1).toLowerCase())
+        ? PROGRAM
+        : "Its type is not on your list of allowed types and it was held for that reason.";
+    case "type-mismatch":
+      return "Its content does not match its name.";
+    case "unscanned":
+      return "No virus scan has vouched for it.";
+    case "not-moved":
+      return "It passed every check but could not be moved.";
+    case "threat":
+    case "missing":
+      return undefined;
+  }
 }

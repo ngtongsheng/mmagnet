@@ -10,6 +10,7 @@ import { SpeedCurve } from "../design/speed-curve.tsx";
 import { jobDetails } from "../details-view.ts";
 import { DetailsActions } from "./details-actions.tsx";
 import { DetailsChecks } from "./details-checks.tsx";
+import type { Releasable } from "./release-dialog.tsx";
 import "./details.css";
 
 interface DetailsProps {
@@ -18,9 +19,11 @@ interface DetailsProps {
   speeds: number[];
   /** Opens the choice of files. */
   onFiles: (id: string, choice: JobChoice) => void;
+  onDelete: (job: Job) => void;
+  onRelease: (file: Releasable) => void;
 }
 
-export function Details({ job, speeds, onFiles }: DetailsProps) {
+export function Details({ job, speeds, onFiles, onDelete, onRelease }: DetailsProps) {
   const view = jobDetails(job);
   return (
     <Card tone={view.tone}>
@@ -31,11 +34,11 @@ export function Details({ job, speeds, onFiles }: DetailsProps) {
       <div className="details-body">
         {view.figure && <Figure {...view.figure} />}
         {view.curve && <SpeedCurve samples={speeds} />}
-        <DetailsChecks job={job} title={view.checksTitle} />
+        <DetailsChecks job={job} title={view.checksTitle} onRelease={onRelease} />
         {view.status && <Notice title={view.status.title}>{view.status.sentence}</Notice>}
         {view.problem && <Notice>{view.problem}</Notice>}
       </div>
-      <DetailsActions jobId={job.id} actions={view.actions} onFiles={onFiles} />
+      <DetailsActions jobId={job.id} actions={view.actions} onFiles={onFiles} onDelete={() => onDelete(job)} />
     </Card>
   );
 }

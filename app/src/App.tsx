@@ -1,21 +1,28 @@
 import { useState } from "react";
-import { type JobChoice, selectFiles } from "./api.ts";
+import { type Job, type JobChoice, selectFiles } from "./api.ts";
 import { AddDialog } from "./components/add-dialog.tsx";
 import { AppHeader } from "./components/app-header.tsx";
+import { DeleteDialog } from "./components/delete-dialog.tsx";
 import { Details } from "./components/details.tsx";
 import { FilesDialog } from "./components/files-dialog.tsx";
 import { FilterCards } from "./components/filter-cards.tsx";
 import { JobList } from "./components/job-list.tsx";
+import { type Releasable, ReleaseDialog } from "./components/release-dialog.tsx";
 import { WorkerStopped } from "./components/worker-stopped.tsx";
 import { EmptyArea } from "./design/empty-area.tsx";
 import { Notice } from "./design/notice.tsx";
+import { NoticeBar } from "./design/notice-bar.tsx";
 import { chosenJob, type Filter, inFilter } from "./job-view.ts";
 import type { SpeedHistory } from "./speed-history.ts";
 import { useQueue } from "./use-queue.ts";
 import "./components/app.css";
 
-/** The dialog of a choice that is open over the window. */
-type Open = { kind: "add" } | { kind: "files"; id: string; choice: JobChoice };
+/** The dialog of a choice or question that is open over the window. */
+type Open =
+  | { kind: "add" }
+  | { kind: "files"; id: string; choice: JobChoice }
+  | { kind: "delete"; job: Job }
+  | { kind: "release"; file: Releasable };
 
 export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   const { queue, speeds, error, starting, startAgain } = useQueue(speedsBefore);
@@ -27,6 +34,8 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   const [added, setAdded] = useState<string>();
   const close = () => setOpen(undefined);
   const add = () => setOpen({ kind: "add" });
+  // What the last delete left alone.
+  const [problems, setProblems] = useState<string[]>([]);
 
   const shown = queue?.jobs.filter((job) => inFilter(job, filter)) ?? [];
   // Kept in state, so that the first row stays chosen when the order changes.
@@ -48,6 +57,17 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
         </div>
       )}
       {queue && <FilterCards jobs={queue.jobs} filter={filter} onPick={setFilter} />}
+      {problems.length > 0 && (
+        <div role="alert">
+          <NoticeBar
+            icon="hand"
+            title="Deleted, but not everything."
+            text={problems.join("; ")}
+            label="Close"
+            onPick={() => setProblems([])}
+          />
+        </div>
+      )}
       {error?.kind === "worker" && <WorkerStopped starting={starting} onStart={startAgain} />}
       {queue &&
         (queue.jobs.length === 0 ? (
@@ -66,6 +86,8 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
                 job={job}
                 speeds={speeds.get(job.id)?.map((sample) => sample.bytesPerSecond) ?? []}
                 onFiles={(id, choice) => setOpen({ kind: "files", id, choice })}
+                onDelete={(job) => setOpen({ kind: "delete", job })}
+                onRelease={(file) => setOpen({ kind: "release", file })}
               />
             )}
           </div>
@@ -91,6 +113,18 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
           onClose={close}
         />
       )}
+      {open?.kind === "delete" && (
+        <DeleteDialog
+          // As it is now; the dialog stays if the queue drops it before the answer is here.
+          job={queue?.jobs.find(({ id }) => id === open.job.id) ?? open.job}
+          onDeleted={(left) => {
+            setProblems(left);
+            close();
+          }}
+          onClose={close}
+        />
+      )}
+      {open?.kind === "release" && <ReleaseDialog file={open.file} onClose={close} />}
     </main>
   );
 }

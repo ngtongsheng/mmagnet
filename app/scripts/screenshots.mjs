@@ -24,6 +24,8 @@ const BOARDS = [
   "Add",
   "Loading",
   "Files",
+  "Delete",
+  "Release",
 ];
 const APP = fileURLToPath(new URL("..", import.meta.url));
 const WINDOW = { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false };

@@ -42,6 +42,8 @@ struct JobView {
     reached: Option<ReachedView>,
     files: Vec<FileView>,
     check: Option<CheckView>,
+    /// The name of the .torrent file the job was added from, while that file exists. Never its path.
+    torrent: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -222,6 +224,14 @@ impl From<JobStatus> for JobView {
             }),
             files: job.files.into_iter().map(FileView::from).collect(),
             check: status.check.map(CheckView::from),
+            torrent: job
+                .origin
+                .filter(|path| path.is_file())
+                .and_then(|path| {
+                    path.file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                })
+                .map(|name| printable(&name)),
         }
     }
 }

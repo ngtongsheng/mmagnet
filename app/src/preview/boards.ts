@@ -11,6 +11,8 @@ export interface Board {
   filter?: string;
   /** The name of the job whose row to press; else the first row is chosen. */
   job?: string;
+  /** The button of the chosen job to press, which opens its question. */
+  ask?: "Delete" | "Release anyway";
   /** The bytes per second that the first job had before the window opened. */
   speeds?: number[];
   /** Which state of the Add dialog to open: itself, the wait for a magnet link's files, or the choice of files. */
@@ -32,6 +34,7 @@ function job(id: number, name: string, changes: Partial<Job>): Job {
     reached: null,
     files: [],
     check: null,
+    torrent: null,
     ...changes,
   };
 }
@@ -86,6 +89,7 @@ const JOBS: Job[] = [
   job(8, "Tears of Steel", {
     state: "done",
     files: [file(0, "Tears of Steel.mkv", 738e6, "clean"), file(1, "Tears of Steel.srt", 38e3, "clean")],
+    torrent: "tears-of-steel.torrent",
   }),
   job(9, "librivox-moby-dick-64kb", { state: "done" }),
 ];
@@ -133,6 +137,8 @@ export const BOARDS: Record<string, Board> = {
   Paused: { queue: QUEUE, job: "fedora-workstation-43.iso" },
   Stalled: { queue: QUEUE, job: "Night of the Living Dead (1968)" },
   Empty: { queue: { jobs: [], vpn: LOCKED } },
+  Delete: { queue: QUEUE, speeds: SPEEDS, job: "Tears of Steel", ask: "Delete" },
+  Release: { queue: QUEUE, speeds: SPEEDS, job: "Big Buck Bunny 1080p", ask: "Release anyway" },
   Add: { queue: QUEUE, speeds: SPEEDS, add: "start" },
   Loading: { queue: QUEUE, speeds: SPEEDS, add: "loading" },
   Files: { queue: QUEUE, speeds: SPEEDS, add: "files" },

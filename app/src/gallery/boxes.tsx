@@ -64,6 +64,11 @@ export function NoticeStates() {
           <Notice tone="soft">Asking peers for the list, 12 seconds so far. Nothing is downloaded yet.</Notice>
         </Card>
       </State>
+      <State name="held, on white" width={470}>
+        <Card tone="surface">
+          <Notice tone="held">No virus scan has vouched for it.</Notice>
+        </Card>
+      </State>
       {JOB_TONES.map((tone) => (
         <State key={tone} name={tone} width={340}>
           <Card tone={tone}>

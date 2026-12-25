@@ -55,7 +55,7 @@ One file per part, its CSS in a file of the same name.
 | Box that stacks content | `Card` | `tone`: surface (white), wash (box on a coloured card), divided (under a line on a coloured card), a job tone (the job's card) |
 | Title | `Heading` | `level`: page, title (a job's name, wraps), section |
 | How far a download is | `ProgressBar` | `label`, `tone`, `value` 0 to 1; without it, waiting |
-| A sentence about a job | `Notice` | `children`; `title` puts it in a box; `tone`: soft |
+| A sentence about a job | `Notice` | `children`; `title` puts it in a box; `tone`: soft, held (a warning on coral) |
 | What holds everything up | `NoticeBar` | `icon`, `title`, `text`, `label` and `onPick` of its action, `disabled` |
 | A question or form over the window | `Dialog` | `title`, `size`: small 520, medium 560, large 600, xlarge 620 px; `onClose` (Escape), `locked`, `children`, `note` (left of the buttons), `actions` |
 | A job's state as a square | `StateIcon` | `tone`; `icon`: list while waiting, close when over |
@@ -69,7 +69,7 @@ One file per part, its CSS in a file of the same name.
 | The list with nothing in it | `EmptyArea` | `label`, `title`, `hint`, `onPick` (a click anywhere) |
 | A line of text | `TextField` | `label`, `value`, `placeholder`, `onChange` (without it read-only), `onEnter`, `focused` |
 | One of a list to choose | `PickRow` | `icon`, `name`, `text` at the right, `selected`, `onPick` |
-| A file to tick | `TickRow` | `name`, `badge`, `size` as text, `on`, `onFlip` |
+| A file or a choice to tick | `TickRow` | `name`, `badge`, `size` as text, `on`, `onFlip`; without `size`, a sentence that wraps |
 
 Not parts: `base.css` (page ground, font, focus ring; each part imports it), `class-names.ts`, `job-tone.ts`,
 `speed-curve-path.ts`.

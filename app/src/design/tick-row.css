@@ -45,7 +45,19 @@
   text-overflow: ellipsis;
 }
 
-.ui-tick-row:has(input:checked) .ui-tick-row-name {
+.ui-tick-row-words {
+  grid-template-columns: 20px minmax(0, 1fr);
+  height: auto;
+  min-height: 36px;
+  font-size: var(--text-name);
+}
+
+.ui-tick-row-words .ui-tick-row-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ui-tick-row:not(.ui-tick-row-words):has(input:checked) .ui-tick-row-name {
   font-weight: var(--weight-action);
 }
 

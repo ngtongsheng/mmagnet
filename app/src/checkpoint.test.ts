@@ -17,6 +17,7 @@ function job(changes: Partial<Job>): Job {
     reached: null,
     files: [],
     check: null,
+    torrent: null,
     ...changes,
   };
 }
