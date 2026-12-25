@@ -44,7 +44,11 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `tests/difficult_peers.rs` | the worker against peers that pause, stay silent or reset; the peers are in `tests/speed/difficult.rs` |
 | `deny.toml` | allowed licences and sources, ignored advisories; CI runs `cargo deny --workspace check`, `.github/workflows/audit.yml` looks for advisories daily |
 | `skills/mmagnet/SKILL.md` | agent skill: how an assistant drives the CLI with `--json` and what it must never do |
-| `README.md` | install, use, configuration, threat model, licence |
+| `README.md` | for people: what Magnet is, why a quarantine, pictures, install, quick start, licence |
+| `docs/usage.md` | the app, every command, the terminal interface, web downloads, links, web seeds, notifications |
+| `docs/configuration.md`, `docs/vpn-lock.md`, `docs/threat-model.md` | `config.toml` and its keys; the VPN lock and its limits; what the gate checks and what it does not cover |
+| `docs/development.md` | checks, benchmarks, updating and old versions |
+| `docs/images/` | the README's pictures, written by `pnpm --dir app screenshots:readme` |
 | `LICENSE-MIT`, `LICENSE-APACHE` | licence texts: MIT OR Apache-2.0 |
 
 ## App
