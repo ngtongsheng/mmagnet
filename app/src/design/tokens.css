@@ -15,8 +15,6 @@
   --track: light-dark(#dfe5e1, #34403b);
   --track-off: light-dark(#c2ccc7, #4a5752);
   --scrim: light-dark(rgb(22 33 30 / 40%), rgb(0 0 0 / 55%));
-
-  /* The words in an empty field: in dark the browser's own grey is too faint */
   --ink-placeholder: light-dark(#757575, var(--ink-soft));
 
   /* A control that cannot act */

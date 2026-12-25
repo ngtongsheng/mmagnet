@@ -1,9 +1,8 @@
 // A web download before it is added: the link, its one file, and the SHA-256 to compare if the site gives one.
 
-import { Button, Dialog, TextField } from "@ngtongsheng/design-system";
+import { Button, Dialog, Message, TextField } from "@ngtongsheng/design-system";
 import { useState } from "react";
 import { addWeb, problemText, type WebPreview } from "../api.ts";
-import { DialogError } from "../design/dialog-error.tsx";
 import { TickRow } from "../design/tick-row.tsx";
 import { formatSize } from "../job-view.ts";
 import { onEnter } from "../on-enter.ts";
@@ -39,7 +38,6 @@ export function WebDialog({ link, found, onAdded, onClose }: WebDialogProps) {
       title="Web download"
       size="wide"
       onClose={onClose}
-      hint="Same checks as a torrent"
       answers={
         <>
           <Button tone="quiet" label="Cancel" onClick={onClose} />
@@ -61,13 +59,13 @@ export function WebDialog({ link, found, onAdded, onClose }: WebDialogProps) {
         label="SHA-256, if the site gives one"
         captioned
         value={sha256}
-        placeholder="Optional"
+        placeholder="Paste the SHA-256"
         spellCheck={false}
         autoComplete="off"
         onChange={(event) => setSha256(event.target.value)}
         onKeyDown={onEnter(download)}
       />
-      {error && <DialogError>{error}</DialogError>}
+      {error && <Message tone="failed" lines={[error]} />}
     </Dialog>
   );
 }

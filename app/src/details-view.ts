@@ -77,7 +77,6 @@ function figure(job: Job): { text: string; unit: string } | undefined {
 
 /** A sentence about what happens to the job now. A download that does not move gets a title for it. */
 function status(job: Job): { title?: string; sentence: string } | undefined {
-  if (job.state === "checking") return { sentence: "Nothing leaves quarantine until all four pass." };
   if (job.state === "queued" && job.cause === "paused") {
     return { sentence: "Paused by you. Its data stays in quarantine." };
   }

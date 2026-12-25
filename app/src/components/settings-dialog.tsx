@@ -1,10 +1,9 @@
 // Settings: the limits, downloads at once, keeping the PC awake, and whether links and .torrent files open mmagnet.
 // Done saves what was changed, Escape saves nothing.
 
-import { Button, Dialog, Stack, Switch } from "@ngtongsheng/design-system";
+import { Button, Dialog, Message, Stack, Switch } from "@ngtongsheng/design-system";
 import { useCallback, useEffect, useState } from "react";
 import { problemText, readSettings, type Settings, saveSettings } from "../api.ts";
-import { DialogError } from "../design/dialog-error.tsx";
 import { Paragraph } from "../design/paragraph.tsx";
 import { SettingRow } from "../design/setting-row.tsx";
 import { Stepper } from "../design/stepper.tsx";
@@ -139,7 +138,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           {sentence}
         </Paragraph>
       ))}
-      {error && <DialogError>{error}</DialogError>}
+      {error && <Message tone="failed" lines={[error]} />}
     </Dialog>
   );
 }

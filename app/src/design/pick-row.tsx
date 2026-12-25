@@ -1,8 +1,7 @@
 // One of a list to choose from: a drawing, a name, and a few words at the right.
 
-import { type IconSlot, Stack } from "@ngtongsheng/design-system";
+import { type IconSlot, PartIcon, Stack } from "@ngtongsheng/design-system";
 import { classNames } from "./class-names.ts";
-import { drawn } from "./icon.tsx";
 import "./base.css";
 import "./pick-row.css";
 
@@ -26,7 +25,9 @@ export function PickRow({ icon, name, text, selected, tone, onPick }: PickRowPro
       onClick={onPick}
     >
       <Stack as="span" direction="row" gap={8} align="center">
-        <span className="ui-pick-row-mark">{drawn(icon)}</span>
+        <span className="ui-pick-row-mark">
+          <PartIcon icon={icon} />
+        </span>
         <span className="ui-pick-row-name" title={name}>
           {name}
         </span>

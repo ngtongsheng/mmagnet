@@ -1,10 +1,9 @@
 // A question before something that cannot be taken back. The safe button has the keyboard, and a command that fails
 // says why in the dialog.
 
-import { Button, Dialog } from "@ngtongsheng/design-system";
+import { Button, Dialog, Message } from "@ngtongsheng/design-system";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { problemText } from "../api.ts";
-import { DialogError } from "../design/dialog-error.tsx";
 
 interface HarmQuestionProps {
   title: string;
@@ -50,7 +49,7 @@ export function HarmQuestion({ title, keep, label, disabled, onConfirm, onClose,
       }
     >
       {children}
-      {error && <DialogError>{error}</DialogError>}
+      {error && <Message tone="failed" lines={[error]} />}
     </Dialog>
   );
 }

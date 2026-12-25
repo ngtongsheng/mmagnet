@@ -1,9 +1,8 @@
 /* The card is as high as its place, and its rows scroll inside it. */
 .job-list {
-  display: grid;
   flex: 1;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-width: 0;
+  min-height: 0;
 }
 
 .job-list-rows {

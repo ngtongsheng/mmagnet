@@ -29,9 +29,10 @@ values over them in `app/src/design/tokens.css`. The library is light only, so t
 | `--page`, `--surface` | `#111715`, `#1b2320` |
 | `--ink`, `--ink-soft`, `--ink-disabled`, `--ink-pressed`, `--on-ink` | `#eef3f0`, `#a3b2ac`, `#6f7c77`, `#ffffff`, `#16211e` |
 | `--neutral`, `--track`, `--track-off` | `#28322e`, `#34403b`, `#4a5752` |
+| `--ink-placeholder` | as `--ink-soft` |
 | `--scrim` | black at 55% |
 
-Magnet also has `--ink-placeholder` (words in an empty field), `--opacity-off` (a faded control of its own) and
+Magnet also has `--opacity-off` (a faded control of its own) and
 `--width-panel` (the chosen job: at most 380, narrower in a small window).
 
 A job's tone is `downloading`, `checking`, `held`, `done` or `idle`. `job-tone.ts` gives its icon and the card's hue,
@@ -45,7 +46,6 @@ every state, light beside dark.
 |---|---|---|
 | Title | `Heading` | `level`: page, title (a job's name, wraps), section |
 | A sentence that wraps | `Paragraph` | `tone`: plain, soft |
-| What went wrong, inside a dialog | `DialogError` | the sentence |
 | A job's state as a square | `StateIcon` | `tone`; `icon`: list while waiting, close when over |
 | Filter over the list | `FilterCard` | `label`, `count`, `tone` (idle is the white card for All), `icon`, `on`, `onPick` |
 | A job in the list | `JobRow` | `name`, `tone`, `icon`, `text`, `strong`, `time`, `progress`, `selected`, `onPick` |

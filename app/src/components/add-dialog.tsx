@@ -1,7 +1,7 @@
 // Add: a magnet link or a .torrent file, the wait for its file list, and then the choice of files. A click outside the app
 // starts at the wait, or here with the reason if it was refused. Closing it drops whatever answer is still to come.
 
-import { Button, Dialog, ProgressBar, Stack, TextField } from "@ngtongsheng/design-system";
+import { Button, Dialog, Message, ProgressBar, Stack, TextField } from "@ngtongsheng/design-system";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ageText } from "../age-text.ts";
 import {
@@ -15,7 +15,6 @@ import {
   type Suggestion,
   type WebPreview,
 } from "../api.ts";
-import { DialogError } from "../design/dialog-error.tsx";
 import { Heading } from "../design/heading.tsx";
 import { Paragraph } from "../design/paragraph.tsx";
 import { PickRow } from "../design/pick-row.tsx";
@@ -171,7 +170,7 @@ function AddForm(props: AddFormProps) {
         ref={field}
         label="Magnet link, web link or path of a .torrent file"
         value={typed}
-        placeholder="Paste a link, or drop a file anywhere"
+        placeholder="Paste a link"
         spellCheck={false}
         autoComplete="off"
         onChange={(event) => onType(event.target.value)}
@@ -192,7 +191,7 @@ function AddForm(props: AddFormProps) {
           ))}
         </Stack>
       )}
-      {error && <DialogError>{error}</DialogError>}
+      {error && <Message tone="failed" lines={[error]} />}
     </Dialog>
   );
 }

@@ -1,7 +1,7 @@
 // The VPN lock: "Off" and the adapters to choose from, Save, and the check of what outsiders see. Nothing is saved
 // before Save, and nobody is asked before Check.
 
-import { Button, Card, Dialog, Stack } from "@ngtongsheng/design-system";
+import { Button, Card, Dialog, Message, Stack } from "@ngtongsheng/design-system";
 import { useEffect, useState } from "react";
 import {
   type Adapter,
@@ -12,14 +12,12 @@ import {
   type VpnChoices,
   vpnChoices,
 } from "../api.ts";
-import { DialogError } from "../design/dialog-error.tsx";
 import { plug, shield } from "../design/icon.tsx";
 import { Paragraph } from "../design/paragraph.tsx";
 import { PickRow } from "../design/pick-row.tsx";
 import { HarmQuestion } from "./harm-question.tsx";
 
-/** A check that could not tell stays white. */
-const REPORT_HUES = { done: "green", held: "coral", plain: undefined } as const;
+const REPORT_TONES = { done: "done", held: "failed" } as const;
 
 const status = ({ connected, problem }: Adapter) => (connected ? (problem ?? "Connected") : "Not connected");
 
@@ -119,7 +117,6 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <Paragraph tone="plain">All traffic goes through one adapter, or none does.</Paragraph>
       <Stack gap={8}>
         <PickRow
           icon="close"
@@ -143,17 +140,22 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
       </Stack>
       {checking && <Paragraph tone="soft">Asking, this can take 10 s.</Paragraph>}
       {/* A report is about the saved lock, so it is not shown beside another choice. */}
-      {report && unchanged && (
-        <div role="status">
-          <Card hue={REPORT_HUES[report.tone]} title={report.title}>
-            <Paragraph tone="plain">{report.text}</Paragraph>
-          </Card>
-        </div>
-      )}
+      {report &&
+        unchanged &&
+        // A check that could not tell stays white.
+        (report.tone === "plain" ? (
+          <div role="status">
+            <Card title={report.title}>
+              <Paragraph tone="plain">{report.text}</Paragraph>
+            </Card>
+          </div>
+        ) : (
+          <Message tone={REPORT_TONES[report.tone]} title={report.title} lines={[report.text]} />
+        ))}
       {[warning, checkProblem]
         .filter((problem) => problem !== undefined)
         .map((problem) => (
-          <DialogError key={problem}>{problem}</DialogError>
+          <Message key={problem} tone="failed" lines={[problem]} />
         ))}
     </Dialog>
   );

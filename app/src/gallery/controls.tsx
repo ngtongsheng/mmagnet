@@ -1,7 +1,6 @@
-// Things that are pressed or set, and the errors they end in.
+// Things that are pressed or set, in dialogs and lists.
 
 import { Switch } from "@ngtongsheng/design-system";
-import { DialogError } from "../design/dialog-error.tsx";
 import { FilterCard } from "../design/filter-card.tsx";
 import { JOB_TONES, TONE_ICON } from "../design/job-tone.ts";
 import { SettingRow } from "../design/setting-row.tsx";
@@ -23,19 +22,6 @@ export function SettingRowStates() {
           </State>
         )),
       )}
-    </States>
-  );
-}
-
-export function DialogErrorStates() {
-  return (
-    <States ground="surface">
-      <State name="a sentence" width={348}>
-        <DialogError>The worker did not answer.</DialogError>
-      </State>
-      <State name="a long path" width={348}>
-        <DialogError>{`Cannot read C:/Downloads/${"Unbroken_name_from_a_stranger.".repeat(3)}torrent`}</DialogError>
-      </State>
     </States>
   );
 }

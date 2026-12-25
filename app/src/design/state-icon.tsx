@@ -1,7 +1,6 @@
 // The coloured square that says what state a job is in.
 
-import type { IconSlot } from "@ngtongsheng/design-system";
-import { drawn } from "./icon.tsx";
+import { type IconSlot, PartIcon } from "@ngtongsheng/design-system";
 import { type JobTone, TONE_ICON } from "./job-tone.ts";
 import "./base.css";
 import "./job-tone.css";
@@ -14,5 +13,9 @@ interface StateIconProps {
 }
 
 export function StateIcon({ tone, icon = TONE_ICON[tone] }: StateIconProps) {
-  return <span className={`ui-state-icon ui-tone-${tone}`}>{drawn(icon)}</span>;
+  return (
+    <span className={`ui-state-icon ui-tone-${tone}`}>
+      <PartIcon icon={icon} />
+    </span>
+  );
 }

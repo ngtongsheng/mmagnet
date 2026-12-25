@@ -14,14 +14,12 @@ interface JobListProps {
 
 export function JobList({ jobs, chosenId, onPick }: JobListProps) {
   return (
-    <div className="job-list">
-      <Card>
-        <Stack gap={8} className="job-list-rows">
-          {jobs.map((job) => (
-            <JobRow key={job.id} {...jobRow(job)} selected={job.id === chosenId} onPick={() => onPick(job.id)} />
-          ))}
-        </Stack>
-      </Card>
-    </div>
+    <Card gap={16} className="job-list">
+      <Stack gap={8} className="job-list-rows">
+        {jobs.map((job) => (
+          <JobRow key={job.id} {...jobRow(job)} selected={job.id === chosenId} onPick={() => onPick(job.id)} />
+        ))}
+      </Stack>
+    </Card>
   );
 }

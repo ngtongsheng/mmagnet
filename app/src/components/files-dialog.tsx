@@ -1,9 +1,8 @@
 // The choice of files, for a torrent that is about to be added and for a job.
 
-import { Button, Dialog } from "@ngtongsheng/design-system";
+import { Button, Dialog, Message } from "@ngtongsheng/design-system";
 import { useEffect, useState } from "react";
 import { type Offer, problemText } from "../api.ts";
-import { DialogError } from "../design/dialog-error.tsx";
 import { TickRow } from "../design/tick-row.tsx";
 import {
   ALL_ROW_OVER,
@@ -91,7 +90,7 @@ export function FilesDialog({ offer, picked, label, guarded = false, onConfirm, 
           />
         ))}
       </div>
-      {error && <DialogError>{error}</DialogError>}
+      {error && <Message tone="failed" lines={[error]} />}
     </Dialog>
   );
 }

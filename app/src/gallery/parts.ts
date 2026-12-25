@@ -11,14 +11,13 @@ import {
   ParagraphStates,
   StatusLineStates,
 } from "./boxes.tsx";
-import { DialogErrorStates, FilterCardStates, SettingRowStates, StepperStates } from "./controls.tsx";
+import { FilterCardStates, SettingRowStates, StepperStates } from "./controls.tsx";
 import { PickRowStates, TickRowStates } from "./fields.tsx";
 import { CheckpointStates, JobRowStates, SpeedCurveStates, StateIconStates, TransferRowStates } from "./jobs.tsx";
 
 export const PARTS = {
   Heading: HeadingStates,
   Paragraph: ParagraphStates,
-  DialogError: DialogErrorStates,
   StateIcon: StateIconStates,
   FilterCard: FilterCardStates,
   JobRow: JobRowStates,

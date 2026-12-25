@@ -1,6 +1,6 @@
 // Magnet's own drawings, which the library has no icon for. The part that shows one sizes it.
 
-import { Drawing, Icon, type IconSlot } from "@ngtongsheng/design-system";
+import { Drawing } from "@ngtongsheng/design-system";
 
 export const shield = <Drawing path="M12 3.5l7 2.5v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" size={16} />;
 export const plug = <Drawing path="M9 4v5M15 4v5M7 9h10v3a5 5 0 01-10 0zM12 17v3" size={16} />;
@@ -16,6 +16,3 @@ export const folderCheck = (
     size={16}
   />
 );
-
-/** The library's icon by name, or one of the drawings above. */
-export const drawn = (icon: IconSlot) => (typeof icon === "string" ? <Icon name={icon} /> : icon);

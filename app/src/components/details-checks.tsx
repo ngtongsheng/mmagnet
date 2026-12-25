@@ -17,7 +17,7 @@ interface HeldActionsProps {
   jobId: string;
   index: number;
   reason: NonNullable<CheckBlock["held"]>;
-  /** The tone of the buttons after the first: what shows on the job's card. */
+  /** The tone that shows on the job's card. The one black button is in the panel's bottom row. */
   secondary: "white" | "quiet";
   onDelete: () => void;
   /** Left out where the file may not be released. */
@@ -29,7 +29,7 @@ function HeldActions({ jobId, index, reason, secondary, onDelete, onRelease }: H
   if (reason === "missing") return null;
   return (
     <Stack direction="row" gap={8} wrap>
-      <Button size="small" label="Delete file" onClick={onDelete} />
+      <Button size="small" tone={secondary} label="Delete file" onClick={onDelete} />
       {onRelease && <Button size="small" tone={secondary} label="Release anyway" onClick={onRelease} />}
       <CopyHash key={`${jobId}-${index}`} jobId={jobId} index={index} tone={secondary} />
     </Stack>

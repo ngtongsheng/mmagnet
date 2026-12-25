@@ -32,42 +32,38 @@ export function Details({ job, speeds, onFiles, onDelete, onRelease, onDeleteFil
   // On a plain white card a white button would not show.
   const secondary = hue ? "white" : "quiet";
   return (
-    <div className="details">
-      <Card hue={hue}>
-        <Stack gap={16} className="details-content">
-          <Stack gap={8}>
-            <Heading level="title">{view.name}</Heading>
-            {view.summary && <span>{view.summary}</span>}
-          </Stack>
-          <Stack gap={16} className="details-body">
-            {view.figure && <Figure {...view.figure} />}
-            {view.curve && <SpeedCurve samples={speeds} />}
-            <DetailsChecks
-              job={job}
-              title={view.checksTitle}
-              secondary={secondary}
-              onRelease={onRelease}
-              onDeleteFile={onDeleteFile}
-            />
-            {view.status?.title === undefined ? (
-              view.status && <Paragraph tone="plain">{view.status.sentence}</Paragraph>
-            ) : (
-              <Block>
-                <Heading level="section">{view.status.title}</Heading>
-                <Paragraph tone="plain">{view.status.sentence}</Paragraph>
-              </Block>
-            )}
-            {view.problem && <Paragraph tone="plain">{view.problem}</Paragraph>}
-          </Stack>
-          <DetailsActions
-            jobId={job.id}
-            actions={view.actions}
-            secondary={secondary}
-            onFiles={onFiles}
-            onDelete={() => onDelete(job)}
-          />
-        </Stack>
-      </Card>
-    </div>
+    <Card hue={hue} gap={16} className="details">
+      <Stack gap={8}>
+        <Heading level="title">{view.name}</Heading>
+        {view.summary && <span>{view.summary}</span>}
+      </Stack>
+      <Stack gap={16} className="details-body">
+        {view.figure && <Figure {...view.figure} />}
+        {view.curve && <SpeedCurve samples={speeds} />}
+        <DetailsChecks
+          job={job}
+          title={view.checksTitle}
+          secondary={secondary}
+          onRelease={onRelease}
+          onDeleteFile={onDeleteFile}
+        />
+        {view.status?.title === undefined ? (
+          view.status && <Paragraph tone="plain">{view.status.sentence}</Paragraph>
+        ) : (
+          <Block>
+            <Heading level="section">{view.status.title}</Heading>
+            <Paragraph tone="plain">{view.status.sentence}</Paragraph>
+          </Block>
+        )}
+        {view.problem && <Paragraph tone="plain">{view.problem}</Paragraph>}
+      </Stack>
+      <DetailsActions
+        jobId={job.id}
+        actions={view.actions}
+        secondary={secondary}
+        onFiles={onFiles}
+        onDelete={() => onDelete(job)}
+      />
+    </Card>
   );
 }

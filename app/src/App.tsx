@@ -1,4 +1,4 @@
-import { AppShell, Button, Card, Stack, type WindowActions } from "@ngtongsheng/design-system";
+import { AppShell, Button, Message, Stack, type WindowActions } from "@ngtongsheng/design-system";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
 import { type Click, type Drag, followClicks, followDrag, type Job, type JobChoice, selectFiles } from "./api.ts";
@@ -106,7 +106,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
         />
       }
     >
-      <Stack gap={8} className="app">
+      <Stack gap={16} className="app">
         {error?.kind === "other" && (
           <div role="alert">
             <Paragraph tone="plain">{error.message}</Paragraph>
@@ -114,14 +114,9 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
         )}
         {queue && <FilterCards jobs={queue.jobs} filter={filter} onPick={setFilter} />}
         {problems.length > 0 && (
-          <div role="alert">
-            <Card hue="coral" title="Deleted, but not everything.">
-              <Paragraph tone="plain">{problems.join("; ")}</Paragraph>
-              <Stack direction="row" gap={8}>
-                <Button size="small" tone="white" label="Close" onClick={() => setProblems([])} />
-              </Stack>
-            </Card>
-          </div>
+          <Message tone="failed" title="Deleted, but not everything." lines={problems}>
+            <Button size="small" tone="white" label="Close" onClick={() => setProblems([])} />
+          </Message>
         )}
         {queue?.vpn?.state === "held" && <VpnBar vpn={queue.vpn} onPick={openVpn} />}
         {error?.kind === "worker" && <WorkerStopped starting={starting} onStart={startAgain} />}
@@ -134,7 +129,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
               onClick={add}
             />
           ) : (
-            <Stack direction="row" gap={8} className="app-body">
+            <Stack direction="row" gap={16} className="app-body">
               <JobList jobs={shown} chosenId={job?.id} onPick={setChosenId} />
               {job && (
                 <Details

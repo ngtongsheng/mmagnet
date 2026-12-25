@@ -127,7 +127,7 @@ function openAdd(state: NonNullable<typeof board.add>) {
         if (field) type(field, "https://download.example.org/films/spring-open-movie.mp4");
         return whenThere(button("Next"), (next) => {
           next.click();
-          completeWhen(text("dialog", "Same checks"));
+          completeWhen(text("dialog", "SHA-256"));
         });
       }
       if (field) type(field, "magnet:?xt=urn:btih:88594aaacbde40ef3e25…");

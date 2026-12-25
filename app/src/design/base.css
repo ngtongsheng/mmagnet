@@ -6,7 +6,3 @@
 body {
   font-variant-numeric: tabular-nums;
 }
-
-::placeholder {
-  color: var(--ink-placeholder);
-}

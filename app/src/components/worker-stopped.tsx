@@ -17,14 +17,14 @@ export function WorkerStopped({ starting, onStart }: WorkerStoppedProps) {
 
   if (closed) {
     return (
-      <Notice tone="failed" text="The background worker stopped. Downloads are on hold.">
+      <Notice tone="failed" text="Downloads are on hold">
         <Button size="small" tone="white" label="Start again" onClick={onStart} disabled={starting} />
       </Notice>
     );
   }
   return (
     <Dialog
-      title="The background worker stopped"
+      title="Downloads are on hold"
       onClose={close}
       answers={
         <>
@@ -33,7 +33,7 @@ export function WorkerStopped({ starting, onStart }: WorkerStoppedProps) {
         </>
       }
     >
-      <Paragraph tone="plain">Downloads are on hold. Your queue and data are safe.</Paragraph>
+      <Paragraph tone="plain">Your queue and data are safe.</Paragraph>
     </Dialog>
   );
 }
