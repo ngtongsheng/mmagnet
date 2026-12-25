@@ -1,5 +1,5 @@
 # Written by Copier. Do not edit by hand; change an answer with `copier update -d name=value`.
-_commit: v1.2.0
+_commit: v1.3.0
 _src_path: gh:ngtongsheng/project-template
 app: true
 audience: others
@@ -10,6 +10,7 @@ command: mmagnet
 copyright_holder: mmagnet contributors
 copyright_year: 2026
 default_branch: dev
+design_library: true
 languages:
 - rust
 - node

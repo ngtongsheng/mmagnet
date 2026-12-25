@@ -5,8 +5,7 @@ the frame of the window, buttons, cards, dialogs, fields, switches, notices, pro
 corners are the library's. This file holds only what is Magnet's own. Look and wording follow the approved boards, kept
 outside this repository; where code and a board differ after release, the code wins.
 
-The library's names for shared parts and tokens hold, also where [app-standard.md](app-standard.md) lists another one.
-How Magnet's own parts are written is in app-standard.
+How Magnet's own parts are written is in [app-standard.md](app-standard.md).
 
 ## Principles
 - Colour means state: blue downloading, yellow checking, coral held, green in Downloads. A job that is paused, waiting,

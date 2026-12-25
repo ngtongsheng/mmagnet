@@ -15,7 +15,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@ngtongsheng/design-system": "github:ngtongsheng/design-system#ebdb0950fdb8c87766a5da18cdd0e01051ac80fe",
+    "@ngtongsheng/design-system": "github:ngtongsheng/design-system#v0.2.0",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
