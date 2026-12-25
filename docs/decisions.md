@@ -365,3 +365,37 @@ a detection in a changed or localised format can never be released as `unscanned
 - An old copy counts as running when it cannot be opened for writing. The path of its process still names the old place.
 - Unused `Magnet-old-<n>.exe` files are deleted. In cargo's `bin` folder nothing is deleted.
 - The new file of one program is in place before the other is touched. If the second fails, run the script again.
+
+## 2026-12-25 · loop 14 · the app and the worker
+- The app keeps no connection: each read of the queue and each command has its own. A worker whose program was replaced
+  exits only at a moment without clients, so a kept connection would keep it for ever. This replaces the kept connection
+  of loop 12.
+- The app starts a missing worker itself. "The background worker stopped" appears only when that start fails, because an
+  idle or replaced worker ends normally.
+- App and command can be of different versions. No old request got a new field, because a worker refuses unknown ones;
+  `delete-held` is the one new request. The app builds its requests itself, so "invalid" from the worker means that it is
+  older, and the app says so.
+
+## 2026-12-25 · loop 14 · dialogs of the app
+- The page sends what was typed, the name of a suggestion, or "browse". Rust reads the file and keeps its source. The
+  page gets no path, and names from strangers are plain text.
+- Release and delete questions open with the safe button focused. The app has its own list of extensions that can run,
+  for the warning. A file path in a message of the worker is cut to the file name.
+- Turning the VPN lock off asks first. The switch for links and .torrent files applies with Done, like the numbers.
+
+## 2026-12-25 · loop 14 · clicks, tray and notifications
+- A clicked magnet link or .torrent file opens the app when it is installed, else the terminal. Nothing is queued before
+  the user confirms. `open.rs` checks the argument for both.
+- One app for each `MMAGNET_HOME`, with its own web view folder, so a test never talks to the real one.
+  `tauri-plugin-single-instance` is at least 2.5.5: older ones split arguments at `|`.
+- Closing the window keeps the app in the tray. Quit ends the app only, so no download is interrupted.
+- A click on a notification about a job starts the app with `show <job id>`, which chooses the job and opens no file.
+  This replaces "a notification only informs" of loop 9. It works while the worker that sent the notification runs;
+  later clicks would need a COM server.
+- The installed app is `%LOCALAPPDATA%\Programs\Magnet\Magnet.exe`, one fixed place, so command and worker find it
+  without a registry entry.
+
+## 2026-12-25 · loop 14 · deleting one held file
+- `delete <job id> --file <n>`, `x` on the TUI's job screen and "Delete file" in the app remove one held file for good.
+  A file that is not held is refused.
+- A handed over job keeps the numbers of its other files (`docs/debt.md` has the downgrade limit).

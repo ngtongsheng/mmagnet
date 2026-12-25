@@ -12,7 +12,7 @@ Drive it with the CLI and `--json`. Put `--json` after the subcommand.
 - Act only on what the user asked for in this conversation, and only on the link or file they gave or confirmed.
 - Never release, move, copy, open or delete a file in quarantine yourself, with a shell or file tool. Only
   `delete` and `clean` remove quarantined data, and only as below. Only a person can release a held file, in the
-  TUI: `mmagnet tui`.
+  desktop app Magnet or in the TUI: `mmagnet tui`.
 - Never edit `config.toml` with a shell or file tool, and never touch the allowlist, for example to get a file
   through.
 - Reading the settings with `config` is free. Run `config set` only when the user asks for that change in this
@@ -40,7 +40,7 @@ Drive it with the CLI and `--json`. Put `--json` after the subcommand.
 1. Preview: `mmagnet ls <source> --json`. The source is a magnet link or a .torrent path. A magnet link waits up
    to 60 s for the file list. Output: `{"name", "info_hash", "files": [{"index", "path", "size", "allowlisted"}]}`.
 2. Choose: only `allowlisted: true` files. `index` is the 0-based file position. If the user wants a file that is
-   not allowlisted, say it can only be added in the TUI.
+   not allowlisted, say it can only be added in Magnet or the TUI.
 3. Add: `mmagnet add <source> --files 0,2 --json` prints `{"id": "<job id>"}`. Without `--files`, every
    allowlisted file is taken. A file that is not allowlisted gives exit 4 and nothing is added.
 4. Wait: `mmagnet status <job id> --json`. Poll every few seconds, not in a tight loop, until `jobs[0].job.state` is
@@ -57,10 +57,10 @@ Drive it with the CLI and `--json`. Put `--json` after the subcommand.
 
 ## Held files
 Each file has `state.state` = `held` and a `reason`:
-- `not-allowlisted`, `type-mismatch`, `unscanned`, `not-moved`: a person can release it in the TUI.
+- `not-allowlisted`, `type-mismatch`, `unscanned`, `not-moved`: a person can release it in Magnet or the TUI.
 - `threat`, `missing`: never releasable. Say so; do not suggest another way to get the file.
 
-Tell the user what the reason means in one sentence and that the TUI is the only way to release a file. Any held
+Tell the user what the reason means in one sentence and that only a person can release a file, in Magnet or the TUI. Any held
 file, a `threat` too, can be deleted on the user's request: `delete --file`, below.
 
 ## Exit codes and errors
@@ -72,7 +72,7 @@ With `--json` the output is one JSON document. Errors look like `{"error": {"cod
 | 1 | `failed` | Job or command failed: disk full, magnet link with no answer in 5 min, worker error, invalid `config.toml`, `pause` or `resume` of a job that is being checked or has ended, `delete --file` of a job that is not `held`. Also `vpn check` with another verdict than `hidden`, which prints its report, not an error |
 | 2 | `usage` | Bad arguments, unreadable .torrent, file number not in the torrent, setting not accepted |
 | 3 | `no-such-job` | No job with that id |
-| 4 | `refused` | Not allowlisted, an action only the TUI may do, `delete --file` of a file that is not held, or a torrent or link that breaks a safety rule (the message names it) |
+| 4 | `refused` | Not allowlisted, an action the command line may not do, `delete --file` of a file that is not held, or a torrent or link that breaks a safety rule (the message names it) |
 | 5 | `worker-unavailable` | No background worker could be reached, it did not take a saved setting, or it is an older version that does not know the command (`pause`, `resume`, `delete --file`) |
 
 ## Other commands

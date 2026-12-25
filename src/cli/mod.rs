@@ -1,6 +1,6 @@
 //! The command line: a client of the background worker. Nothing here asks a question, and nothing
-//! releases a held file or widens the allowlist; only the TUI does that. `config set` reaches the two
-//! settings that no safety check depends on, `vpn` the VPN lock, and nothing else in `config.toml`.
+//! releases a held file or widens the allowlist; only the TUI or Magnet does that. `config set` reaches
+//! the two settings that no safety check depends on, `vpn` the VPN lock, and nothing else in `config.toml`.
 
 mod output;
 mod vpn;
@@ -406,7 +406,7 @@ fn check_selection(preview: &Preview, numbers: &[usize]) -> Result<(), CliError>
             return Err(CliError::new(
                 ErrorCode::Refused,
                 format!(
-                    "file {number} ({}) is not on the allowlist; only the TUI can add it: \
+                    "file {number} ({}) is not on the allowlist; only the TUI or Magnet can add it: \
                      mmagnet tui",
                     printable(&file.path.join("/"))
                 ),

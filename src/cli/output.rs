@@ -244,7 +244,7 @@ fn listing(preview: &Preview) -> String {
         let note = if file.allowlisted {
             ""
         } else {
-            "  [not on the allowlist, TUI only]"
+            "  [not on the allowlist, TUI or Magnet only]"
         };
         let _ = writeln!(
             text,
@@ -426,7 +426,7 @@ fn job(status: &JobStatus, with_files: bool) -> String {
         }
         let releasable = |file: &JobFile| matches!(&file.state, FileState::Held { reason, .. } if reason.releasable());
         if job.files.iter().any(releasable) {
-            text.push_str("Held files can be released in the TUI only: mmagnet tui\n");
+            text.push_str("Held files can be released only in Magnet or the TUI: mmagnet tui\n");
         }
     }
     text
@@ -650,7 +650,7 @@ mod tests {
             job(&status, true),
             format!(
                 "1  held  {HARMLESS}\n  {HARMLESS}\n   0  held (type-mismatch)  {HARMLESS}: \
-                 {HARMLESS}\nHeld files can be released in the TUI only: mmagnet tui\n"
+                 {HARMLESS}\nHeld files can be released only in Magnet or the TUI: mmagnet tui\n"
             )
         );
     }

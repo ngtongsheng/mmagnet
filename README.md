@@ -1,9 +1,9 @@
 # mmagnet
 
-mmagnet is a torrent client for Windows, with a command line and a terminal interface. Every download lands in
-a quarantine folder first. A file leaves quarantine only when it is on the extension allowlist, has a file type
-that matches its extension, passes a Microsoft Defender scan, and can be marked with the Mark of the Web. Files
-that fail stay in quarantine and are shown as held.
+mmagnet is a torrent client for Windows, with a desktop app called Magnet, a command line and a terminal interface.
+Every download lands in a quarantine folder first. A file leaves quarantine only when it is on the extension allowlist,
+has a file type that matches its extension, passes a Microsoft Defender scan, and can be marked with the Mark of the
+Web. Files that fail stay in quarantine and are shown as held.
 
 mmagnet is Windows-first. The background worker does not start on Linux yet.
 
@@ -27,6 +27,24 @@ The program was called rsmagnet until 2026-12-25. mmagnet does not read its sett
 `rsmagnet links disable` and `rsmagnet autostart disable` with the old program before enabling them in mmagnet, and
 set a VPN lock again.
 
+## Magnet, the desktop app
+
+Magnet does what the command line and the terminal interface do, in a window. All of them share one queue and one
+background worker, so a download added in one shows in the others.
+
+- Add: a magnet link, the path of a .torrent file, one of the `.torrent` files in your Downloads folder, or Browse. Then
+  tick the files. A file marked "Will be held" is not on the allowlist. Nothing is queued before you press the download
+  button.
+- A download: pause, resume, change its files, open its folder, delete it. The delete question offers the same two
+  Recycle Bin choices as the terminal interface.
+- A held file: `Release anyway`, after a question that names the risk (not offered for a threat or a missing file), or
+  `Delete file`, which removes only that file from quarantine.
+- The shield button holds the VPN lock. Settings has the upload limit, the number of downloads at once, and whether a
+  click on a magnet link or .torrent file opens Magnet.
+- Closing the window keeps Magnet in the tray. A click on the tray icon shows what downloads now, with Open, Pause all
+  and Quit. Quit ends the app only: the background worker goes on until its downloads end.
+- A click on a notification about a download opens Magnet on it (see Pause, stalls and notifications).
+
 ## Use
 
 Replace the placeholders with a magnet link or a .torrent path.
@@ -42,6 +60,7 @@ mmagnet cancel <job id>             # stop a job; its data stays in quarantine u
 mmagnet delete <job id>             # remove one job and its quarantine data, for good
 mmagnet delete <job id> --downloads # also move its delivered files to the Recycle Bin
 mmagnet delete <job id> --torrent   # also move the .torrent file it was added from to the Recycle Bin
+mmagnet delete <job id> --file <n>  # delete one held file from quarantine, for good
 mmagnet clean                       # delete ended jobs, held files included
 mmagnet sweep                       # check downloads another install left in quarantine
 mmagnet config                      # show the upload limit and the number of downloads at once
@@ -57,8 +76,8 @@ mmagnet tui                         # terminal interface
 ```
 
 Add `--json` after any command for one JSON document on stdout, errors included. The background worker starts
-on demand and keeps the queue; it does not seed. Only the terminal interface can release a held file, add a
-file that is not on the allowlist, or change the files of a job.
+on demand and keeps the queue; it does not seed. The command line cannot release a held file, add a file that is
+not on the allowlist, or change the files of a job: use Magnet or the terminal interface for that.
 
 `cancel` only stops a job: it stays listed, and its data stays in quarantine until `clean`. `delete` stops the job
 if it is active and removes it at once, held files included, with no way back. Files already in the output folder
@@ -68,8 +87,13 @@ reported if its content changed, another job was added from it, or it is a link.
 link, a job added by an older version, or a file that is already gone. A job that is being checked cannot be cancelled
 or deleted; try again shortly.
 
-Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker, it did not take a
-saved setting, or it is too old to pause. `vpn check` exits 1 for every verdict other than `hidden`.
+With `--file <n>`, `delete` removes only that held file of a `held` job, for good; `<n>` is its number in
+`status <job id>`. The job stays while it has other held files. After the last one it is `done` if it delivered files,
+else it leaves the list. It does not go with `--downloads` or `--torrent`.
+
+Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker, it did not take a saved
+setting, or it is an older version that does not know the command (`pause`, `resume`, `delete --file`, `vpn lock`). `vpn
+check` exits 1 for every verdict other than `hidden`.
 
 ### Terminal interface
 
@@ -84,7 +108,7 @@ saved setting, or it is too old to pause. `vpn check` exits 1 for every verdict 
 - Delete any job except one that is being checked. The question can also move its delivered files to the Recycle Bin
   (not ticked), and the .torrent file it was added from (ticked; clear it to keep the file). The second box only shows
   for a job with such a file.
-- Open a job to see each file and its verdict, and release a held one.
+- Open a job to see each file and its verdict, and release or delete a held one.
 - Change the upload limit and the number of downloads at once in Settings, from the queue.
 - Choose, remove and check the VPN lock, from the queue or from Settings. The top border names the adapter.
 
@@ -98,7 +122,7 @@ Every button can be clicked, and every button has a key:
 | Add, text field | `←` `→` `Home` `End` move, `Backspace` `Delete` erase |
 | Settings | `↑` `↓` choose a field, type digits, `Backspace` erase, `Tab` focus, `Enter` save, `v` VPN lock |
 | VPN lock | `↑` `↓` choose an adapter or Off, `Enter` save, `c` check, `Tab` focus, `Esc` cancel |
-| Job | `r` release the selected held file, `p` pause or resume, `f` files, `d` delete |
+| Job | `r` release the selected held file, `x` delete it, `p` pause or resume, `f` files, `d` delete the job |
 | File tree | `Space` tick, `←` `→` fold, `a` all, `n` none, `Enter` download or apply |
 | Question | `Tab` `←` `→` focus, `Enter` press the focused button, `y` yes, `Space` tick box; with two boxes, `Space` and `Enter` tick the focused one |
 
@@ -108,21 +132,22 @@ it opened is thrown away. To select text, hold `Shift` while dragging.
 
 ## Magnet links and .torrent files
 
-`mmagnet links enable` makes a click on a magnet link, or a double click on a .torrent file, open mmagnet in a
-terminal window on the file picker. Nothing is downloaded or queued until you confirm there. Keys and clicks are
-ignored for the first second, so typing that was meant for another window confirms nothing.
+`mmagnet links enable`, or the switch in Magnet's Settings, makes a click on a magnet link, or a double click on a
+.torrent file, open the file picker: in Magnet if it is installed, else in mmagnet in a terminal window. Nothing is
+downloaded or queued until you confirm there. So that typing meant for another window confirms nothing, the terminal
+ignores keys and clicks for the first second, and Magnet's download button does not work during that second.
 
 To show the files of a magnet link, mmagnet asks peers for the list. This happens at the click, before you confirm,
 so peers and the trackers in the link see your address then (see VPN lock).
 
-It registers the program that runs the command, for your account only and without admin rights, under
-`HKCU\Software`: `Classes\mmagnet.magnet`, `Classes\mmagnet.torrent`, `mmagnet\Capabilities`, one value in
+It registers the installed Magnet, else the program that runs the command, for your account only and without admin
+rights, under `HKCU\Software`: `Classes\mmagnet.magnet`, `Classes\mmagnet.torrent`, `mmagnet\Capabilities`, one value in
 `RegisteredApplications`, and `Classes\magnet` and `Classes\.torrent` if no program has them. Another program's
-registration stays; then choose mmagnet under Settings, Apps, Default apps. Windows may ask once which app to use,
-and a browser asks whether it may open mmagnet.
+registration stays; then choose mmagnet under Settings, Apps, Default apps. Windows may ask once which app to use, and a
+browser asks whether it may open mmagnet.
 
 `mmagnet links status` shows what is registered and `mmagnet links disable` removes it. After moving the program,
-enable again.
+or installing Magnet after enabling, enable again.
 
 ## Web seeds
 
@@ -144,21 +169,23 @@ A paused download keeps its data and gives up its `max_active` slot. It stays pa
 the VPN, until you resume it. A disk that fills up during a download pauses the job instead of failing it: free some
 space, then resume.
 
-A job that does not move says why in the terminal interface, in `status` and as `waiting` with `--json`: it is
+A job that does not move says why in Magnet, in the terminal interface, in `status` and as `waiting` with `--json`: it is
 paused, waits for the VPN adapter or for another download to end, asks peers for the file list, checks the data on
 disk, or has received nothing for 30 seconds. Then it says what it knows: no peers found yet, none answers, none has a
 complete copy, or the connected ones send nothing, and for a torrent with web seeds that none of them sends anything.
 
 The background worker shows a Windows notification when a job is done, holds files back, fails or is rejected, when a
-full disk pauses it, and when the VPN lock stops downloads (at most once in 5 minutes). A click on it does nothing.
-To turn them off, use Windows Settings, System, Notifications, mmagnet. Before the first one, the worker writes
-mmagnet's name under `HKCU\Software\Classes\AppUserModelId\mmagnet`.
+full disk pauses it, and when the VPN lock stops downloads (at most once in 5 minutes). With Magnet installed, a click
+on a notification about a download opens Magnet on that download, never a file. That works while the background worker
+that sent it still runs, which it does as long as Magnet is in the tray; a later click in the notification centre does
+nothing. To turn notifications off, use Windows Settings, System, Notifications, Magnet. Before the first one, the
+worker writes that name under `HKCU\Software\Classes\AppUserModelId\mmagnet`.
 
 ## VPN lock
 
-While the lock is on, all mmagnet traffic (peers, metadata, DHT, trackers, web seeds and DNS) leaves through one
-network adapter or not at all. It is off by default and works on Windows only. Connect your VPN, then pick its adapter in the terminal
-interface (`v`) or on the command line:
+While the lock is on, all mmagnet traffic (peers, metadata, DHT, trackers, web seeds and DNS) leaves through one network
+adapter or not at all. It is off by default and works on Windows only. Connect your VPN, then pick its adapter in Magnet
+(the shield button), in the terminal interface (`v`) or on the command line:
 
 ```
 mmagnet vpn list
@@ -166,7 +193,8 @@ mmagnet vpn lock "<name>"
 mmagnet vpn check
 ```
 
-Both take effect at once, also for running downloads. Turning the lock off asks first in the terminal interface.
+A change takes effect at once, also for running downloads. Turning the lock off asks first in Magnet and in the
+terminal interface.
 
 How downloads wait:
 
@@ -209,19 +237,20 @@ The config file is `%APPDATA%\mmagnet\config.toml`. Every key is optional. An un
 | `max_active` | `2` | Jobs downloading at once. At least 1. |
 | `vpn_adapter` | absent: no lock | The adapter's name exactly as Windows shows it. See VPN lock. |
 
-`upload_limit_kbps` (KiB/s; there is no unlimited) and `max_active` can be changed from mmagnet, in two ways:
+`upload_limit_kbps` (KiB/s; there is no unlimited) and `max_active` can be changed from mmagnet, in three ways:
 
+- Magnet: the Settings button, then Done;
 - the terminal interface: `s` or the Settings button in the queue, then Save;
 - the command line: `mmagnet config set upload_limit_kbps 200` or `mmagnet config set max_active 3`.
 
 Either way only that value changes in `config.toml`, comments and layout stay, and a running worker takes it at once,
-also for running downloads. A higher `max_active` starts queued jobs; a lower one stops none and only delays the next.
-A file that is invalid is not written to. If the file was saved but the running worker did not take the values, for
+also for running downloads. A higher `max_active` starts queued jobs; a lower one stops none and only delays the next. A
+file that is invalid is not written to. If the file was saved but the running worker did not take the values, for
 example because it is from an older version, mmagnet says so (exit code 5 on the command line).
 
 Edits by hand, to any key, apply when the background worker next starts. It exits 60 s after its last client if no job
-is unfinished; an open terminal interface is a client. Saving either of the two settings from mmagnet also sends the
-running worker what the file holds for the other one.
+is unfinished; an open terminal interface and a running Magnet, also in the tray, are clients. Saving either of the two
+settings from mmagnet also sends the running worker what the file holds for the other one.
 
 The worker's queue, DHT table and lock live in `%LOCALAPPDATA%\mmagnet\state`. This is not a config key.
 
@@ -250,8 +279,8 @@ What a hostile torrent, peer, tracker or DHT node can do is limited:
 - No port is opened, so nothing can connect to mmagnet from outside.
 - A crash inside the BitTorrent code fails that torrent or request, not the background worker.
 
-Links from websites (after `links enable`): a website chooses the text that Windows passes to mmagnet. Windows
-starts mmagnet directly, with no shell in between. Only one magnet link without quotes or control characters, or the
+Links from websites (after `links enable`): a website chooses the text that Windows passes to mmagnet. Windows starts
+Magnet or mmagnet directly, with no shell in between. Only one magnet link without quotes or control characters, or the
 full path of a .torrent file, is taken; anything else only shows an error. Nothing is queued without your confirmation.
 
 What it does not protect against:
@@ -266,13 +295,14 @@ What it does not protect against:
 - A link you let your browser open makes mmagnet contact peers and the trackers it names before you confirm anything.
 - A file that passes every check can still be a valid video or subtitle that exploits a bug in the player that opens it.
 - Antivirus misses things. A clean scan means no known threat was found, not that a file is safe.
-- A local process or agent with shell access can move files out of quarantine. The TUI-only release is a rule of the
-  program, not a security boundary against code running as you.
+- A local process or agent with shell access can move files out of quarantine. That only Magnet and the terminal
+  interface release a held file is a rule of the program, not a security boundary against code running as you.
 - Upload is capped by `upload_limit_kbps`, but you still upload while a job downloads.
 
 ## Development
 
-`bash scripts/check.sh` runs format, clippy and tests. CI runs it on Windows and Linux.
+`bash scripts/check.sh` runs format, clippy and tests, and on Windows also the checks of the app (Node 24, pnpm). CI
+runs it on Windows and Linux.
 See `AGENTS.md` for the code layout.
 
 `scripts/benchmark.ps1` (Windows) measures download time, memory and CPU time of mmagnet and qBittorrent, over

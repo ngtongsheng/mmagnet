@@ -694,7 +694,7 @@ mod with_a_worker {
         assert_eq!(
             home.run(&["ls", &source]).stdout,
             "Show\n   0         1 B  a.srt\n   \
-             1         1 B  setup.exe  [not on the allowlist, TUI only]\n"
+             1         1 B  setup.exe  [not on the allowlist, TUI or Magnet only]\n"
         );
 
         let (code, refused) = home.json(&["add", &source, "--files", "0,1"]);
