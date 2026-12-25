@@ -22,9 +22,9 @@ The desktop app is called Magnet, the command is `mmagnet`. The downloads in the
 A torrent comes from strangers. It can hold malware, a `movie.mp4.exe`, or a file that is not what its name says. So every
 download lands in quarantine first, and a file moves to your Downloads folder only after these checks, in this order:
 
-1. **Allowed type.** The extension is on your allowlist: mkv, mp4, avi, srt and ass, unless you change it.
-2. **Content matches name.** The content is of the type that the extension promises.
-3. **Defender scan.** Microsoft Defender scans the file and finds no threat. A file it cannot scan does not pass.
+1. **Defender scan.** Microsoft Defender scans the file and finds no threat. A file it cannot scan does not pass.
+2. **Allowed type.** The extension is on your allowlist: mkv, mp4, avi, srt and ass, unless you change it.
+3. **Content matches name.** The content is of the type that the extension promises.
 4. **Marked as from the web.** The file gets the Mark of the Web before it leaves quarantine.
 
 A file that fails is **held**: it stays in quarantine and Magnet shows which check stopped it. Only a person releases it, in
