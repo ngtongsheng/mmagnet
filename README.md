@@ -3,7 +3,8 @@
 mmagnet is a torrent client for Windows, with a desktop app called Magnet, a command line and a terminal interface.
 Every download lands in a quarantine folder first. A file leaves quarantine only when it is on the extension allowlist,
 has a file type that matches its extension, passes a Microsoft Defender scan, and can be marked with the Mark of the
-Web. Files that fail stay in quarantine and are shown as held.
+Web. Files that fail stay in quarantine and are shown as held. One file behind a direct https link goes the same way
+(see Web downloads).
 
 mmagnet is Windows-first. The background worker does not start on Linux yet.
 
@@ -32,7 +33,7 @@ set a VPN lock again.
 Magnet does what the command line and the terminal interface do, in a window. All of them share one queue and one
 background worker, so a download added in one shows in the others.
 
-- Add: paste or drop (see below), type a magnet link, info hash, https link to a .torrent file or its path, pick one of
+- Add: paste or drop (see below), type a magnet link, info hash, https link to a file or a .torrent path, pick one of
   the `.torrent` files in your Downloads folder, or Browse. Then tick the files. A file marked "Will be held" is not on
   the allowlist, one marked "Likely junk" starts unticked. Nothing is queued before you press the download button.
 - A download: pause, resume, change its files, open its folder, delete it. The delete question offers the same two
@@ -48,7 +49,8 @@ background worker, so a download added in one shows in the others.
 ## Paste, drop and likely junk
 
 Press `Ctrl+V` outside a text field to add what you copied: a magnet link, an info hash (40 hex or 32 base32
-characters), an https link to a .torrent file, the full path of a .torrent file, or in Magnet a copied .torrent file.
+characters), an https link to a .torrent file, the full path of a .torrent file, or in Magnet a copied .torrent file or
+an https link to another file (see Web downloads).
 In the terminal interface, paste on the queue or a job; it takes the text forms. In Magnet you can also drop one
 .torrent file from Explorer on the window; links dragged from a browser are not taken. Each opens the file list and
 never starts a download. A paste of anything else is refused, and so is a pasted path on another computer.
@@ -62,13 +64,35 @@ takes these files.
 A link to a .torrent file must be https and its path must end in `.torrent`. The background worker fetches it when the
 file list is asked for, at public addresses only and through the VPN lock. That server sees your IP address.
 
+## Web downloads
+
+A direct https link to one file downloads like a torrent with that one file: the same queue, quarantine, gate, VPN lock
+and download limit. Paste or type it in Magnet, or use `mmagnet ls` and `mmagnet add`. You see the name and size first,
+and nothing is queued before you confirm.
+
+It is not a browser: no logins, cookies, video or other web pages, and one connection for each file. Only public
+addresses, never from https to http. A server that does not give the file's size is refused, and a file whose size on
+the server changes fails. A link to a .torrent file is taken as a torrent. A magnet link or .torrent file is still the
+only thing a click in a website can hand to mmagnet.
+
+- A type that is not on the allowlist can be added in Magnet, marked "Will be held": it stays in quarantine until you
+  release it. Only allowlisted types that pass the gate leave quarantine by themselves. The command line refuses the
+  others.
+- If the site gives a SHA-256, enter it in Magnet or with `--sha256`. A file with another hash fails before the gate,
+  cannot be released and stays in quarantine until the job is deleted.
+- After a pause, a broken connection or a restart the download goes on at the last 16 MiB boundary on disk, if the
+  server supports that and the file is still the same. Else, and below 16 MiB, it starts again.
+- The file arrives in `<output_dir>\<name>\<name>`.
+
 ## Use
 
-Replace the placeholders with a magnet link, an info hash, an https link to a .torrent file or a .torrent path.
+Replace the placeholders with a magnet link, an info hash, an https link to a .torrent file or a .torrent path. `ls` and
+`add` also take an https link to any other file (see Web downloads).
 
 ```
 mmagnet ls <source>                 # list the files, numbered from 0; no download
 mmagnet add <source> --files 0,2    # queue files by number; without --files, every allowlisted file
+mmagnet add <link> --sha256 <hash>  # a web download that must have this SHA-256
 mmagnet status                      # all jobs
 mmagnet status <job id>             # one job and its files
 mmagnet hash <job id> --file <n>    # SHA-256 of one held file
@@ -111,7 +135,7 @@ else it leaves the list. It does not go with `--downloads` or `--torrent`.
 
 Exit codes: 0 success, 1 failed, 2 usage, 3 no such job, 4 refused, 5 no background worker, it did not take a saved
 setting, or it is an older version that does not know the command (`pause`, `resume`, `delete --file`, `hash`, a link to
-a .torrent file, `vpn lock`). `vpn
+a .torrent file or to another file, `vpn lock`). `vpn
 check` exits 1 for every verdict other than `hidden`.
 
 ### Terminal interface
@@ -310,12 +334,16 @@ What a hostile torrent, peer, tracker or DHT node can do is limited:
 A link to a .torrent file that you paste or type: https only, no user name in it, public addresses only, redirects
 included, at most 16 MiB and 30 s. The file then goes the same way as one from disk.
 
+A web download has the same link rules. No Referer and no cookies are sent. The server, and any server it redirects to,
+sees your IP address, or with the VPN lock the address of the locked adapter's connection. A link can hold a private key:
+it stays in the worker's queue file, and `status` and error messages do not repeat it.
+
 Links from websites (after `links enable`): a website chooses the text that Windows passes to mmagnet. Windows starts
 Magnet or mmagnet directly, with no shell in between. Only one magnet link without quotes or control characters, or the
 full path of a .torrent file, is taken; anything else only shows an error. Nothing is queued without your confirmation.
 
 What it does not protect against:
-- Your IP address is visible to the peers, trackers and web seeds you connect to, unless you lock mmagnet to a working
+- Your IP address is visible to the peers, trackers, web seeds and web download servers you connect to, unless you lock mmagnet to a working
   VPN. The
   lock is not a VPN itself and gives no anonymity (see VPN lock for its limits).
 - Your router's public address, and home devices with public IPv6 addresses, count as public. Without the VPN lock,

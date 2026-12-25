@@ -69,8 +69,8 @@ sites or links that need a login.
    gives exit 4.
 3. Wait and report as above. The file goes to `<output_dir>\<name>\<name>`.
 
-Only https and public addresses. A server that does not give the file's size is refused. After a pause or a restart the
-download begins again. A link can hold a private key: never repeat its query in a report. mmagnet does not show it either.
+Only https and public addresses. A server that does not give the file's size is refused. After a pause, a broken connection or
+a restart the download goes on at the last 16 MiB boundary if the server supports that, else it begins again. A link can hold a private key: never repeat its query in a report. mmagnet does not show it either.
 
 ## Held files
 Each file has `state.state` = `held` and a `reason`:

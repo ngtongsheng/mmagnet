@@ -10,13 +10,13 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | Path | Holds |
 |---|---|
 | `src/lib.rs` | library modules |
-| `src/worker/` | background worker: queue, downloads, delete (`delete.rs`), file choice (`selection.rs`), HTTP client for trackers and web seeds (`http.rs`), VPN lock (`vpn.rs`, its route and names in `route.rs` and `names.rs`, leak check in `leak_check.rs`), pause and resume (`pause.rs`), why a job does not move (`stall.rs`), keeping the PC awake (`awake.rs`), fetching a linked .torrent file (`torrent_link.rs`), SHA-256 of a held file (`held_hash.rs`), Windows notifications (`notify.rs`), panic containment (`panic.rs`), and the IPC types and client that CLI and TUI use |
+| `src/worker/` | background worker: queue, downloads, delete (`delete.rs`), file choice (`selection.rs`), HTTP client for trackers and web seeds (`http.rs`), VPN lock (`vpn.rs`, its route and names in `route.rs` and `names.rs`, leak check in `leak_check.rs`), pause and resume (`pause.rs`), why a job does not move (`stall.rs`), keeping the PC awake (`awake.rs`), fetching a linked .torrent file (`torrent_link.rs`), a web download (`web_download.rs`), SHA-256 of a held file (`held_hash.rs`), Windows notifications (`notify.rs`), panic containment (`panic.rs`), and the IPC types and client that CLI and TUI use |
 | `src/safety/` | checks on data from strangers: file paths, allowlist, which addresses may be contacted (`addresses.rs`) |
 | `src/cli/` | command line: arguments and output, `mmagnet vpn` in `vpn.rs` |
 | `src/tui/` | terminal interface: state (`app.rs`, add dialog in `app/adding.rs`, settings in `app/settings.rs`, VPN lock in `app/vpn.rs`), keys and clicks (`input.rs`, paste told from typing in `input/burst.rs`), text field (`field.rs`), widgets, modal and theme |
 | `src/tui/view/` | what each screen draws |
 | `src/settings.rs` | saves the limits, max active downloads, keep-awake and the VPN lock into `config.toml` and tells a running worker |
-| `src/pasted.rs` | what pasted or typed text is taken as: magnet link, info hash, .torrent link or path |
+| `src/pasted.rs` | what pasted or typed text is taken as: magnet link, info hash, .torrent link or path, any other https link; the form of a typed SHA-256 |
 | `src/junk.rs` | rules for which files of a torrent are likely junk |
 | `src/suggestions.rs` | the `.torrent` files an add dialog offers: those in a folder that are not in the queue |
 | `src/handoff.rs` | manifest of a download that another install left in the quarantine |
@@ -26,14 +26,14 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `src/desktop_app.rs` | where the desktop app is installed (Windows) |
 | `src/registry.rs` | per-user registry changes and hidden PowerShell, for `autostart`, `links` and notifications |
 | `src/main.rs` | the `mmagnet` binary; `mmagnet worker` runs the background worker |
-| `app/src/` | the page of the desktop app: `api.ts` (commands, and a check of every answer), `use-queue.ts` (asks once a second), what a row and the panel say (`job-view.ts`, `details-view.ts`), the marks of the gate's checks (`checkpoint.ts`), the speeds of the last five minutes (`speed-history.ts`), `Ctrl+V` (`use-paste.ts`) |
+| `app/src/` | the page of the desktop app: `api.ts` (commands, and a check of every answer), `use-queue.ts` (asks once a second), what a row and the panel say (`job-view.ts`, `details-view.ts`), the marks of the gate's checks (`checkpoint.ts`), the speeds of the last five minutes (`speed-history.ts`), `Ctrl+V` (`use-paste.ts`), which text is a web link (`web-link.ts`) |
 | `app/src/components/` | the screen and its dialogs, composed from parts: header, filter cards, list, details panel, add, files, delete, release, VPN lock, settings; CSS there is layout only |
 | `app/src/tray/` | the panel beside the tray icon (`app/tray.html`) |
 | `app/src/preview/` | the window with a mocked backend, one board for each picture (`app/preview.html`, for `pnpm --dir app screenshots <folder>`) |
 | `app/src/design/` | tokens and the parts every screen is made of; rules in `docs/design.md` |
 | `app/src/gallery/` | every part in every state, light and dark (`app/gallery.html`, dev only) |
 | `app/scripts/check-design.mjs` | fails on colours, fonts, sizes, raw controls and copies of parts outside `design/` |
-| `app/src-tauri/` | the window: `queue_snapshot.rs` (what the page gets of the queue), `worker_link.rs` (connections to the worker, none kept), `job_commands.rs` (pause, resume, open folder, delete, release, by job id), `delivered_folder.rs` (which folder that opens), `add_commands.rs` and `file_choice.rs` (add, change files), `vpn_commands.rs`, `settings_commands.rs`, `clicked.rs` (a clicked link, file or notification), `paste_drop.rs` (a paste or drop on the window), `tray.rs` (tray icon and panel, closing hides the window), `moved_home.rs` (an app of its own per `MMAGNET_HOME`). With the argument `worker` its program runs the background worker |
+| `app/src-tauri/` | the window: `queue_snapshot.rs` (what the page gets of the queue), `worker_link.rs` (connections to the worker, none kept), `job_commands.rs` (pause, resume, open folder, delete, release, by job id), `delivered_folder.rs` (which folder that opens), `add_commands.rs` and `file_choice.rs` (add, change files; a web download in `add_commands/web.rs`), `vpn_commands.rs`, `settings_commands.rs`, `clicked.rs` (a clicked link, file or notification), `paste_drop.rs` (a paste or drop on the window), `tray.rs` (tray icon and panel, closing hides the window), `moved_home.rs` (an app of its own per `MMAGNET_HOME`). With the argument `worker` its program runs the background worker |
 | `vendor/` | patched copy of five rqbit crates; origin, patches and update steps in `vendor/PATCHES.md` |
 | `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs. On Windows it ends with `check-app.sh` |
 | `scripts/check-app.sh` | the same for the app, and Biome, the design check, TypeScript, Vitest and the page's build; needs Node 24 and pnpm |

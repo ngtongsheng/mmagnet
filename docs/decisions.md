@@ -425,3 +425,17 @@ a detection in a changed or localised format can never be released as `unscanned
 - The worker fetches a .torrent link, so the address rule and VPN lock hold; no client opens a connection.
 - Only a held file has a SHA-256. A file that is not held is "refused", not "invalid". Hashing changes nothing, so it
   does not block deleting or releasing.
+
+## 2026-12-25 · loop 16 · web downloads
+- One direct https link is one file and a job in the same queue, so quarantine, gate, VPN lock, limits, pause and delete
+  are the code torrents use. No logins, cookies, video sites or split connections.
+- Name and size are fixed at confirmation. A server that says another size later ends the job, and one that gives no
+  size is refused: without it a cut answer looks complete.
+- Magnet may add a type that is not allowlisted, marked "Will be held". The command line refuses it, as `add --files`
+  does.
+- A wrong SHA-256 fails the job before the gate, and the file cannot be released: the user named the one content they
+  want.
+- A resume starts at the last 16 MiB boundary and needs a strong `ETag` or `Last-Modified`. Without it the download
+  begins again. Every connection error is tried again, after 2, 5, 15 and then every 30 s.
+- The link stays in the worker: clients get it empty, and no message quotes it, because it can hold a private key.
+- A click on a link in a website stays refused: only magnet links and .torrent files.
