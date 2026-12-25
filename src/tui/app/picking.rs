@@ -129,7 +129,7 @@ impl App {
         let problem = match reply {
             Ok(Response::Files { preview, picked }) => {
                 let picked: HashSet<usize> = picked.into_iter().collect();
-                let tree = FileTree::new(&preview.files, |file| picked.contains(&file.index));
+                let tree = FileTree::new(&preview.files, |file, _| picked.contains(&file.index));
                 let target = Target::Job(id.to_owned());
                 self.screen = Screen::Picker(Picker::new(target, preview.name, tree));
                 return;

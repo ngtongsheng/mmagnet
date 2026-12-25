@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use mmagnet::junk::{self, Reason};
 use mmagnet::worker::ipc::PreviewFile;
 
 /// The box in front of a row.
@@ -21,6 +22,7 @@ pub enum Kind {
     /// `held`: not on the allowlist, so it stays in quarantine.
     File {
         held: bool,
+        junk: Option<Reason>,
     },
 }
 
@@ -64,6 +66,7 @@ enum Entry {
         /// The position in the torrent.
         index: usize,
         allowlisted: bool,
+        junk: Option<Reason>,
         picked: bool,
     },
 }
@@ -71,7 +74,7 @@ enum Entry {
 /// A folder or file while the tree is built.
 struct Draft<'a> {
     name: &'a str,
-    file: Option<&'a PreviewFile>,
+    file: Option<(&'a PreviewFile, Option<Reason>)>,
     children: Vec<usize>,
 }
 
@@ -86,8 +89,11 @@ pub struct FileTree {
 
 impl FileTree {
     /// Folders are listed where their first file is in the torrent. `picked` says which files are
-    /// ticked at the start.
-    pub fn new(files: &[PreviewFile], picked: impl Fn(&PreviewFile) -> bool) -> Self {
+    /// ticked at the start, and is told why one is likely junk.
+    pub fn new(
+        files: &[PreviewFile],
+        picked: impl Fn(&PreviewFile, Option<Reason>) -> bool,
+    ) -> Self {
         let nodes = listed(&drafts(files), picked);
         let mut tree = Self {
             nodes,
@@ -110,11 +116,13 @@ impl FileTree {
             Entry::Folder { folded } => (Kind::Folder { folded }, self.tick(at)),
             Entry::File {
                 allowlisted,
+                junk,
                 picked,
                 ..
             } => {
                 let tick = if picked { Tick::On } else { Tick::Off };
-                (Kind::File { held: !allowlisted }, tick)
+                let held = !allowlisted;
+                (Kind::File { held, junk }, tick)
             }
         };
         Some(Row {
@@ -275,7 +283,7 @@ fn drafts(files: &[PreviewFile]) -> Vec<Draft<'_>> {
     };
     let mut drafts = vec![draft("", None)];
     let mut folders: HashMap<(usize, &str), usize> = HashMap::new();
-    for file in files {
+    for (file, junk) in files.iter().zip(junk::reasons(files)) {
         let Some((name, path)) = file.path.split_last() else {
             continue;
         };
@@ -289,14 +297,17 @@ fn drafts(files: &[PreviewFile]) -> Vec<Draft<'_>> {
             });
         }
         let new = drafts.len();
-        drafts.push(draft(name, Some(file)));
+        drafts.push(draft(name, Some((file, junk))));
         drafts[parent].children.push(new);
     }
     drafts
 }
 
 /// Puts each folder before what is in it. No recursion: a torrent can nest folders very deeply.
-fn listed(drafts: &[Draft<'_>], picked: impl Fn(&PreviewFile) -> bool) -> Vec<Node> {
+fn listed(
+    drafts: &[Draft<'_>],
+    picked: impl Fn(&PreviewFile, Option<Reason>) -> bool,
+) -> Vec<Node> {
     let below = |at: usize, depth| {
         let children = drafts[at].children.iter().rev();
         children.map(move |&child| (child, depth))
@@ -307,15 +318,18 @@ fn listed(drafts: &[Draft<'_>], picked: impl Fn(&PreviewFile) -> bool) -> Vec<No
         let draft = &drafts[at];
         let entry = draft
             .file
-            .map_or(Entry::Folder { folded: false }, |file| Entry::File {
-                index: file.index,
-                allowlisted: file.allowlisted,
-                picked: picked(file),
+            .map_or(Entry::Folder { folded: false }, |(file, junk)| {
+                Entry::File {
+                    index: file.index,
+                    allowlisted: file.allowlisted,
+                    junk,
+                    picked: picked(file, junk),
+                }
             });
         nodes.push(Node {
             name: draft.name.to_owned(),
             depth,
-            size: draft.file.map_or(0, |file| file.size),
+            size: draft.file.map_or(0, |(file, _)| file.size),
             end: 0,
             entry,
         });

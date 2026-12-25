@@ -17,7 +17,7 @@ fn show() -> FileTree {
         file(3, "Show/S2/e1.mkv", 20, true),
         file(5, "Show/S1/e2.mkv", 30, true),
     ];
-    FileTree::new(&files, |file| file.allowlisted)
+    FileTree::new(&files, |file, _| file.allowlisted)
 }
 
 fn rows(tree: &FileTree) -> Vec<(usize, &str, u64, Tick)> {
@@ -109,7 +109,7 @@ fn all_and_none_reach_hidden_files_and_count_what_will_be_held() {
 #[test]
 fn very_deep_folders_do_not_overflow() {
     let path = "d/".repeat(100_000) + "a.mkv";
-    let tree = FileTree::new(&[file(0, &path, 7, true)], |_| true);
+    let tree = FileTree::new(&[file(0, &path, 7, true)], |_, _| true);
     assert_eq!(tree.len(), 100_001);
     assert_eq!(tree.row(0).map(|row| row.size), Some(7));
 }

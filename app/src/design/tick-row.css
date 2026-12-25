@@ -61,6 +61,11 @@
   font-weight: var(--weight-action);
 }
 
+.ui-tick-row-badges {
+  display: flex;
+  gap: var(--gap-buttons);
+}
+
 .ui-tick-row-badge {
   padding: 3px 9px;
   border-radius: var(--radius-mark);
@@ -69,6 +74,11 @@
   font-size: 13px;
   font-weight: var(--weight-action);
   white-space: nowrap;
+}
+
+.ui-tick-row-badge-note {
+  background: var(--neutral);
+  color: var(--ink);
 }
 
 .ui-tick-row-size {

@@ -18,7 +18,7 @@ use super::super::theme;
 use super::super::widgets::{highlight, panel};
 use super::{View, cell};
 
-/// The columns of a size and of the note on a file that will be held.
+/// The columns of a size and of the note on a file.
 const SIZE: u16 = 10;
 const HELD: u16 = 12;
 /// A box and the space after it. One level of folders is as deep.
@@ -62,8 +62,14 @@ pub(super) fn draw(frame: &mut Frame, regions: &mut Regions, area: Rect, picker:
     if let Some(row) = picker.tree.row(picker.row) {
         let path = shown(&picker.tree.path(picker.row));
         let mut lines = folded(&path, usize::from(detail.width), 2);
-        if row.kind == (Kind::File { held: true }) {
-            lines.push("Not on the allowlist: it stays in quarantine until you release it.".into());
+        if let Kind::File { held, junk } = row.kind {
+            if held {
+                let why = "Not on the allowlist: it stays in quarantine until you release it.";
+                lines.push(why.into());
+            }
+            if let Some(reason) = junk {
+                lines.push(format!("Likely junk, {}.", reason.words()).into());
+            }
         }
         let selected = Paragraph::new(lines).wrap(Wrap { trim: false });
         frame.render_widget(selected.fg(theme::DIM), detail);
@@ -156,8 +162,13 @@ fn draw_row(
     let bytes = Line::from(size(row.size)).fg(theme::DIM).right_aligned();
     let place = cell(area, width.saturating_sub(HELD + 1 + SIZE), 0, SIZE);
     frame.render_widget(bytes, place);
-    if row.kind == (Kind::File { held: true }) {
-        let note = Line::from("will be held").fg(theme::HELD);
+    let note = match row.kind {
+        Kind::File { held: true, .. } => Some(("will be held", theme::HELD)),
+        Kind::File { junk: Some(_), .. } => Some(("likely junk", theme::DIM)),
+        _ => None,
+    };
+    if let Some((note, color)) = note {
+        let note = Line::from(note).fg(color);
         frame.render_widget(note, cell(area, width.saturating_sub(HELD), 0, HELD));
     }
 }

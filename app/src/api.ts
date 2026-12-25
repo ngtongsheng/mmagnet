@@ -112,6 +112,9 @@ export interface Suggestion {
   age: number;
 }
 
+const JUNK_REASONS = ["sample", "promo", "link", "info", "read-me", "tiny-video"] as const;
+export type JunkReason = (typeof JUNK_REASONS)[number];
+
 export interface OfferedFile {
   index: number;
   /** From a stranger, with its folders inside the torrent. */
@@ -119,6 +122,8 @@ export interface OfferedFile {
   size: number;
   /** A file that is not is held in quarantine until released. */
   allowlisted: boolean;
+  /** Why it is likely junk, if it is. */
+  junk?: JunkReason;
 }
 
 /** A torrent's files, to choose from. */
@@ -404,6 +409,7 @@ function parseOffer(answer: unknown): Offer {
         name: text(file.name, "file name"),
         size: number(file.size, "size"),
         allowlisted: flag(file.allowlisted, "allowlisted"),
+        ...(file.junk === undefined ? {} : { junk: oneOf(JUNK_REASONS)(file.junk, "junk") }),
       };
     }),
     freeBytes: optional(offer.freeBytes, "freeBytes", number),

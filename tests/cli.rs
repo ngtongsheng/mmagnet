@@ -338,7 +338,7 @@ mod with_a_worker {
 
     use mmagnet::config::Config;
     use mmagnet::safety::allowlist::Allowlist;
-    use mmagnet::worker::ipc::Client;
+    use mmagnet::worker::ipc::{Client, Request, Response};
 
     use super::*;
 
@@ -393,13 +393,50 @@ mod with_a_worker {
 
     /// A .torrent file of one-byte files.
     fn torrent(name: &str, files: &[&str]) -> Vec<u8> {
+        let files: Vec<_> = files.iter().map(|&file| (file, 1)).collect();
+        sized_torrent(name, &files)
+    }
+
+    /// A .torrent file of files of these lengths, all in one piece.
+    fn sized_torrent(name: &str, files: &[(&str, u32)]) -> Vec<u8> {
         let mut text = "d4:infod5:filesl".to_owned();
-        for file in files {
-            text += &format!("d6:lengthi1e4:pathl{}:{file}ee", file.len());
+        for (file, length) in files {
+            text += &format!("d6:lengthi{length}e4:pathl{}:{file}ee", file.len());
         }
         text += &format!("e4:name{}:{name}", name.len());
         text += "12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
         text.into_bytes()
+    }
+
+    /// The lock names an adapter that is not there, so the job stays in line and nothing goes out.
+    #[test]
+    fn likely_junk_is_named_by_ls_and_still_taken_by_add() {
+        let home = Home::new();
+        home.file("config.toml", b"vpn_adapter = 'mmagnet test adapter'");
+        let files = [("Film.mkv", 2), ("sample.mkv", 1)];
+        let source = home.file("t.torrent", &sized_torrent("Film", &files));
+
+        let (code, listed) = home.json(&["ls", &source]);
+        assert_eq!(code, 0, "{listed}");
+        assert_eq!(listed["files"][0]["junk"], Value::Null);
+        assert_eq!(listed["files"][1]["junk"], "sample");
+        assert_eq!(
+            home.run(&["ls", &source]).stdout,
+            "Film\n   0         2 B  Film.mkv\n   1         1 B  sample.mkv  [likely junk, sample]\n"
+        );
+
+        let (code, added) = home.json(&["add", &source]);
+        assert_eq!(code, 0, "{added}");
+        let id = added["id"].as_str().expect("id").to_owned();
+        let reply = home
+            .worker()
+            .expect("worker")
+            .request(&Request::Files { id })
+            .expect("reply");
+        let Ok(Response::Files { picked, .. }) = reply else {
+            panic!("no file list: {reply:?}");
+        };
+        assert_eq!(picked, [0, 1]);
     }
 
     #[test]

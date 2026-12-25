@@ -12,6 +12,7 @@ import {
   choiceSummary,
   flip,
   flipAll,
+  junkLabel,
   pickedFiles,
   startTicks,
   totalSize,
@@ -23,7 +24,7 @@ const GUARD_MS = 1000;
 
 interface FilesDialogProps {
   offer: Offer;
-  /** A job's present choice. Left out for a new torrent, which starts with its allowlisted files. */
+  /** A job's present choice. Left out for a new torrent. */
   picked?: number[];
   /** The words of the main button. */
   label: (count: number) => string;
@@ -88,6 +89,7 @@ export function FilesDialog({ offer, picked, label, guarded = false, onConfirm, 
             key={file.index}
             name={file.name}
             badge={file.allowlisted ? undefined : "Will be held"}
+            note={file.junk && junkLabel(file.junk)}
             size={formatSize(file.size)}
             on={ticked.has(file.index)}
             onFlip={() => setTicked(flip(ticked, file.index))}

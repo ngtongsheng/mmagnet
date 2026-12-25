@@ -284,6 +284,23 @@ fn a_window_that_is_too_small_takes_no_answer() {
 }
 
 #[test]
+fn likely_junk_starts_unticked_with_its_note_and_reason() {
+    let mut app = picking(&[("film.mkv", true), ("site.nfo", true)]);
+    shows(
+        &screen(&app),
+        &[
+            "[x] film.mkv",
+            "[ ] site.nfo",
+            "likely junk",
+            "1 of 2 files",
+        ],
+    );
+
+    app.move_by(1);
+    shows(&screen(&app), &["Likely junk, info file."]);
+}
+
+#[test]
 fn picker_shows_a_tree_and_keeps_the_end_of_long_names() {
     let disguised = format!("movie.mp4{}.exe", " ".repeat(200));
     let mut app = picking(&[("Season 1/e1.mkv", true), (&disguised, false)]);

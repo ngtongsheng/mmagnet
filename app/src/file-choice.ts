@@ -1,14 +1,25 @@
 // What a file list says about the ticked files: which start ticked, their sum and the words of the button.
 
-import type { OfferedFile } from "./api.ts";
+import type { JunkReason, OfferedFile } from "./api.ts";
 import { formatSize } from "./job-view.ts";
 
 /** Longer lists get a first row that ticks all of them or none. */
 export const ALL_ROW_OVER = 10;
 
-/** A new torrent starts with its allowlisted files, a job with its present choice. */
+/** A new torrent starts with its allowlisted files that are not likely junk, a job with its present choice. */
 export const startTicks = (files: OfferedFile[], picked?: number[]): ReadonlySet<number> =>
-  new Set(picked ?? files.filter((file) => file.allowlisted).map((file) => file.index));
+  new Set(picked ?? files.filter((file) => file.allowlisted && !file.junk).map((file) => file.index));
+
+const JUNK_WORDS: Record<JunkReason, string> = {
+  sample: "sample",
+  promo: "promo",
+  link: "web link",
+  info: "info file",
+  "read-me": "read-me",
+  "tiny-video": "tiny video",
+};
+
+export const junkLabel = (reason: JunkReason): string => `Likely junk, ${JUNK_WORDS[reason]}`;
 
 export function flip(ticked: ReadonlySet<number>, index: number): ReadonlySet<number> {
   const next = new Set(ticked);

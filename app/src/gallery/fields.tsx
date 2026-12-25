@@ -71,6 +71,19 @@ export function TickRowStates() {
       <State name="long name" width={340}>
         <TickRow name={LONG} size="4.2 GB" on onFlip={press} />
       </State>
+      <State name="off, likely junk" width={570}>
+        <TickRow name="sample.mkv" note="Likely junk, sample" size="41 MB" on={false} onFlip={press} />
+      </State>
+      <State name="both badges, long name" width={570}>
+        <TickRow
+          name={LONG}
+          badge="Will be held"
+          note="Likely junk, web link"
+          size="4.1 MB"
+          on={false}
+          onFlip={press}
+        />
+      </State>
       {[true, false].map((on) => (
         <State key={`words ${on}`} name={`a choice in words, ${on ? "on" : "off"}`} width={470}>
           <TickRow name="Also move tears-of-steel.torrent to the Recycle Bin" on={on} onFlip={press} />

@@ -2,6 +2,7 @@
 
 use mmagnet::config::Config;
 use mmagnet::disk::free_space;
+use mmagnet::junk;
 use mmagnet::text::printable;
 use mmagnet::worker::ipc::{Preview, Request, Response};
 use serde::Serialize;
@@ -26,19 +27,25 @@ struct OfferedFile {
     name: String,
     size: u64,
     allowlisted: bool,
+    /// Why it is likely junk, if it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    junk: Option<junk::Reason>,
 }
 
 pub fn offer(preview: Preview, config: &Config) -> Offer {
+    let junk = junk::reasons(&preview.files);
     Offer {
         name: printable(&preview.name),
         files: preview
             .files
             .into_iter()
-            .map(|file| OfferedFile {
+            .zip(junk)
+            .map(|(file, junk)| OfferedFile {
                 index: file.index,
                 name: printable(&file.path.join("/")),
                 size: file.size,
                 allowlisted: file.allowlisted,
+                junk,
             })
             .collect(),
         free_bytes: free_space(&config.quarantine_dir).ok(),

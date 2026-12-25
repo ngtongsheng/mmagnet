@@ -70,7 +70,7 @@ One file per part, its CSS in a file of the same name.
 | Over the window while a file is dragged onto it | `DropArea` | `title`, `name`, `inPlace` (fills its container, for the gallery) |
 | A line of text | `TextField` | `label`, `value`, `placeholder`, `onChange` (without it read-only), `onEnter`, `focused` |
 | One of a list to choose | `PickRow` | `icon`, `name`, `text` at the right (a long one wraps), `selected`, `tone` of the mark while selected: done, idle, else blue; `onPick` |
-| A file or a choice to tick | `TickRow` | `name`, `badge`, `size` as text, `on`, `onFlip`; without `size`, a sentence that wraps |
+| A file or a choice to tick | `TickRow` | `name`, `badge` (warning), `note` (neutral badge), `size` as text, `on`, `onFlip`; without `size`, a sentence that wraps |
 | A number of a setting | `Stepper` | `label`, `value` as text, `invalid`, `disabled`, `onChange`, `onStep` (buttons and arrow keys), `onLeave` |
 | A setting that is on or off | `Switch` | `label`, `on`, `disabled`, `onFlip` |
 | The card beside the tray icon | `Panel` | `title`, `aside` (a figure), `children`, `actions` (the main one first) |

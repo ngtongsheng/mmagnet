@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { OfferedFile } from "./api.ts";
-import { allTicked, choiceSummary, downloadLabel, flip, flipAll, pickedFiles, startTicks } from "./file-choice.ts";
+import {
+  allTicked,
+  choiceSummary,
+  downloadLabel,
+  flip,
+  flipAll,
+  junkLabel,
+  pickedFiles,
+  startTicks,
+} from "./file-choice.ts";
 
 const file = (index: number, size: number, allowlisted: boolean): OfferedFile => ({
   index,
@@ -15,6 +24,15 @@ describe("a choice of files", () => {
   it("starts with the allowlisted files, or with the job's choice", () => {
     expect(pickedFiles(FILES, startTicks(FILES))).toEqual([0, 2]);
     expect(pickedFiles(FILES, startTicks(FILES, [3]))).toEqual([3]);
+  });
+
+  it("leaves likely junk unticked until all are ticked", () => {
+    const files = [...FILES, { ...file(4, 1e3, true), junk: "sample" as const }];
+
+    expect(pickedFiles(files, startTicks(files))).toEqual([0, 2]);
+    expect(pickedFiles(files, startTicks(files, [4]))).toEqual([4]);
+    expect(pickedFiles(files, flipAll(files, startTicks(files)))).toEqual([0, 2, 3, 4]);
+    expect(junkLabel("link")).toBe("Likely junk, web link");
   });
 
   it("flips one file and leaves the choice it had alone", () => {

@@ -6,6 +6,7 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use mmagnet::junk;
 use mmagnet::settings::AdapterChoice;
 use mmagnet::text::{printable, size};
 use mmagnet::worker::ipc::{JobStatus, LeakReport, LeakVerdict, NetworkState, Preview, Sighting};
@@ -153,7 +154,7 @@ fn print(text: &str, code: ExitCode) -> ExitCode {
 /// Names are kept as they are: JSON is for programs, and escapes what would break it.
 fn document(output: &Output) -> serde_json::Result<Value> {
     Ok(match output {
-        Output::Preview(preview) => serde_json::to_value(preview)?,
+        Output::Preview(preview) => files_document(preview)?,
         Output::Added { id } => json!({ "id": id }),
         Output::Jobs { jobs, .. } => json!({ "jobs": serde_json::to_value(jobs)? }),
         Output::Cancelled { id } => json!({ "cancelled": id }),
@@ -194,6 +195,17 @@ fn document(output: &Output) -> serde_json::Result<Value> {
         #[cfg(windows)]
         Output::Links(status) => serde_json::to_value(status)?,
     })
+}
+
+/// The preview as the worker gives it, and for each file why it is likely junk, or null.
+fn files_document(preview: &Preview) -> serde_json::Result<Value> {
+    let mut document = serde_json::to_value(preview)?;
+    if let Some(files) = document["files"].as_array_mut() {
+        for (file, reason) in files.iter_mut().zip(junk::reasons(&preview.files)) {
+            file["junk"] = json!(reason);
+        }
+    }
+    Ok(document)
 }
 
 fn human(output: &Output) -> String {
@@ -240,15 +252,18 @@ fn human(output: &Output) -> String {
 
 fn listing(preview: &Preview) -> String {
     let mut text = format!("{}\n", printable(&preview.name));
-    for file in &preview.files {
-        let note = if file.allowlisted {
+    for (file, junk) in preview.files.iter().zip(junk::reasons(&preview.files)) {
+        let junk = junk.map_or_else(String::new, |reason| {
+            format!("  [likely junk, {}]", reason.words())
+        });
+        let held = if file.allowlisted {
             ""
         } else {
             "  [not on the allowlist, TUI or Magnet only]"
         };
         let _ = writeln!(
             text,
-            "{:>4}  {:>10}  {}{note}",
+            "{:>4}  {:>10}  {}{junk}{held}",
             file.index,
             size(file.size),
             printable(&file.path.join("/")),

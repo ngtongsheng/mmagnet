@@ -48,7 +48,7 @@ enum Command {
     Add {
         /// A magnet link, an info hash or the path of a .torrent file
         source: PathBuf,
-        /// File numbers as `ls` shows them; without it, every allowlisted file
+        /// File numbers as `ls` shows them; without it, every allowlisted file, likely junk included
         #[arg(long, value_delimiter = ',', value_name = "NUMBERS")]
         files: Option<Vec<usize>>,
     },

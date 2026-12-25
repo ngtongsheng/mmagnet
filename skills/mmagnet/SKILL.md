@@ -38,11 +38,14 @@ Drive it with the CLI and `--json`. Put `--json` after the subcommand.
 
 ## Workflow
 1. Preview: `mmagnet ls <source> --json`. The source is a magnet link or a .torrent path. A magnet link waits up
-   to 60 s for the file list. Output: `{"name", "info_hash", "files": [{"index", "path", "size", "allowlisted"}]}`.
-2. Choose: only `allowlisted: true` files. `index` is the 0-based file position. If the user wants a file that is
-   not allowlisted, say it can only be added in Magnet or the TUI.
+   to 60 s for the file list. Output: `{"name", "info_hash", "files": [{"index", "path", "size", "allowlisted",
+   "junk"}]}`.
+   `junk` is null, or why the file is likely junk: `sample`, `promo`, `link`, `info`, `read-me`, `tiny-video`.
+2. Choose: only `allowlisted: true` files, and leave out those with `junk` set unless the
+   user wants them. `index` is the 0-based file position. If the user wants a file that is not allowlisted, say it can
+   only be added in Magnet or the TUI.
 3. Add: `mmagnet add <source> --files 0,2 --json` prints `{"id": "<job id>"}`. Without `--files`, every
-   allowlisted file is taken. A file that is not allowlisted gives exit 4 and nothing is added.
+   allowlisted file is taken, likely junk included. A file that is not allowlisted gives exit 4 and nothing is added.
 4. Wait: `mmagnet status <job id> --json`. Poll every few seconds, not in a tight loop, until `jobs[0].job.state` is
    `done`, `held`, `rejected`, `failed` or `cancelled`. Other states: `queued`, `fetching`, `downloading`,
    `checking`. `jobs[0].waiting` says why a job does not move; plain `status` shows `paused` for a paused job, whose

@@ -407,7 +407,9 @@ impl App {
         }
         let problem = match reply {
             Ok(Response::Preview(preview)) => {
-                let tree = FileTree::new(&preview.files, |file| file.allowlisted);
+                let tree = FileTree::new(&preview.files, |file, junk| {
+                    file.allowlisted && junk.is_none()
+                });
                 let target = Target::New {
                     source: asked.clone(),
                     origin: origin.clone(),

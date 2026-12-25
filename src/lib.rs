@@ -8,6 +8,7 @@ pub mod desktop_app;
 pub mod disk;
 pub mod gate;
 pub mod handoff;
+pub mod junk;
 #[cfg(windows)]
 pub mod links;
 pub mod open;
