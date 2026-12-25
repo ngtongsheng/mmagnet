@@ -84,3 +84,45 @@ fn an_https_link_to_a_torrent_file_is_taken() {
         assert_eq!(read(text), Err(REFUSED), "{text}");
     }
 }
+
+#[test]
+fn any_other_https_link_is_a_web_link() {
+    for link in [
+        "https://example.org/a.iso?b=.torrent",
+        "HTTPS://example.org",
+        "https://example.torrent",
+    ] {
+        assert!(web_link(link) && !torrent_link(link), "{link}");
+    }
+    for text in [
+        "http://example.org/a.iso",
+        "https://",
+        "https:///a.iso",
+        "https://example.org/a.torrent?key=1",
+        "https://example.org/a b.iso",
+        "magnet:?xt=urn:btih:aa",
+    ] {
+        assert!(!web_link(text), "{text}");
+    }
+}
+
+#[test]
+fn a_sha256_is_taken_as_sites_write_it() {
+    let hash = "0123456789abcdef".repeat(4);
+    for text in [
+        hash.clone(),
+        format!(" SHA256: {} \n", hash.to_uppercase()),
+        format!("sha256:{hash}"),
+    ] {
+        assert_eq!(sha256(&text), Some(hash.clone()), "{text:?}");
+    }
+    for text in [
+        "",
+        "sha256:",
+        &hash[1..],
+        &format!("{hash}0"),
+        &"g".repeat(64),
+    ] {
+        assert_eq!(sha256(text), None, "{text:?}");
+    }
+}

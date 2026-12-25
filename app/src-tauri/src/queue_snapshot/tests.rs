@@ -14,6 +14,7 @@ fn status(id: &str, name: &str, state: JobState) -> JobStatus {
             origin: None,
             requested: None,
             imported: false,
+            web: None,
             state,
             paused: None,
             detail: None,

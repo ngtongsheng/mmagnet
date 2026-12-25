@@ -36,6 +36,8 @@ ort = { version = "=2.0.0-rc.12", default-features = false, features = [
     "tls-native",
     "tracing",
 ] }
+# File names in links and headers. Already in the program through reqwest.
+percent-encoding = "2.3.2"
 # Brings crossterm, re-exported as `ratatui::crossterm`, so the two versions cannot drift apart.
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm", "layout-cache"] }
 # The client that librqbit asks trackers with. librqbit chooses the TLS features.

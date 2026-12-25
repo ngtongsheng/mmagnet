@@ -56,20 +56,44 @@ impl<S: Scanner + 'static> Worker<S> {
 }
 
 fn sha256(path: &Path) -> io::Result<String> {
-    let mut file = File::open(path)?;
-    let mut context = Context::new(&SHA256);
-    let mut piece = vec![0; PIECE];
-    loop {
-        match file.read(&mut piece) {
-            Ok(0) => break,
-            Ok(length) => context.update(&piece[..length]),
+    let mut hashing = Hashing::open(path)?;
+    while hashing.read_piece()? {}
+    hashing.finish()
+}
+
+/// The SHA-256 of a file, read piece by piece.
+pub(super) struct Hashing {
+    file: File,
+    context: Context,
+    piece: Vec<u8>,
+}
+
+impl Hashing {
+    pub(super) fn open(path: &Path) -> io::Result<Self> {
+        Ok(Self {
+            file: File::open(path)?,
+            context: Context::new(&SHA256),
+            piece: vec![0; PIECE],
+        })
+    }
+
+    /// False at the end of the file.
+    pub(super) fn read_piece(&mut self) -> io::Result<bool> {
+        match self.file.read(&mut self.piece) {
+            Ok(0) => return Ok(false),
+            Ok(length) => self.context.update(&self.piece[..length]),
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
             Err(e) => return Err(e),
         }
+        Ok(true)
     }
-    let mut hex = String::with_capacity(64);
-    for byte in context.finish().as_ref() {
-        write!(hex, "{byte:02x}").map_err(io::Error::other)?;
+
+    /// 64 hex characters in lower case.
+    pub(super) fn finish(self) -> io::Result<String> {
+        let mut hex = String::with_capacity(64);
+        for byte in self.context.finish().as_ref() {
+            write!(hex, "{byte:02x}").map_err(io::Error::other)?;
+        }
+        Ok(hex)
     }
-    Ok(hex)
 }

@@ -18,7 +18,8 @@ use mmagnet::pasted;
 use mmagnet::settings::{Saved, SettingsChange, WorkerUpdate};
 use mmagnet::text::printable;
 use mmagnet::worker::ipc::{
-    Client, Failure, FailureKind, JobStatus, Preview, Request, Response, Source,
+    Client, Failure, FailureKind, JobStatus, Preview, PreviewFile, Request, Response, Source,
+    WebPreview,
 };
 
 use crate::tui;
@@ -40,18 +41,23 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// List the files of a torrent, without downloading them
+    /// List the files of a torrent, or name and size of the file behind a link, without downloading
     Ls {
-        /// A magnet link, an info hash, an https link to a .torrent file or the path of one
+        /// A magnet link, an info hash, the path of a .torrent file, or an https link to one or to
+        /// any other file
         source: PathBuf,
     },
-    /// Put a torrent in the queue and print its job id
+    /// Put a torrent or the file behind a link in the queue and print the job id
     Add {
-        /// A magnet link, an info hash, an https link to a .torrent file or the path of one
+        /// A magnet link, an info hash, the path of a .torrent file, or an https link to one or to
+        /// any other file
         source: PathBuf,
         /// File numbers as `ls` shows them; without it, every allowlisted file, likely junk included
         #[arg(long, value_delimiter = ',', value_name = "NUMBERS")]
         files: Option<Vec<usize>>,
+        /// For an https link to a file: the SHA-256 it must have, or the download fails
+        #[arg(long, value_name = "HASH", conflicts_with = "files")]
+        sha256: Option<String>,
     },
     /// Show all jobs, or one job and its files
     Status { id: Option<String> },
@@ -307,10 +313,25 @@ fn worker() -> ExitCode {
 fn execute(command: Command) -> Result<Output, CliError> {
     match command {
         Command::Ls { source } => {
+            if let Some(url) = web_link(&source)? {
+                let found = preview_web(&mut connect()?, url)?;
+                return Ok(Output::Preview(as_listing(found)));
+            }
             let (source, _, mut client) = read_source(&source)?;
             preview(&mut client, source).map(Output::Preview)
         }
-        Command::Add { source, files } => add(&source, files),
+        Command::Add {
+            source,
+            files,
+            sha256,
+        } => match web_link(&source)? {
+            Some(url) => add_web(url, files.is_some(), sha256),
+            None if sha256.is_some() => Err(CliError::new(
+                ErrorCode::Usage,
+                "--sha256 is only for an https link to a file that is not a .torrent file",
+            )),
+            None => add(&source, files),
+        },
         Command::Status { id } => status(id),
         Command::Hash { id, file } => hash(id, file),
         Command::Cancel { id } => {
@@ -362,6 +383,81 @@ fn read_source(typed: &Path) -> Result<(Source, Option<PathBuf>, Client), CliErr
     let source = Source::read(typed).map_err(|e| CliError::new(ErrorCode::Usage, e))?;
     let origin = source.origin(typed);
     Ok((source, origin, connect()?))
+}
+
+/// The typed link, if it is one to a file that is no torrent. A refusal never quotes it: a link can
+/// hold a private key.
+fn web_link(typed: &Path) -> Result<Option<String>, CliError> {
+    let Some(text) = typed.to_str() else {
+        return Ok(None);
+    };
+    if pasted::web_link(text) {
+        return Ok(Some(text.to_owned()));
+    }
+    let start = text.trim_start().to_ascii_lowercase();
+    let is_link = start.starts_with("http://") || start.starts_with("https://");
+    if is_link && !pasted::torrent_link(text) {
+        return Err(CliError::new(
+            ErrorCode::Refused,
+            "only complete https links without spaces are downloaded",
+        ));
+    }
+    Ok(None)
+}
+
+fn preview_web(client: &mut Client, url: String) -> Result<WebPreview, CliError> {
+    match ask(client, &Request::PreviewWeb { url }).map_err(older_worker)? {
+        Response::WebPreview(found) => Ok(found),
+        other => Err(unexpected(&other)),
+    }
+}
+
+/// In the shape of a torrent with this one file.
+fn as_listing(found: WebPreview) -> Preview {
+    Preview {
+        name: found.name.clone(),
+        info_hash: String::new(),
+        files: vec![PreviewFile {
+            index: 0,
+            path: vec![found.name],
+            size: found.size,
+            allowlisted: found.allowlisted,
+        }],
+    }
+}
+
+fn add_web(url: String, picks_files: bool, sha256: Option<String>) -> Result<Output, CliError> {
+    let usage = |problem| CliError::new(ErrorCode::Usage, problem);
+    if picks_files {
+        return Err(usage("--files is only for torrents: a link is one file"));
+    }
+    let sha256 = sha256
+        .map(|typed| {
+            pasted::sha256(&typed).ok_or_else(|| usage("--sha256 takes 64 hex characters"))
+        })
+        .transpose()?;
+    let mut client = connect()?;
+    let found = preview_web(&mut client, url.clone())?;
+    // The worker takes any file, for Magnet's sake, so the allowlist is enforced here.
+    if !found.allowlisted {
+        return Err(CliError::new(
+            ErrorCode::Refused,
+            format!(
+                "{} is not on the allowlist; only Magnet can add it",
+                printable(&found.name)
+            ),
+        ));
+    }
+    let request = Request::AddWeb {
+        url,
+        name: found.name,
+        size: found.size,
+        sha256,
+    };
+    match ask(&mut client, &request).map_err(older_worker)? {
+        Response::Added { id } => Ok(Output::Added { id }),
+        other => Err(unexpected(&other)),
+    }
 }
 
 fn hash(id: String, file: usize) -> Result<Output, CliError> {
@@ -685,7 +781,6 @@ mod tests {
     use std::num::{NonZeroU32, NonZeroUsize};
 
     use mmagnet::safety::allowlist::Allowlist;
-    use mmagnet::worker::ipc::PreviewFile;
 
     use super::*;
 

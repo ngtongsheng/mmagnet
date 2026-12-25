@@ -33,7 +33,10 @@ use crate::safety::addresses::{AddressRule, allows, is_public};
 use crate::safety::paths::{EntryKind, TorrentEntry};
 
 const KIBIBYTE: NonZeroU32 = NonZeroU32::new(1024).unwrap();
-const PROGRESS_INTERVAL: Duration = Duration::from_millis(500);
+pub(super) const PROGRESS_INTERVAL: Duration = Duration::from_millis(500);
+/// How much of another download goes through the limit at once. No more than the lowest limit lets
+/// through in a second, or it would never pass.
+const LIMITED_PIECE: usize = 16 << 10;
 
 /// Where peers come from.
 #[derive(Debug, Clone)]
@@ -444,6 +447,25 @@ impl Line {
         // A change made while the session was opening found none to tell.
         self.settings.apply_limits(session);
         Ok(session)
+    }
+
+    /// Waits until the download limit, which is one for everything, lets through some of the
+    /// `wanted` bytes, and says how many. Without a limit that is all of them, and no session opens.
+    pub async fn admit(&self, wanted: usize) -> anyhow::Result<usize> {
+        if lock(&self.settings.download_limit).is_none() {
+            return Ok(wanted);
+        }
+        let piece = wanted.min(LIMITED_PIECE);
+        if let Some(length) = NonZeroU32::new(u32::try_from(piece)?) {
+            let session = self.session().await?;
+            session.ratelimits.prepare_for_download(length).await?;
+        }
+        Ok(piece)
+    }
+
+    #[cfg(test)]
+    pub fn take_write_error(&self) -> Option<String> {
+        lock(&self.settings.write_error).take()
     }
 
     fn known_peers(&self) -> Vec<SocketAddr> {

@@ -70,6 +70,15 @@ fn a_pasted_sentence_presses_no_key_and_is_refused() {
 }
 
 #[test]
+fn a_pasted_web_link_says_where_it_is_taken() {
+    let mut app = queue();
+    assert_eq!(arrive(&mut app, keys("https://example.org/a.srt")), []);
+    assert!(matches!(app.screen, Screen::Queue));
+    let notice = app.notice.as_deref();
+    assert_eq!(notice, Some("use Magnet or `mmagnet add` for web links"));
+}
+
+#[test]
 fn a_paste_does_not_answer_a_question() {
     let mut app = asking();
     assert_eq!(arrive(&mut app, keys("yes yes yes yes yes yes\n")), []);

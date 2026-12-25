@@ -122,12 +122,23 @@ pub struct JobFile {
     pub state: FileState,
 }
 
+/// Where a web download comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebSource {
+    /// Can hold a private key, so it stays in the worker: clients get it empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub url: String,
+    /// What the file must have, as 64 hex characters in lower case.
+    pub sha256: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Job {
     /// Also the name of the job's folder in quarantine.
     pub id: String,
     /// Untrusted. For a magnet link it is a guess until the file list is known.
     pub name: Option<String>,
+    /// Empty for a web download.
     pub info_hash: String,
     /// The link, if the job was not added from a .torrent file.
     pub magnet: Option<String>,
@@ -140,6 +151,9 @@ pub struct Job {
     /// `files` are all that is known about its content.
     #[serde(default)]
     pub imported: bool,
+    /// Set for a web download. Its `name` and `files` are what the user agreed to.
+    #[serde(default)]
+    pub web: Option<WebSource>,
     pub state: JobState,
     /// Set while the job is paused. It is `Queued` then, or on its way there while its transfer ends.
     #[serde(default)]
@@ -159,6 +173,15 @@ impl Job {
         let is_paused = self.state == JobState::Queued && self.paused.is_some();
         !self.state.is_final() && !is_paused
     }
+
+    /// The job as clients may see it.
+    pub fn without_link(&self) -> Self {
+        let mut job = self.clone();
+        if let Some(web) = &mut job.web {
+            web.url.clear();
+        }
+        job
+    }
 }
 
 pub struct NewJob {
@@ -175,7 +198,7 @@ pub struct NewJob {
 #[derive(Debug)]
 pub enum QueueError {
     NoSuchJob(String),
-    /// Another job is already working on the same torrent.
+    /// Another job is already working on the same torrent or link.
     Duplicate(String),
     NotAllowed {
         from: JobState,
@@ -188,7 +211,7 @@ impl fmt::Display for QueueError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoSuchJob(id) => write!(f, "there is no job {id:?}"),
-            Self::Duplicate(id) => write!(f, "this torrent is already in the queue as job {id}"),
+            Self::Duplicate(id) => write!(f, "this download is already in the queue as job {id}"),
             Self::NotAllowed { from, to } => write!(f, "a {from} job cannot become {to}"),
             Self::Save(e) => write!(f, "cannot save the queue: {e}"),
         }
@@ -242,12 +265,7 @@ impl Queue {
         {
             return Err(QueueError::Duplicate(job.id.clone()));
         }
-        let id = loop {
-            let id = random_id();
-            if self.position(&id).is_err() && !taken(&id) {
-                break id;
-            }
-        };
+        let id = self.new_id(taken);
         if let Some(torrent) = &new.torrent {
             self.save_torrent(&id, torrent)?;
         }
@@ -259,6 +277,7 @@ impl Queue {
             origin: new.origin,
             requested: new.requested,
             imported: false,
+            web: None,
             state: JobState::Queued,
             paused: None,
             detail: None,
@@ -266,6 +285,52 @@ impl Queue {
             reached: None,
         })?;
         Ok(id)
+    }
+
+    /// Like [`Self::add`], for one file of this name and size behind a link.
+    pub fn add_web(
+        &mut self,
+        web: WebSource,
+        name: String,
+        size: u64,
+        taken: impl Fn(&str) -> bool,
+    ) -> Result<String, QueueError> {
+        let same = |job: &&Job| job.web.as_ref().is_some_and(|other| other.url == web.url);
+        let mut unfinished = self.jobs.iter().filter(|job| !job.state.is_final());
+        if let Some(job) = unfinished.find(same) {
+            return Err(QueueError::Duplicate(job.id.clone()));
+        }
+        let id = self.new_id(taken);
+        self.push(Job {
+            id: id.clone(),
+            files: vec![JobFile {
+                index: 0,
+                path: vec![name.clone()],
+                size,
+                state: FileState::Pending,
+            }],
+            name: Some(name),
+            info_hash: String::new(),
+            magnet: None,
+            origin: None,
+            requested: None,
+            imported: false,
+            web: Some(web),
+            state: JobState::Queued,
+            paused: None,
+            detail: None,
+            reached: None,
+        })?;
+        Ok(id)
+    }
+
+    fn new_id(&self, taken: impl Fn(&str) -> bool) -> String {
+        loop {
+            let id = random_id();
+            if self.position(&id).is_err() && !taken(&id) {
+                return id;
+            }
+        }
     }
 
     /// Takes in a job of another install under its own id, which the queue must not know yet.
@@ -504,11 +569,13 @@ pub(super) mod tests {
         assert!(job.remove("origin").is_some());
         assert!(job.remove("paused").is_some());
         assert!(job.remove("reached").is_some());
+        assert!(job.remove("web").is_some());
         fs::write(jobs_file(dir.path()), jobs.to_string()).expect("write");
         let queue = Queue::open(dir.path()).expect("open");
         assert_eq!(queue.jobs()[0].origin, None);
         assert_eq!(queue.jobs()[0].paused, None);
         assert_eq!(queue.jobs()[0].reached, None);
+        assert_eq!(queue.jobs()[0].web, None);
     }
 
     #[test]

@@ -179,6 +179,18 @@ pub enum Request {
         id: String,
         file: usize,
     },
+    /// Name and size of the file behind an https link. Downloads and adds nothing.
+    PreviewWeb {
+        url: String,
+    },
+    /// Downloads exactly the file that a `PreviewWeb` told of. Answered with `Added`. No answer to
+    /// these two is `Invalid`: clients take that for an older worker.
+    AddWeb {
+        url: String,
+        name: String,
+        size: u64,
+        sha256: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -217,6 +229,7 @@ pub enum Response {
     Torrent(Vec<u8>),
     /// 64 hex characters.
     Hash(String),
+    WebPreview(WebPreview),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -287,6 +300,14 @@ pub struct Preview {
 pub struct PreviewFile {
     pub index: usize,
     pub path: Vec<String>,
+    pub size: u64,
+    pub allowlisted: bool,
+}
+
+/// The file behind a link. Its name comes from a stranger, but has passed the rules for paths.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebPreview {
+    pub name: String,
     pub size: u64,
     pub allowlisted: bool,
 }
@@ -689,6 +710,21 @@ mod tests {
                     file: 0,
                 },
                 r#"{"op":"delete-held","id":"1","file":0}"#,
+            ),
+            (
+                Request::PreviewWeb {
+                    url: "https://a/b".to_owned(),
+                },
+                r#"{"op":"preview-web","url":"https://a/b"}"#,
+            ),
+            (
+                Request::AddWeb {
+                    url: "https://a/b".to_owned(),
+                    name: "b".to_owned(),
+                    size: 1,
+                    sha256: None,
+                },
+                r#"{"op":"add-web","url":"https://a/b","name":"b","size":1,"sha256":null}"#,
             ),
             (
                 Request::Preview {

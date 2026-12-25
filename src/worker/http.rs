@@ -1,4 +1,4 @@
-//! The HTTP client that asks trackers and web seeds. It is built here only.
+//! The HTTP client that asks trackers, web seeds and the servers of links. It is built here only.
 
 use std::net::IpAddr;
 use std::time::Duration;
@@ -26,15 +26,37 @@ const IDLE_TIMEOUT: Duration = Duration::from_millis(2_500);
 ///
 /// [`Sources::for_http`]: super::route::Sources::for_http
 pub fn client(rule: AddressRule, route: Option<&Route>) -> anyhow::Result<Client> {
+    let builder = builder(rule, route)?.redirect(redirects(rule, route));
+    builder.build().context("cannot build the HTTP client")
+}
+
+/// [`client`] for the file behind a link of the user. No site learns the link from another one, and
+/// the bytes come as the server stores them.
+pub fn file_client(
+    rule: AddressRule,
+    route: Option<&Route>,
+    https_only: bool,
+) -> anyhow::Result<Client> {
+    builder(rule, route)?
+        .redirect(redirects(rule, route))
+        .https_only(https_only)
+        .referer(false)
+        .no_gzip()
+        .no_brotli()
+        .no_zstd()
+        .no_deflate()
+        .build()
+        .context("cannot build the HTTP client")
+}
+
+fn redirects(rule: AddressRule, route: Option<&Route>) -> Policy {
     let followed = reachable(rule, route.map(|route| route.sources().for_http()));
-    let redirects = Policy::custom(move |attempt: Attempt| {
+    Policy::custom(move |attempt: Attempt| {
         match check_redirect(attempt.url(), attempt.previous(), followed) {
             Ok(()) => attempt.follow(),
             Err(problem) => attempt.error(problem),
         }
-    });
-    let builder = builder(rule, route)?.redirect(redirects);
-    builder.build().context("cannot build the HTTP client")
+    })
 }
 
 /// [`client`] before anything is said about redirects.

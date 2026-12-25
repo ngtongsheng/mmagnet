@@ -3512,6 +3512,7 @@ dependencies = [
  "librqbit-peer-protocol",
  "magika",
  "ort",
+ "percent-encoding",
  "ratatui",
  "reqwest",
  "serde",

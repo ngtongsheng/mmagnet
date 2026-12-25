@@ -18,6 +18,7 @@ const RETRY_INTERVAL: Duration = Duration::from_millis(100);
 impl<S: Scanner + 'static> Worker<S> {
     pub(super) fn files(&self, id: &str) -> Result<Response, Failure> {
         let job = lock(&self.queue).get(id)?.clone();
+        refuse_web(&job)?;
         let metadata = self.known_metadata(id)?;
         let picked = self.picked(&job, &metadata)?;
         let preview = self.describe(metadata)?;
@@ -57,6 +58,7 @@ impl<S: Scanner + 'static> Worker<S> {
                 "job {id} was downloaded by another install, its files cannot be changed"
             )));
         }
+        refuse_web(&job)?;
         if !matches!(job.state, JobState::Queued | JobState::Downloading) {
             return Err(failed(format!(
                 "job {id} is {}, its files can only be changed while it is queued or downloading",
@@ -145,6 +147,16 @@ impl<S: Scanner + 'static> Worker<S> {
             .map_err(|rejection| Failure::new(FailureKind::Refused, rejection))?;
         Ok(wanted(job.requested.clone(), safe, &self.config.allowlist))
     }
+}
+
+fn refuse_web(job: &Job) -> Result<(), Failure> {
+    if job.web.is_none() {
+        return Ok(());
+    }
+    Err(failed(format!(
+        "job {} is a web download and has only one file",
+        job.id
+    )))
 }
 
 /// Positions of the files to download, in ascending order.

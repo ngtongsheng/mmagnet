@@ -13,6 +13,8 @@ use super::super::theme;
 use super::super::widgets::Scroll;
 use super::{App, Screen};
 
+const WEB_LINK: &str = "use Magnet or `mmagnet add` for web links";
+
 /// What the add dialog lists: the torrents of the downloads folder that are not in the queue.
 pub(super) fn found_in(downloads: Option<&Path>, jobs: &[JobStatus]) -> Vec<PathBuf> {
     let queued = jobs.iter().map(|status| status.job.info_hash.as_str());
@@ -97,7 +99,8 @@ impl App {
                 self.preview(&path)
             }
             Err(reason) => {
-                self.notice = Some(reason.to_owned());
+                let is_web = pasted::web_link(pasted::unquoted(text));
+                self.notice = Some(if is_web { WEB_LINK } else { reason }.to_owned());
                 None
             }
         }
@@ -171,6 +174,10 @@ impl App {
                 origin: None,
             };
             return Some(Request::FetchTorrent { url });
+        }
+        if path.to_str().is_some_and(pasted::web_link) {
+            self.notice = Some(WEB_LINK.to_owned());
+            return None;
         }
         match Source::read(path) {
             Ok(source) => {

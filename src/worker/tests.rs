@@ -28,6 +28,7 @@ mod stall;
 mod sweep;
 mod torrent_link;
 mod vpn;
+mod web_download;
 mod web_seeds;
 
 const LIMIT: Duration = Duration::from_secs(60);

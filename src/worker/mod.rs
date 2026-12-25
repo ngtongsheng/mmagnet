@@ -20,6 +20,7 @@ mod sweep;
 mod torrent;
 mod torrent_link;
 mod vpn;
+mod web_download;
 
 use std::collections::HashMap;
 use std::fs::{self, File, TryLockError};
@@ -412,7 +413,9 @@ impl<S: Scanner + 'static> Worker<S> {
                         | Request::SetDownloadOptions { .. }
                         | Request::Network
                         | Request::SetVpnLock { .. }
-                        | Request::LeakCheck => panic::FAILED_ON_REQUEST,
+                        | Request::LeakCheck
+                        | Request::PreviewWeb { .. }
+                        | Request::AddWeb { .. } => panic::FAILED_ON_REQUEST,
                         _ => panic::FAILED_ON_TORRENT,
                     };
                     panic::contain(self.answer(request))
@@ -478,6 +481,15 @@ impl<S: Scanner + 'static> Worker<S> {
             Request::LeakCheck => Ok(Response::LeakCheck(self.check_leak().await)),
             Request::FetchTorrent { url } => self.fetch_torrent(&url).await.map(Response::Torrent),
             Request::HashHeld { id, file } => self.hash_held(id, file).await.map(Response::Hash),
+            Request::PreviewWeb { url } => self.preview_web(&url).await.map(Response::WebPreview),
+            Request::AddWeb {
+                url,
+                name,
+                size,
+                sha256,
+            } => self
+                .add_web(&url, name, size, sha256)
+                .map(|id| Response::Added { id }),
         }
     }
 
@@ -605,7 +617,7 @@ impl<S: Scanner + 'static> Worker<S> {
             };
             let (cause, waiting) = stall::reason(&conditions, self.stall_limit).unzip();
             JobStatus {
-                job: job.clone(),
+                job: job.without_link(),
                 progress: transfer.and_then(|t| t.progress),
                 waiting,
                 cause,
@@ -810,12 +822,17 @@ impl<S: Scanner + 'static> Worker<S> {
     /// Takes one job from the queue to the gate, or back in line if it is paused or the network is
     /// lost.
     async fn transfer(self: Arc<Self>, job: Job, line: Arc<Line>, cancel: Arc<Notify>) {
+        let panicked = if job.web.is_some() {
+            panic::FAILED_ON_REQUEST
+        } else {
+            panic::FAILED_ON_TORRENT
+        };
         let mut stopped = false;
         let mut result = tokio::select! {
             // First, so that a download that is complete already does not go back in line.
             biased;
             result = panic::contain(self.download(&line, &job)) => {
-                result.unwrap_or_else(|_| Err(Ending::failed(panic::FAILED_ON_TORRENT)))
+                result.unwrap_or_else(|_| Err(Ending::failed(panicked)))
             }
             // Never `Ok`: the download is incomplete and must not reach the gate.
             () = cancel.notified() => {
@@ -824,8 +841,15 @@ impl<S: Scanner + 'static> Worker<S> {
             }
             () = line.refused() => Err(Ending::failed("the network is gone")),
         };
-        // Before anything else: the gate needs files that nobody writes to, and nothing may seed.
-        match panic::contain(line.stop(&job.info_hash)).await {
+        // Before anything else: the gate needs files that nobody writes to, and nothing may seed. A
+        // web download has let go of its file already, and is no torrent of the session.
+        let stopping = async {
+            match job.web {
+                Some(_) => Ok(()),
+                None => line.stop(&job.info_hash).await,
+            }
+        };
+        match panic::contain(stopping).await {
             Ok(Ok(())) => {}
             Ok(Err(e)) => {
                 stopped = false;
@@ -882,6 +906,9 @@ impl<S: Scanner + 'static> Worker<S> {
         line: &Line,
         job: &Job,
     ) -> Result<tokio::sync::MutexGuard<'_, ()>, Ending> {
+        if let Some(web) = &job.web {
+            return self.download_web(line, job, web).await;
+        }
         let id = job.id.as_str();
         // A failed change means the job was cancelled or cannot be saved; either way it has ended.
         let ended = || Ending::failed("the job has already ended");
@@ -1089,11 +1116,11 @@ impl<S: Scanner + 'static> Worker<S> {
             .map_err(|e| Ending::failed(format!("cannot read the job's .torrent file: {e}")))
     }
 
-    /// Name and whole file list of a downloaded torrent. A handoff's come from the queue, never
-    /// again from its manifest: that is gone once the job's folder is deleted.
+    /// Name and whole file list of a download. A handoff's come from the queue, never again from its
+    /// manifest: that is gone once the job's folder is deleted. So do those of a web download.
     fn contents(&self, id: &str) -> Result<(String, Vec<TorrentEntry>), Ending> {
         let job = lock(&self.queue).get(id).map_err(Ending::failed)?.clone();
-        if job.imported {
+        if job.imported || job.web.is_some() {
             // `index` is a file's place in this list, also after an earlier one was deleted.
             let places = job
                 .files

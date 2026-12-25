@@ -78,13 +78,16 @@ fn usage_errors_are_exit_2_without_a_worker() {
     let large = home.file("large.torrent", &vec![b'd'; MAX_TORRENT_BYTES + 1]);
     let missing = home.0.path().join("missing.torrent");
     let missing = missing.to_str().expect("unicode path");
-    let cases: [&[&str]; 8] = [
+    let cases: [&[&str]; 11] = [
         &["frobnicate"],
         &["cancel"],
         &["autostart"],
         &["release", "1", "0"],
         &["add", "magnet:?x", "--files", "one"],
         &["add", "magnet:?x", "--allow-all"],
+        &["add", "magnet:?x", "--sha256", "ab"],
+        &["add", "https://example.org/a.srt", "--files", "0"],
+        &["add", "https://example.org/a.srt", "--sha256", "ab"],
         &["ls", missing],
         &["add", &large],
     ];
@@ -93,6 +96,20 @@ fn usage_errors_are_exit_2_without_a_worker() {
         let human = home.run(args);
         assert_eq!((human.code, human.stdout.as_str()), (2, ""), "{args:?}");
         assert!(!human.stderr.is_empty(), "{args:?}");
+    }
+    assert!(!home.0.path().join("state").exists());
+}
+
+#[test]
+fn an_http_link_is_exit_4_without_a_worker_and_is_not_quoted() {
+    let home = Home::new();
+    for link in [
+        "http://example.org/a.srt?key=secret",
+        "https://example.org/a b?key=secret",
+    ] {
+        let (code, refused) = home.json(&["ls", link]);
+        assert!(!refused.to_string().contains("secret"), "{refused}");
+        assert_eq!(error_of(code, &refused), (4, "refused".to_owned()));
     }
     assert!(!home.0.path().join("state").exists());
 }

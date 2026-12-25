@@ -1,11 +1,11 @@
 ---
 name: mmagnet
-description: Download torrents through the mmagnet CLI, where every file passes a quarantine gate before it reaches the user's Downloads folder. Use only when the user gives a magnet link or .torrent file and asks to download it, asks for the status of a job, asks to delete a job or one held file, asks to check downloads left by another install, asks to see or change the upload or download limit, the number of active downloads or whether downloads keep the PC awake, asks to pause or resume a download, asks for the SHA-256 of a held file, asks to see, set, remove or check the VPN lock, or asks whether magnet links and .torrent files open in mmagnet or to change that. Never releases, moves or opens held or quarantined files.
+description: Download torrents, or one file behind an https link, through the mmagnet CLI, where every file passes a quarantine gate before it reaches the user's Downloads folder. Use only when the user gives a magnet link or .torrent file and asks to download it, gives a direct https link to a file and asks to download it with mmagnet or through quarantine, asks for the status of a job, asks to delete a job or one held file, asks to check downloads left by another install, asks to see or change the upload or download limit, the number of active downloads or whether downloads keep the PC awake, asks to pause or resume a download, asks for the SHA-256 of a held file, asks to see, set, remove or check the VPN lock, or asks whether magnet links and .torrent files open in mmagnet or to change that. Never releases, moves or opens held or quarantined files.
 ---
 
 # mmagnet for agents
 
-mmagnet downloads torrents into quarantine. Only allowlisted files that pass the gate reach the output folder.
+mmagnet downloads torrents, and single files from https links, into quarantine. Only allowlisted files that pass the gate reach the output folder.
 Drive it with the CLI and `--json`. Put `--json` after the subcommand.
 
 ## Rules
@@ -59,6 +59,19 @@ Drive it with the CLI and `--json`. Put `--json` after the subcommand.
 5. Report: the final state, the output folder (`output_dir`, default `<Downloads>\mmagnet\<torrent name>`), and
    each held file with its reason. Exit 0 does not mean every file passed: read the job states.
 
+## A file behind an https link
+For a direct link to one file on a public site, when the user wants it to go through quarantine and the gate. Not for pages, video
+sites or links that need a login.
+1. `mmagnet ls "<https link>" --json`: name and size, in the shape of a torrent with one file, `index` 0 and an empty
+   `info_hash`. The worker asks the server, for up to 30 s. Quote the link in the shell.
+2. `mmagnet add "<https link>" --json`, and `--sha256 <hash>` whenever the site gives a SHA-256 for the file. A file with another
+   hash ends as `failed`, is not delivered and cannot be released. `--files` is for torrents only. A type that is not allowlisted
+   gives exit 4.
+3. Wait and report as above. The file goes to `<output_dir>\<name>\<name>`.
+
+Only https and public addresses. A server that does not give the file's size is refused. After a pause or a restart the
+download begins again. A link can hold a private key: never repeat its query in a report. mmagnet does not show it either.
+
 ## Held files
 Each file has `state.state` = `held` and a `reason`:
 - `not-allowlisted`, `type-mismatch`, `unscanned`, `not-moved`: a person can release it in Magnet or the TUI.
@@ -74,10 +87,10 @@ With `--json` the output is one JSON document. Errors look like `{"error": {"cod
 |---|---|---|
 | 0 | | Done (job states say what passed) |
 | 1 | `failed` | Job or command failed: disk full, magnet link with no answer in 5 min, worker error, invalid `config.toml`, `pause` or `resume` of a job that is being checked or has ended, `delete --file` of a job that is not `held`. Also `vpn check` with another verdict than `hidden`, which prints its report, not an error |
-| 2 | `usage` | Bad arguments, unreadable .torrent, file number not in the torrent, setting not accepted |
+| 2 | `usage` | Bad arguments, a `--sha256` that is none, unreadable .torrent, file number not in the torrent, setting not accepted |
 | 3 | `no-such-job` | No job with that id |
 | 4 | `refused` | Not allowlisted, an action the command line may not do, `delete --file` of a file that is not held, or a torrent or link that breaks a safety rule (the message names it) |
-| 5 | `worker-unavailable` | No background worker could be reached, it did not take a saved setting, or it is an older version that does not know the command (`pause`, `resume`, `delete --file`, `hash`, a link to a .torrent file) |
+| 5 | `worker-unavailable` | No background worker could be reached, it did not take a saved setting, or it is an older version that does not know the command (`pause`, `resume`, `delete --file`, `hash`, an https link) |
 
 ## Other commands
 - `mmagnet status --json`: all jobs, `{"jobs": [...]}`.

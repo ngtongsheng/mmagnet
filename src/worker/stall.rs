@@ -30,6 +30,11 @@ pub enum Activity {
         /// Since the last received byte.
         silent: Duration,
     },
+    /// Getting a file from a web server.
+    Web {
+        /// Since the last received byte.
+        silent: Duration,
+    },
 }
 
 /// The short form of the sentence that [`reason`] gives with it.
@@ -90,6 +95,12 @@ pub fn reason(conditions: &Conditions<'_>, limit: Duration) -> Option<(Cause, St
             }
             let (cause, told) = stalled(peers);
             (cause, told + silent_web_seeds(web_seeds))
+        }
+        Activity::Web { silent } => {
+            if silent < limit {
+                return None;
+            }
+            (Cause::NoAnswer, "the server sends nothing".to_owned())
         }
     };
     Some((cause, told))
@@ -193,6 +204,11 @@ mod tests {
                 doing(Activity::CheckingFiles),
                 Cause::DiskCheck,
                 "checking the data on disk",
+            ),
+            (
+                doing(Activity::Web { silent: LIMIT }),
+                Cause::NoAnswer,
+                "the server sends nothing",
             ),
             (online(0, 0, 0, LIMIT), Cause::NoPeers, "no peers found yet"),
             (online(7, 0, 0, LIMIT), Cause::NoAnswer, "found 7 peers"),

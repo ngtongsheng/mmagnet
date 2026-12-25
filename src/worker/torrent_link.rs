@@ -13,6 +13,7 @@ use super::torrent::{Metadata, MetadataError};
 use crate::gate::scanner::Scanner;
 use crate::safety::addresses::{AddressRule, is_public};
 
+/// For every link that the user gives, to a .torrent file or to another one.
 #[derive(Clone, Copy)]
 pub(super) struct Rules {
     pub(super) address: AddressRule,
@@ -30,7 +31,8 @@ impl Rules {
         }
     }
 
-    fn url(&self, link: &str, route: Option<&Route>) -> Result<Url, &'static str> {
+    /// The link, if it may be asked for.
+    pub(super) fn permitted(&self, link: &str, route: Option<&Route>) -> Result<Url, &'static str> {
         let url: Url = link.parse().map_err(|_| "that is not a link")?;
         if url.scheme() != "https" && (self.https_only || url.scheme() != "http") {
             return Err("only https links are fetched");
@@ -38,12 +40,17 @@ impl Rules {
         if !url.username().is_empty() || url.password().is_some() {
             return Err("a link with a user name is not fetched");
         }
-        if !url.path().to_ascii_lowercase().ends_with(".torrent") {
-            return Err("the link does not name a .torrent file");
-        }
         let sources = route.map(|route| route.sources().for_http());
         if !http::permits(&url, reachable(self.address, sources)) {
             return Err("the link's address may not be contacted");
+        }
+        Ok(url)
+    }
+
+    fn url(&self, link: &str, route: Option<&Route>) -> Result<Url, &'static str> {
+        let url = self.permitted(link, route)?;
+        if !url.path().to_ascii_lowercase().ends_with(".torrent") {
+            return Err("the link does not name a .torrent file");
         }
         Ok(url)
     }
