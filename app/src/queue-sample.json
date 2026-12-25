@@ -1,0 +1,129 @@
+{
+  "jobs": [
+    {
+      "id": "a1",
+      "name": "Night Film",
+      "infoHash": "abababababababababababababababababababab",
+      "state": "downloading",
+      "paused": false,
+      "detail": null,
+      "waiting": null,
+      "cause": null,
+      "peers": 48,
+      "progress": {
+        "doneBytes": 600,
+        "totalBytes": 1000,
+        "bytesPerSecond": 50
+      },
+      "reached": null,
+      "files": [
+        {
+          "index": 0,
+          "name": "film.mkv",
+          "size": 1000,
+          "state": "pending"
+        }
+      ],
+      "check": null
+    },
+    {
+      "id": "a2",
+      "name": "paused.iso",
+      "infoHash": "abababababababababababababababababababab",
+      "state": "queued",
+      "paused": true,
+      "detail": null,
+      "waiting": "paused until you resume it",
+      "cause": "paused",
+      "peers": null,
+      "progress": null,
+      "reached": {
+        "doneBytes": 700,
+        "totalBytes": 1000
+      },
+      "files": [],
+      "check": null
+    },
+    {
+      "id": "a3",
+      "name": "checked",
+      "infoHash": "abababababababababababababababababababab",
+      "state": "checking",
+      "paused": false,
+      "detail": null,
+      "waiting": null,
+      "cause": null,
+      "peers": null,
+      "progress": null,
+      "reached": null,
+      "files": [
+        {
+          "index": 4,
+          "name": "cd1/song.flac",
+          "size": 1000,
+          "state": "pending"
+        }
+      ],
+      "check": {
+        "file": 4,
+        "running": "allowed-type",
+        "passed": ["scan"]
+      }
+    },
+    {
+      "id": "a4",
+      "name": "held",
+      "infoHash": "abababababababababababababababababababab",
+      "state": "held",
+      "paused": false,
+      "detail": null,
+      "waiting": null,
+      "cause": null,
+      "peers": null,
+      "progress": null,
+      "reached": null,
+      "files": [
+        {
+          "index": 0,
+          "name": "film.mkv",
+          "size": 1000,
+          "state": "clean"
+        },
+        {
+          "index": 1,
+          "name": "setup.exe",
+          "size": 1000,
+          "state": "held",
+          "reason": "not-allowlisted",
+          "detail": "exe"
+        },
+        {
+          "index": 2,
+          "name": "film.srt",
+          "size": 1000,
+          "state": "released"
+        }
+      ],
+      "check": null
+    },
+    {
+      "id": "a5",
+      "name": null,
+      "infoHash": "abababababababababababababababababababab",
+      "state": "failed",
+      "paused": false,
+      "detail": "no peer has the file list",
+      "waiting": null,
+      "cause": null,
+      "peers": null,
+      "progress": null,
+      "reached": null,
+      "files": [],
+      "check": null
+    }
+  ],
+  "vpn": {
+    "adapter": "WireGuard",
+    "state": "locked"
+  }
+}

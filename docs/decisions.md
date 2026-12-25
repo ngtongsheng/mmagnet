@@ -330,3 +330,12 @@ a detection in a changed or localised format can never be released as `unscanned
 - The add dialog leaves out a `.torrent` file whose info hash is in the queue, in any job state, so a renamed copy
   is left out too. A file that cannot be read or parsed stays listed, and opening it says why. Nothing says that
   files were left out.
+
+## 2026-12-25 · loop 12 · desktop app
+- One Cargo workspace. `app/src-tauri` is a member, but the default member is the root crate alone, so `check.sh` and the
+  Linux CI job mean what they meant. A workspace of its own would need a second lock file and the engine's patches again.
+- cargo-deny checks the root crate only unless it gets `--workspace`, so CI and the audit pass that.
+- The app's program is also a worker: `rsmagnet-app.exe worker` does what `rsmagnet worker` does. `worker::connect` starts
+  the running program with that argument, so the app needs no installed command. Whoever starts first runs the worker, and
+  the other connects to it.
+- The page gets no paths of delivered files, only that a file is there.

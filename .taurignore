@@ -1,0 +1,9 @@
+# `tauri dev` watches the whole workspace. Only what goes into the program may rebuild it: Vite serves the page.
+/*
+!/Cargo.toml
+!/app
+!/src
+!/vendor
+/app/*
+!/app/src-tauri
+/app/src-tauri/gen

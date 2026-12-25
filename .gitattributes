@@ -1,4 +1,6 @@
 # CI and local Windows checkouts use autocrlf, which would break bash scripts.
 *.sh text eol=lf
+# Biome wants LF.
+app/** text=auto eol=lf
 # Vendored crates keep the bytes they were published with.
 vendor/** -text

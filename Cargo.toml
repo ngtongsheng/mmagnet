@@ -1,3 +1,9 @@
+# Plain cargo commands mean the root package: the app needs Windows, Node and a built page.
+[workspace]
+members = ["app/src-tauri"]
+default-members = ["."]
+exclude = ["vendor"]
+
 [package]
 name = "rsmagnet"
 version = "0.1.0"

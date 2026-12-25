@@ -1,4 +1,4 @@
-# Checked by `cargo deny check` in CI and by audit.yml. Format: cargo-deny 0.22.3.
+# Checked by `cargo deny --workspace check` in CI and by audit.yml. Format: cargo-deny 0.22.3.
 
 [graph]
 targets = [
@@ -43,6 +43,12 @@ exceptions = [
     { allow = ["MPL-2.0"], crate = "option-ext" },
     # Mozilla root certificates, permissive data licence.
     { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+    # The HTML and CSS parser that Tauri reads the app's page with (dom_query in tauri-utils). File-level
+    # copyleft, sources not modified.
+    { allow = ["MPL-2.0"], crate = "cssparser" },
+    { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+    { allow = ["MPL-2.0"], crate = "dtoa-short" },
+    { allow = ["MPL-2.0"], crate = "selectors" },
 ]
 
 [bans]

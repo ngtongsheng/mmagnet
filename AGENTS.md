@@ -1,7 +1,8 @@
 # rsmagnet
 
 Windows-first Rust torrent client. Downloads land in quarantine and only allowlisted files that pass path,
-file-type and Defender checks reach the user's Downloads folder. Single crate: lib + bin `rsmagnet`.
+file-type and Defender checks reach the user's Downloads folder. Root crate: lib + bin `rsmagnet`. Second workspace
+member: `app/src-tauri`, the desktop window Magnet (Tauri 2, React), built on Windows only.
 Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: `docs/decisions.md`. Shortcuts:
 `docs/debt.md`. Format of downloads handed over by another install: `docs/handoff.md`.
 
@@ -21,16 +22,27 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `src/links.rs` | registration for magnet links and .torrent files (Windows) |
 | `src/registry.rs` | per-user registry changes and hidden PowerShell, for `autostart`, `links` and notifications |
 | `src/main.rs` | the `rsmagnet` binary; `rsmagnet worker` runs the background worker |
+| `app/src/` | the page of the desktop app: `api.ts` (commands, and a check of every answer), `use-queue.ts` (asks once a second) |
+| `app/src-tauri/` | the window: `queue_snapshot.rs` (what the page gets of the queue), `worker_link.rs` (one kept connection to the worker). With the argument `worker` its program runs the background worker |
 | `vendor/` | patched copy of five rqbit crates; origin, patches and update steps in `vendor/PATCHES.md` |
-| `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs |
+| `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs. On Windows it ends with `check-app.sh` |
+| `scripts/check-app.sh` | the same for the app, and Biome, TypeScript, Vitest and the page's build; needs Node 24 and pnpm |
 | `scripts/benchmark.ps1` | speed, memory and CPU time against an unpacked, never installed qBittorrent, loopback only; its rsmagnet side is `tests/speed.rs` |
 | `scripts/benchmark-swarm.ps1` | download time against qBittorrent on real, legal torrents; its rsmagnet side is `tests/speed/swarm.rs` |
 | `scripts/benchmark-common.ps1` | what both benchmark scripts share: fetching, running and removing qBittorrent |
 | `tests/difficult_peers.rs` | the worker against peers that pause, stay silent or reset; the peers are in `tests/speed/difficult.rs` |
-| `deny.toml` | allowed licences and sources, ignored advisories; CI runs `cargo deny check`, `.github/workflows/audit.yml` looks for advisories daily |
+| `deny.toml` | allowed licences and sources, ignored advisories; CI runs `cargo deny --workspace check`, `.github/workflows/audit.yml` looks for advisories daily |
 | `skills/rsmagnet/SKILL.md` | agent skill: how an assistant drives the CLI with `--json` and what it must never do |
 | `README.md` | install, use, configuration, threat model, licence |
 | `LICENSE-MIT`, `LICENSE-APACHE` | licence texts: MIT OR Apache-2.0 |
+
+## App
+- `pnpm --dir app tauri dev` opens the window, `pnpm --dir app tauri build` makes `target/release/rsmagnet-app.exe`.
+- Both use the real queue. Set `RSMAGNET_HOME` to a temporary folder to get a queue and a worker of its own.
+- Plain `cargo` commands mean the root crate; add `-p rsmagnet-app` for the window. It embeds `app/dist`, so build the page first.
+- A worker started from `target/` locks that program until about a minute after the last client closed.
+- Names and messages go through `rsmagnet::text::printable` before the page gets them. After a change of
+  `queue_snapshot.rs` update `api.ts` and `queue-sample.json`; tests on both sides read the sample.
 
 ## Rules
 - `bash scripts/check.sh` before every commit. Rust is pinned by `rust-toolchain.toml` only, never in `mise.toml`.
