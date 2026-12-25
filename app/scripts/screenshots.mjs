@@ -1,6 +1,7 @@
 // Writes pictures of the app from the preview boards: `screenshots.mjs <folder> [board ...]`. Vite serves the boards
 // and headless Edge draws them, driven over the DevTools protocol; both are stopped at the end.
-// `screenshots.mjs --readme` writes the README's pictures to `docs/images/`: from a production build, at scale 2.
+// `screenshots.mjs --readme` writes the pictures of the README and docs/usage.md to `docs/images/`: from a production
+// build, at scale 2.
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -35,7 +36,7 @@ const BOARDS = [
   "SettingsDark",
   "Tray",
 ];
-const README_BOARDS = ["Main", "MainDark", "Held", "HeldDark", "Files", "Web"];
+const README_BOARDS = ["Main", "MainDark", "Held", "HeldDark", "Files", "Web", "Vpn", "Settings"];
 const APP = fileURLToPath(new URL("..", import.meta.url));
 const WINDOW = { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false };
 const COMPLETE = 'document.documentElement.dataset.boardComplete === "true" && document.fonts.status === "loaded"';

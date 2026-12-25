@@ -26,6 +26,12 @@ background worker, so a download added in one shows in the others.
   and Quit. Quit ends the app only: the background worker goes on until its downloads end.
 - A click on a notification about a download opens Magnet on it (see Pause, stalls and notifications).
 
+![The VPN lock dialog: Off or one network adapter to choose, and the result of a check that says the address is hidden](images/Vpn.png)
+
+![The Settings dialog: download and upload limits, downloads at once, keep the PC awake, and open magnet links and .torrent files](images/Settings.png)
+
+The data in these pictures is invented.
+
 ## Paste, drop and likely junk
 
 Press `Ctrl+V` outside a text field to add what you copied: a magnet link, an info hash (40 hex or 32 base32

@@ -30,10 +30,10 @@ download lands in quarantine first, and a file moves to your Downloads folder on
 A file that fails is **held**: it stays in quarantine and Magnet shows which check stopped it. Only a person releases it, in
 Magnet or the terminal interface, not on the command line. A file with a threat that Defender found is never released.
 
-<p align="center">
-  <img src="docs/images/Held.png" width="49%" alt="A held download, light theme: bbb-codec-setup.exe failed the check for an allowed type, with buttons to delete it, release it anyway or copy its SHA-256">
-  <img src="docs/images/HeldDark.png" width="49%" alt="The same held download in the dark theme">
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/HeldDark.png">
+  <img src="docs/images/Held.png" alt="A held download: bbb-codec-setup.exe failed the check for an allowed type, with buttons to delete it, release it anyway or copy its SHA-256">
+</picture>
 
 ## What it does
 
@@ -46,10 +46,9 @@ Magnet or the terminal interface, not on the command line. A file with a threat 
 - Closing the window keeps Magnet in the tray. Windows notifications say when a download is done, held or failed.
 - `--json` after any command, for scripts and agents. [The agent skill](skills/mmagnet/SKILL.md) says how to use it.
 
-<p align="center">
-  <img src="docs/images/Files.png" width="49%" alt="Choosing the files of a torrent: a video and its subtitles are ticked, a picture and a program are not and are marked Will be held">
-  <img src="docs/images/Web.png" width="49%" alt="The Web download dialog: a link, the name and size of its file, and a field for a SHA-256">
-</p>
+![Choosing the files of a torrent: a video and its subtitles are ticked, a picture and a program are not and are marked Will be held](docs/images/Files.png)
+
+![The Web download dialog: a link, the name and size of its file, and a field for a SHA-256](docs/images/Web.png)
 
 ## What it does not protect against
 
@@ -57,7 +56,8 @@ Magnet or the terminal interface, not on the command line. A file with a threat 
 - A file that passes every check can still be a valid video that exploits a bug in your player.
 - Defender misses things. A clean scan means that no known threat was found, not that a file is safe.
 - The background worker runs with your full rights. A bug there that lets a peer run code could reach your files.
-- This is the short version. The [threat model](docs/threat-model.md) has the full list.
+
+This is the short version. The [threat model](docs/threat-model.md) has the full list.
 
 ## Install
 

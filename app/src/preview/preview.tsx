@@ -124,7 +124,7 @@ function openAdd(state: NonNullable<typeof board.add>) {
       }
       const field = the(".ui-text-field")();
       if (state === "web") {
-        if (field) type(field, "https://download.example.org/tools/manual.pdf");
+        if (field) type(field, "https://download.example.org/films/spring-open-movie.mp4");
         return whenThere(button("Next"), (next) => {
           next.click();
           completeWhen(text("dialog", "Same checks"));

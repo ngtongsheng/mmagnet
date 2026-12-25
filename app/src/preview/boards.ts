@@ -140,8 +140,8 @@ export const PREVIEW: Preview = {
 export const WEB_PREVIEW: WebPreview = {
   kind: "web",
   token: 2,
-  name: "manual.pdf",
-  size: 18e6,
+  name: "spring-open-movie.mp4",
+  size: 182e6,
   allowlisted: true,
 };
 
@@ -159,7 +159,7 @@ export const VPN_CHOICES: VpnChoices = {
 export const LEAK: LeakAnswer = {
   tone: "done",
   title: "Your address is hidden",
-  text: "[CHECK SERVICE] sees 203.0.113.24, not 198.51.100.7.",
+  text: "api.ipify.org sees 203.0.113.24, not 198.51.100.7.",
 };
 
 export const SETTINGS: Settings = {
