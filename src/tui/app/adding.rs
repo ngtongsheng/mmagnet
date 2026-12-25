@@ -4,14 +4,22 @@ use std::path::{Path, PathBuf};
 
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
-use rsmagnet::worker::ipc::{Request, Source};
+use rsmagnet::suggestions;
+use rsmagnet::worker::ipc::{JobStatus, Request, Source};
 
 use super::super::input::{Action, Shield};
 use super::super::modal::{Button, Modal, Passage};
 use super::super::theme;
-use super::super::torrents;
 use super::super::widgets::Scroll;
 use super::{App, Screen};
+
+/// What the add dialog lists: the torrents of the downloads folder that are not in the queue.
+pub(super) fn found_in(downloads: Option<&Path>, jobs: &[JobStatus]) -> Vec<PathBuf> {
+    let queued = jobs.iter().map(|status| status.job.info_hash.as_str());
+    let queued = queued.collect();
+    let found = downloads.map(|folder| suggestions::scan(folder, &queued));
+    found.unwrap_or_default()
+}
 
 #[derive(Debug)]
 pub struct AddDialog {
@@ -83,8 +91,7 @@ impl App {
 
     /// Looks into the downloads folder anew each time.
     pub(super) fn add_dialog(&self, typed: String) -> AddDialog {
-        let found = self.downloads.as_deref().map(torrents::scan);
-        AddDialog::new(typed, found.unwrap_or_default())
+        AddDialog::new(typed, found_in(self.downloads.as_deref(), &self.jobs))
     }
 
     /// What is in the field of the add dialog.

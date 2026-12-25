@@ -403,7 +403,12 @@ impl App {
             .clone()
             .filter(listed)
             .or_else(|| self.jobs.get(self.selected).map(|s| s.job.id.clone()));
+        // A click can open the add dialog before the queue has been read.
+        let first_jobs = self.jobs.is_empty() && !jobs.is_empty();
         self.jobs = jobs;
+        if first_jobs && let Screen::Add(dialog) = &mut self.screen {
+            dialog.found = adding::found_in(self.downloads.as_deref(), &self.jobs);
+        }
         let found = keep.and_then(|id| self.jobs.iter().position(|s| s.job.id == id));
         if let Some(found) = found {
             self.selected = found;

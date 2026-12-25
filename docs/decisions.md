@@ -325,3 +325,8 @@ a detection in a changed or localised format can never be released as `unscanned
   web seeds removed. The goal is a median of at most 1.10 of qBittorrent's time.
 - The second round on real torrents was not run: the first gave 0.62, so the speed is good enough. The fixes are
   measured in the simulation only (`docs/debt.md`).
+
+## 2026-12-25 · loop 12 · add suggestions
+- The add dialog leaves out a `.torrent` file whose info hash is in the queue, in any job state, so a renamed copy
+  is left out too. A file that cannot be read or parsed stays listed, and opening it says why. Nothing says that
+  files were left out.

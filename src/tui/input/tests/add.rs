@@ -64,6 +64,26 @@ fn a_typed_or_picked_file_is_recorded_as_the_origin() {
 }
 
 #[test]
+fn a_queued_torrent_is_not_offered_even_in_a_dialog_opened_before_the_queue_was_read() {
+    let downloads = folder(&["other.torrent", "queued.torrent"]);
+    let queued =
+        "d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
+    fs::write(downloads.path().join("queued.torrent"), queued).expect("file");
+    let mut status = job("1", "Show", JobState::Done, Vec::new());
+    status.job.info_hash = "4de9b0e9855b349178fb7a42f37dc0f2fac3018d".to_owned();
+    let listed = Ok(Response::Jobs(vec![status]));
+
+    let mut app = adding(downloads.path());
+    app.receive(&Request::List, listed);
+    assert_eq!(press(&mut app, KeyCode::Enter), preview("other.torrent"));
+
+    app.back();
+    app.back();
+    app.start_add();
+    assert_eq!(press(&mut app, KeyCode::Enter), preview("other.torrent"));
+}
+
+#[test]
 fn a_relative_path_is_sent_as_an_absolute_one() {
     // Cargo runs the tests in the folder of the package.
     let typed = "Cargo.toml";

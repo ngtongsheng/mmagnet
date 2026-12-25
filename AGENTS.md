@@ -12,9 +12,10 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `src/worker/` | background worker: queue, downloads, delete (`delete.rs`), file choice (`selection.rs`), HTTP client for trackers and web seeds (`http.rs`), VPN lock (`vpn.rs`, its route and names in `route.rs` and `names.rs`, leak check in `leak_check.rs`), pause and resume (`pause.rs`), why a job does not move (`stall.rs`), Windows notifications (`notify.rs`), panic containment (`panic.rs`), and the IPC types and client that CLI and TUI use |
 | `src/safety/` | checks on data from strangers: file paths, allowlist, which addresses may be contacted (`addresses.rs`) |
 | `src/cli/` | command line: arguments and output, `rsmagnet vpn` in `vpn.rs`, what `open` accepts in `open.rs` |
-| `src/tui/` | terminal interface: state (`app.rs`, add dialog in `app/adding.rs`, settings in `app/settings.rs`, VPN lock in `app/vpn.rs`), keys and clicks (`input.rs`), text field (`field.rs`), Downloads scan (`torrents.rs`), widgets, modal and theme |
+| `src/tui/` | terminal interface: state (`app.rs`, add dialog in `app/adding.rs`, settings in `app/settings.rs`, VPN lock in `app/vpn.rs`), keys and clicks (`input.rs`), text field (`field.rs`), widgets, modal and theme |
 | `src/tui/view/` | what each screen draws |
 | `src/settings.rs` | saves the upload limit, max active downloads and the VPN lock into `config.toml` and tells a running worker |
+| `src/suggestions.rs` | the `.torrent` files an add dialog offers: those in a folder that are not in the queue |
 | `src/handoff.rs` | manifest of a download that another install left in the quarantine |
 | `src/autostart.rs` | the logon entry (Windows) |
 | `src/links.rs` | registration for magnet links and .torrent files (Windows) |

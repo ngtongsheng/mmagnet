@@ -11,6 +11,7 @@ pub mod links;
 mod registry;
 pub mod safety;
 pub mod settings;
+pub mod suggestions;
 pub mod text;
 pub mod worker;
 

@@ -46,6 +46,7 @@ pub use notify::{Notification, Notifier};
 use queue::{FileState, Job, JobFile, JobState, NewJob, Queue, QueueError, Reached};
 use stall::Activity;
 pub use torrent::Network;
+pub(crate) use torrent::info_hash;
 use torrent::{Line, Metadata, MetadataError, Torrents, parse_magnet};
 use vpn::Vpn;
 pub use vpn::VpnSources;

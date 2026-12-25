@@ -11,7 +11,6 @@ mod input;
 mod modal;
 mod text;
 mod theme;
-mod torrents;
 mod view;
 mod widgets;
 
