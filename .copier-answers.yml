@@ -1,0 +1,22 @@
+# Written by Copier. Do not edit by hand; change an answer with `copier update -d name=value`.
+_commit: v1.2.0
+_src_path: gh:ngtongsheng/project-template
+app: true
+audience: others
+ci_os: ubuntu-latest
+ci_tag_os:
+- windows-latest
+command: mmagnet
+copyright_holder: mmagnet contributors
+copyright_year: 2026
+default_branch: dev
+languages:
+- rust
+- node
+licence: mit-or-apache
+node_dir: app
+project_name: mmagnet
+rust_dir: .
+summary: A torrent client for Windows that keeps every download in quarantine until
+    it has passed four checks.
+visibility: public

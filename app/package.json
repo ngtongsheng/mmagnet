@@ -10,7 +10,6 @@
     "check": "biome check .",
     "check:design": "node scripts/check-design.mjs",
     "screenshots": "node scripts/screenshots.mjs",
-    "screenshots:readme": "node scripts/screenshots.mjs --readme",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "tauri": "tauri"

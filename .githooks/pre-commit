@@ -1,0 +1,5 @@
+#!/bin/sh
+# Secret scan of the staged files. A clone without ~/friday has no scanner and commits as usual.
+scan="$HOME/friday/bin/secret-scan-staged.mjs"
+[ -f "$scan" ] || exit 0
+exec node "$scan"
