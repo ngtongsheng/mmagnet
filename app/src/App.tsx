@@ -1,22 +1,24 @@
 import { useState } from "react";
 import { AppHeader } from "./components/app-header.tsx";
+import { Details } from "./components/details.tsx";
 import { FilterCards } from "./components/filter-cards.tsx";
 import { JobList } from "./components/job-list.tsx";
 import { EmptyArea } from "./design/empty-area.tsx";
 import { Notice } from "./design/notice.tsx";
 import { chosenJob, type Filter, inFilter } from "./job-view.ts";
+import type { SpeedHistory } from "./speed-history.ts";
 import { useQueue } from "./use-queue.ts";
 import "./components/app.css";
 
-export default function App() {
-  const { queue, error } = useQueue();
+export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
+  const { queue, speeds, error } = useQueue(speedsBefore);
   const [filter, setFilter] = useState<Filter>("all");
   const [chosenId, setChosenId] = useState<string>();
 
   const shown = queue?.jobs.filter((job) => inFilter(job, filter)) ?? [];
   // Kept in state, so that the first row stays chosen when the order changes.
-  const chosen = chosenJob(shown, chosenId)?.id;
-  if (queue && chosen !== chosenId) setChosenId(chosen);
+  const job = chosenJob(shown, chosenId);
+  if (queue && job?.id !== chosenId) setChosenId(job?.id);
 
   return (
     <main className="app">
@@ -36,7 +38,14 @@ export default function App() {
             />
           ) : (
             <div className="app-body">
-              <JobList jobs={shown} chosenId={chosen} onPick={setChosenId} />
+              <JobList jobs={shown} chosenId={job?.id} onPick={setChosenId} />
+              {job && (
+                <Details
+                  key={job.id}
+                  job={job}
+                  speeds={speeds.get(job.id)?.map((sample) => sample.bytesPerSecond) ?? []}
+                />
+              )}
             </div>
           )}
         </>

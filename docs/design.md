@@ -25,13 +25,13 @@ Use `var(--name)` outside `app/src/design/`. `light-dark()` holds both themes in
 | Grounds | `--page`, `--surface` (white cards, header buttons), `--neutral` (chosen row, quiet button), `--track` (bar, idle card) |
 | Text | `--ink`, `--ink-soft`, `--ink-inverse` (on an ink ground) |
 | Job states, same in both themes | `--state-downloading`, `--state-checking`, `--state-held`, `--state-done`; on them `--ink-on-state`, `--ink-on-action` |
-| Over a coloured card | `--surface-wash`, `--surface-wash-idle` (thinner in dark), `--curve-fill` |
+| Over a coloured card | `--surface-wash`, `--surface-wash-idle` (thinner in dark), `--curve-fill`, `--divider` |
 | VPN lock | `--connected`, `--disconnected` |
 | Keyboard focus | `--focus-ring` |
 | Type | `--font-app`; `--text-label` 14, `--text-name` 15, `--text-title` 22, `--text-drop` 28, `--text-count` 32, `--text-display` 36 px; `--weight-text` 500, `--weight-action` 600, `--weight-label` 700, `--weight-title` 800 |
 | Corners | `--radius-bar` 4, `--radius-mark` 9, `--radius-graph` 10, `--radius-row` 12, `--radius-group` 14, `--radius-filter` 16, `--radius-card` 20 px, `--radius-pill` |
 | Window layout | `--pad-window` 16, `--pad-window-top` 8, `--size-header` 44, `--width-panel` 380 px |
-| Spacing | `--gap-hair` 2, `--gap-buttons` 6, `--gap-tight` 8, `--gap-wide` 12, `--gap-header` 14 px |
+| Spacing | `--gap-hair` 2, `--gap-text` 5, `--gap-buttons` 6, `--gap-tight` 8, `--gap-wide` 12, `--gap-header` 14, `--gap-card` 16 px |
 | Other | `--opacity-off`, `--motion-slide` (0 ms under reduced motion) |
 
 The sizes of a part stay in its CSS; they become a token when a second file needs them.
@@ -49,7 +49,7 @@ One file per part, its CSS in a file of the same name.
 | Icon of the main screen | `Icon` | `name` (`IconName`, list in `icon.tsx`), `size` |
 | Action with text | `Button` | `tone`: black, white, quiet; `button`'s own, such as `disabled` |
 | Action with only an icon | `IconButton` | `icon`, `label`; `size`: small for the window's buttons |
-| Box that stacks content | `Card` | `tone`: surface (white), wash (box on a coloured card), a job tone (the job's card) |
+| Box that stacks content | `Card` | `tone`: surface (white), wash (box on a coloured card), divided (under a line on a coloured card), a job tone (the job's card) |
 | Title | `Heading` | `level`: page, title (a job's name, wraps), section |
 | How far a download is | `ProgressBar` | `label`, `tone`, `value` 0 to 1 |
 | A sentence about a job | `Notice` | `children`; `title` puts it in a box |

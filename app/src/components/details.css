@@ -1,0 +1,31 @@
+/* Layout of the panel only. Its looks are the parts'. */
+
+.details-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-text);
+}
+
+/* Takes the room between the name and the buttons, and scrolls when it has more to say. */
+.details-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--gap-card);
+  min-height: 0;
+  overflow-y: auto;
+  /* In the text's own colour: the card keeps its ground in both themes, the system's scrollbar would not. */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 30%, transparent) transparent;
+}
+
+/* Nothing is squeezed to make it fit. */
+.details-body > * {
+  flex: none;
+}
+
+.details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-tight);
+}

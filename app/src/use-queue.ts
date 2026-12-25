@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
 import { type Queue, readQueue } from "./api.ts";
+import { recordSpeeds, type SpeedHistory } from "./speed-history.ts";
 
 const PAUSE_MS = 1000;
 
-/** The live queue. After an error the last one stays, and `error` says what is wrong until the next answer. */
-export function useQueue() {
+/**
+ * The live queue and the speeds it has had since the window opened. After an error the last queue stays, and `error`
+ * says what is wrong until the next answer. `before` is for the preview boards, which start with a history.
+ */
+export function useQueue(before: SpeedHistory = new Map()) {
   const [queue, setQueue] = useState<Queue>();
+  const [speeds, setSpeeds] = useState(before);
   const [error, setError] = useState<string>();
 
   useEffect(
@@ -13,6 +18,8 @@ export function useQueue() {
       followQueue(
         readQueue,
         (answer) => {
+          const now = Date.now();
+          setSpeeds((history) => recordSpeeds(history, answer.jobs, now));
           setQueue(answer);
           setError(undefined);
         },
@@ -21,7 +28,7 @@ export function useQueue() {
     [],
   );
 
-  return { queue, error };
+  return { queue, speeds, error };
 }
 
 /** Asks again one pause after each answer, so a slow worker is never asked twice at once. Returns what ends it. */

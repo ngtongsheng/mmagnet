@@ -24,6 +24,7 @@
   /* On the idle ground the dark theme's light text needs a much thinner wash. */
   --surface-wash-idle: light-dark(rgb(255 255 255 / 45%), rgb(255 255 255 / 8%));
   --curve-fill: rgb(22 33 30 / 20%);
+  --divider: rgb(22 33 30 / 22%); /* a line on a coloured card */
 
   /* VPN lock */
   --connected: #1c9a6b;
@@ -61,6 +62,8 @@
   --size-header: 44px;
   --width-panel: 380px;
   --gap-hair: 2px;
+  --gap-text: 5px; /* between a title and the words under it */
+  --gap-card: 16px; /* between the parts of a job's card */
   --gap-buttons: 6px;
   --gap-tight: 8px;
   --gap-wide: 12px;

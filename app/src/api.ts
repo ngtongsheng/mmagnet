@@ -86,6 +86,11 @@ export interface Queue {
 /** Rejects with a sentence for the user. Starts the background worker if none runs. */
 export const readQueue = async (): Promise<Queue> => parseQueue(await invoke("read_queue"));
 
+/** Acts on one job, named by its id. Rejects with a sentence for the user. */
+export const runJobCommand = async (command: "pause_job" | "resume_job" | "open_folder", id: string): Promise<void> => {
+  await invoke(command, { id });
+};
+
 /** Throws if the answer does not have the shape of a queue. */
 export function parseQueue(answer: unknown): Queue {
   const queue = record(answer, "queue");

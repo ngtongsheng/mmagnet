@@ -13,16 +13,23 @@
 }
 
 .ui-card-wash {
-  gap: 5px;
+  gap: var(--gap-text);
   padding: 14px;
   border-radius: var(--radius-group);
   background: var(--tone-wash, var(--surface-wash));
 }
 
+/* The line spans the card it stands in. */
+.ui-card-divided {
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--divider);
+}
+
 .ui-card-job {
   --ring: var(--action);
 
-  gap: 16px;
+  gap: var(--gap-card);
   padding: 20px;
   border-radius: var(--radius-card);
   background: var(--tone-ground);

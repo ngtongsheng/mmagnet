@@ -20,10 +20,11 @@ export function CardStates() {
         <Card tone="surface">A row of the list</Card>
       </State>
       {JOB_TONES.map((tone) => (
-        <State key={tone} name={`${tone}, with a wash box`} width={340}>
+        <State key={tone} name={`${tone}, with a wash box and a divided part`} width={340}>
           <Card tone={tone}>
             <Heading level="title">Tears of Steel</Heading>
             <Card tone="wash">A box on the coloured card</Card>
+            <Card tone="divided">A part under a line</Card>
             <div className="gallery-row">
               <Button tone="black">Open folder</Button>
               <Button tone="white">Delete</Button>

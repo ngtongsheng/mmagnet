@@ -9,6 +9,8 @@ export interface Board {
   filter?: string;
   /** The name of the job whose row to press; else the first row is chosen. */
   job?: string;
+  /** The bytes per second that the first job had before the window opened. */
+  speeds?: number[];
 }
 
 function job(id: number, name: string, changes: Partial<Job>): Job {
@@ -30,7 +32,7 @@ function job(id: number, name: string, changes: Partial<Job>): Job {
   };
 }
 
-const file = (index: number, name: string, size: number, state: "pending" | "released"): JobFile => ({
+const file = (index: number, name: string, size: number, state: "pending" | "clean"): JobFile => ({
   index,
   name,
   size,
@@ -54,13 +56,14 @@ const JOBS: Job[] = [
   job(4, "Big Buck Bunny 1080p", {
     state: "held",
     files: [
-      file(0, "Big Buck Bunny 1080p.mp4", 691e6, "released"),
-      file(1, "Big Buck Bunny.srt", 42e3, "released"),
+      file(0, "Big Buck Bunny 1080p.mp4", 691e6, "clean"),
+      file(1, "Big Buck Bunny.srt", 42e3, "clean"),
       { index: 2, name: "bbb-codec-setup.exe", size: 2e6, state: "held", reason: "not-allowlisted", detail: "exe" },
     ],
   }),
   job(5, "Night of the Living Dead (1968)", {
     cause: "no-complete-copy",
+    waiting: "connected to 3 peers, but none has a complete copy",
     peers: 3,
     progress: progress(2.1e9, 0.34, 0),
   }),
@@ -68,18 +71,26 @@ const JOBS: Job[] = [
     state: "queued",
     paused: true,
     cause: "paused",
+    waiting: "paused until you resume it",
     reached: { doneBytes: 1.775e9, totalBytes: 2.5e9 },
   }),
-  job(7, "archlinux-2026.12.01-x86_64.iso", { state: "queued", cause: "no-slot" }),
+  job(7, "archlinux-2026.12.01-x86_64.iso", {
+    state: "queued",
+    cause: "no-slot",
+    waiting: "waits until another download ends (max_active is 2)",
+  }),
   job(8, "Tears of Steel", {
     state: "done",
-    files: [file(0, "Tears of Steel.mkv", 738e6, "released"), file(1, "Tears of Steel.srt", 38e3, "released")],
+    files: [file(0, "Tears of Steel.mkv", 738e6, "clean"), file(1, "Tears of Steel.srt", 38e3, "clean")],
   }),
   job(9, "librivox-moby-dick-64kb", { state: "done" }),
 ];
 
 const LOCKED: Queue["vpn"] = { adapter: "WireGuard", state: "locked" };
 const QUEUE: Queue = { jobs: JOBS, vpn: LOCKED };
+
+/** The curve on the pictures, without its last point: that is the speed of the first answer. */
+const SPEEDS = [0, 2.4, 5.76, 7.44, 8.04, 7.2, 9.12, 9.72, 8.76, 10.56, 10.2, 11.16, 10.44].map((mb) => mb * 1e6);
 
 /** Many jobs with names of 150 characters: nothing may overflow. */
 const CROWD: Job[] = Array.from({ length: 200 }, (_, at) => {
@@ -88,8 +99,8 @@ const CROWD: Job[] = Array.from({ length: 200 }, (_, at) => {
 });
 
 export const BOARDS: Record<string, Board> = {
-  Main: { queue: QUEUE },
-  MainDark: { queue: QUEUE, dark: true },
+  Main: { queue: QUEUE, speeds: SPEEDS },
+  MainDark: { queue: QUEUE, dark: true, speeds: SPEEDS },
   Checking: { queue: QUEUE, job: "debian-13.2.0-amd64-DVD-1.iso" },
   Held: { queue: QUEUE, filter: "Held" },
   HeldDark: { queue: QUEUE, filter: "Held", dark: true },

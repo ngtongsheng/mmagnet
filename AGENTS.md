@@ -22,11 +22,13 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `src/links.rs` | registration for magnet links and .torrent files (Windows) |
 | `src/registry.rs` | per-user registry changes and hidden PowerShell, for `autostart`, `links` and notifications |
 | `src/main.rs` | the `rsmagnet` binary; `rsmagnet worker` runs the background worker |
-| `app/src/` | the page of the desktop app: `api.ts` (commands, and a check of every answer), `use-queue.ts` (asks once a second) |
+| `app/src/` | the page of the desktop app: `api.ts` (commands, and a check of every answer), `use-queue.ts` (asks once a second), what a row and the panel say (`job-view.ts`, `details-view.ts`), the marks of the gate's checks (`checkpoint.ts`), the speeds of the last five minutes (`speed-history.ts`) |
+| `app/src/components/` | the screen, composed from parts: header, filter cards, list, details panel; CSS there is layout only |
+| `app/src/preview/` | the window with a mocked backend, one board for each picture (`app/preview.html`, for `pnpm --dir app screenshots <folder>`) |
 | `app/src/design/` | tokens and the parts every screen is made of; rules in `docs/design.md` |
 | `app/src/gallery/` | every part in every state, light and dark (`app/gallery.html`, dev only) |
 | `app/scripts/check-design.mjs` | fails on colours, fonts, sizes, raw controls and copies of parts outside `design/` |
-| `app/src-tauri/` | the window: `queue_snapshot.rs` (what the page gets of the queue), `worker_link.rs` (one kept connection to the worker). With the argument `worker` its program runs the background worker |
+| `app/src-tauri/` | the window: `queue_snapshot.rs` (what the page gets of the queue), `worker_link.rs` (one kept connection to the worker), `job_commands.rs` (pause, resume, open folder, by job id), `delivered_folder.rs` (which folder that opens). With the argument `worker` its program runs the background worker |
 | `vendor/` | patched copy of five rqbit crates; origin, patches and update steps in `vendor/PATCHES.md` |
 | `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs. On Windows it ends with `check-app.sh` |
 | `scripts/check-app.sh` | the same for the app, and Biome, the design check, TypeScript, Vitest and the page's build; needs Node 24 and pnpm |

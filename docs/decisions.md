@@ -339,3 +339,15 @@ a detection in a changed or localised format can never be released as `unscanned
   the running program with that argument, so the app needs no installed command. Whoever starts first runs the worker, and
   the other connects to it.
 - The page gets no paths of delivered files, only that a file is there.
+
+## 2026-12-25 · loop 12 · details panel
+- A check says Passed only when that is known. A done job with a file that the user released shows no checkpoint: that
+  file did not pass, and the queue does not say which check it failed.
+- A download that does not move shows the worker's own sentence under the short text, so it is shorter than on the
+  board: the worker says nothing about the missing bytes or what happens next. A job that the user paused shows the
+  board's sentence.
+- "Open folder" takes the path from the worker's queue, opens a folder only and never a file, and is called from Rust.
+  The opener plugin is not registered, so the page has none of its commands.
+- Pause, resume and open folder use a connection of their own: a pause answers only once the transfer has ended, and the
+  kept connection carries the queue.
+- A held threat offers no "Release anyway", and a file that is gone offers no action at all.

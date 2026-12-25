@@ -8,7 +8,7 @@
   padding: var(--pad-window-top) var(--pad-window) var(--pad-window);
 }
 
-/* The list, and the room for the chosen job beside it. */
+/* The list, and the chosen job beside it. */
 .app-body {
   display: grid;
   flex: 1;

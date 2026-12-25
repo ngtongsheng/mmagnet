@@ -1,0 +1,39 @@
+// The chosen job: what it is, what happens to it, and what can be done with it. The middle scrolls; the name and the
+// buttons stay in view.
+
+import type { Job } from "../api.ts";
+import { Card } from "../design/card.tsx";
+import { Figure } from "../design/figure.tsx";
+import { Heading } from "../design/heading.tsx";
+import { Notice } from "../design/notice.tsx";
+import { SpeedCurve } from "../design/speed-curve.tsx";
+import { jobDetails } from "../details-view.ts";
+import { DetailsActions } from "./details-actions.tsx";
+import { DetailsChecks } from "./details-checks.tsx";
+import "./details.css";
+
+interface DetailsProps {
+  job: Job;
+  /** Bytes per second over the last five minutes, oldest first. */
+  speeds: number[];
+}
+
+export function Details({ job, speeds }: DetailsProps) {
+  const view = jobDetails(job);
+  return (
+    <Card tone={view.tone}>
+      <div className="details-head">
+        <Heading level="title">{view.name}</Heading>
+        {view.summary && <span>{view.summary}</span>}
+      </div>
+      <div className="details-body">
+        {view.figure && <Figure {...view.figure} />}
+        {view.curve && <SpeedCurve samples={speeds} />}
+        <DetailsChecks job={job} title={view.checksTitle} />
+        {view.status && <Notice title={view.status.title}>{view.status.sentence}</Notice>}
+        {view.problem && <Notice>{view.problem}</Notice>}
+      </div>
+      <DetailsActions jobId={job.id} actions={view.actions} />
+    </Card>
+  );
+}

@@ -126,7 +126,7 @@ fn read(link: &WorkerLink) -> Result<QueueSnapshot, String> {
     Ok(QueueSnapshot::new(jobs, network))
 }
 
-const UNEXPECTED: &str = "the background worker gave an unexpected answer";
+pub(crate) const UNEXPECTED: &str = "the background worker gave an unexpected answer";
 
 fn ask(link: &WorkerLink, request: &Request) -> Result<Response, String> {
     link.request(request)
@@ -135,7 +135,7 @@ fn ask(link: &WorkerLink, request: &Request) -> Result<Response, String> {
 }
 
 /// Programs report problems over several lines.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     printable(&text.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 

@@ -16,11 +16,19 @@ if (!root) throw new Error("preview.html has no #root element");
 // The app follows Windows; a board fixes its theme.
 document.documentElement.style.colorScheme = board.dark ? "dark" : "light";
 mockWindows("main");
-mockIPC((command) => (command === "read_queue" ? board.queue : null));
+// Answers twice, once for each mount of the strict mode, and then no more: a board stands still.
+let answers = 2;
+mockIPC((command) => {
+  if (command !== "read_queue") return null;
+  return answers-- > 0 ? board.queue : new Promise(() => {});
+});
+
+const speeds = board.speeds ?? [];
+const samples = speeds.map((bytesPerSecond, at) => ({ at: Date.now() - (speeds.length - at) * 1000, bytesPerSecond }));
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <App speedsBefore={new Map([[board.queue.jobs[0]?.id ?? "", samples]])} />
   </StrictMode>,
 );
 
