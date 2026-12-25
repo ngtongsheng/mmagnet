@@ -1,0 +1,19 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-wide);
+  box-sizing: border-box;
+  height: 100vh;
+  overflow: hidden;
+  padding: var(--pad-window-top) var(--pad-window) var(--pad-window);
+}
+
+/* The list, and the room for the chosen job beside it. */
+.app-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) var(--width-panel);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--gap-wide);
+  min-height: 0;
+}

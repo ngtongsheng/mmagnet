@@ -9,6 +9,7 @@
     "build": "tsc -b && vite build",
     "check": "biome check .",
     "check:design": "node scripts/check-design.mjs",
+    "screenshots": "node scripts/screenshots.mjs",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "tauri": "tauri"
