@@ -1,6 +1,6 @@
 # Handoff format
 
-How a second rsmagnet install on the same PC (Linux, in a dual boot) hands finished downloads to Windows. Both use
+How a second mmagnet install on the same PC (Linux, in a dual boot) hands finished downloads to Windows. Both use
 the same quarantine folder, never at the same time. Each keeps its own queue on its own disk. Code: `src/handoff.rs`.
 
 ## Layout
@@ -32,7 +32,7 @@ the same quarantine folder, never at the same time. Each keeps its own queue on 
 
 A folder without `handoff.json` still belongs to its writer. The reader leaves it alone, also in `clean`.
 
-## Reader (`rsmagnet sweep`)
+## Reader (`mmagnet sweep`)
 Nothing in the folder is trusted, and results of checks made by the writer are not part of the format. A job is
 rejected as a whole, with nothing moved, if:
 - the version is unknown, or the manifest is damaged or too large;

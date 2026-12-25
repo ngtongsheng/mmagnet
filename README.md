@@ -1,11 +1,11 @@
-# rsmagnet
+# mmagnet
 
-rsmagnet is a torrent client for Windows, with a command line and a terminal interface. Every download lands in
+mmagnet is a torrent client for Windows, with a command line and a terminal interface. Every download lands in
 a quarantine folder first. A file leaves quarantine only when it is on the extension allowlist, has a file type
 that matches its extension, passes a Microsoft Defender scan, and can be marked with the Mark of the Web. Files
 that fail stay in quarantine and are shown as held.
 
-rsmagnet is Windows-first. The background worker does not start on Linux yet.
+mmagnet is Windows-first. The background worker does not start on Linux yet.
 
 ## Install
 
@@ -17,38 +17,42 @@ cargo install --path .
 
 The build downloads a prebuilt ONNX Runtime for the Magika file-type model.
 
-To update, run the same command with rsmagnet closed. Windows does not replace a program that is running, and the
+To update, run the same command with mmagnet closed. Windows does not replace a program that is running, and the
 background worker stays for a minute after its last download and client. If you rename the running program out of the
 way instead, the old worker exits as soon as no job is active, and the new one takes over. Until then it can refuse
 requests from the new program.
+
+The program was called rsmagnet until 2026-12-25. mmagnet does not read its settings, queue or quarantine, so run
+`rsmagnet links disable` and `rsmagnet autostart disable` with the old program before enabling them in mmagnet, and
+set a VPN lock again.
 
 ## Use
 
 Replace the placeholders with a magnet link or a .torrent path.
 
 ```
-rsmagnet ls <source>                 # list the files, numbered from 0; no download
-rsmagnet add <source> --files 0,2    # queue files by number; without --files, every allowlisted file
-rsmagnet status                      # all jobs
-rsmagnet status <job id>             # one job and its files
-rsmagnet pause <job id>              # stop a download for now; it keeps its data
-rsmagnet resume <job id>             # go on where it stopped
-rsmagnet cancel <job id>             # stop a job; its data stays in quarantine until clean
-rsmagnet delete <job id>             # remove one job and its quarantine data, for good
-rsmagnet delete <job id> --downloads # also move its delivered files to the Recycle Bin
-rsmagnet delete <job id> --torrent   # also move the .torrent file it was added from to the Recycle Bin
-rsmagnet clean                       # delete ended jobs, held files included
-rsmagnet sweep                       # check downloads another install left in quarantine
-rsmagnet config                      # show the upload limit and the number of downloads at once
-rsmagnet config set <key> <value>    # change upload_limit_kbps or max_active
-rsmagnet autostart status            # enable, disable or show the logon sweep
-rsmagnet links enable                # open clicked magnet links and .torrent files; also disable, status
-rsmagnet vpn                         # show the VPN lock
-rsmagnet vpn list                    # network adapters it can name
-rsmagnet vpn lock "<name>"           # all traffic through that adapter, or none
-rsmagnet vpn unlock                  # use the normal connection again
-rsmagnet vpn check                   # ask a public service which address it sees
-rsmagnet tui                         # terminal interface
+mmagnet ls <source>                 # list the files, numbered from 0; no download
+mmagnet add <source> --files 0,2    # queue files by number; without --files, every allowlisted file
+mmagnet status                      # all jobs
+mmagnet status <job id>             # one job and its files
+mmagnet pause <job id>              # stop a download for now; it keeps its data
+mmagnet resume <job id>             # go on where it stopped
+mmagnet cancel <job id>             # stop a job; its data stays in quarantine until clean
+mmagnet delete <job id>             # remove one job and its quarantine data, for good
+mmagnet delete <job id> --downloads # also move its delivered files to the Recycle Bin
+mmagnet delete <job id> --torrent   # also move the .torrent file it was added from to the Recycle Bin
+mmagnet clean                       # delete ended jobs, held files included
+mmagnet sweep                       # check downloads another install left in quarantine
+mmagnet config                      # show the upload limit and the number of downloads at once
+mmagnet config set <key> <value>    # change upload_limit_kbps or max_active
+mmagnet autostart status            # enable, disable or show the logon sweep
+mmagnet links enable                # open clicked magnet links and .torrent files; also disable, status
+mmagnet vpn                         # show the VPN lock
+mmagnet vpn list                    # network adapters it can name
+mmagnet vpn lock "<name>"           # all traffic through that adapter, or none
+mmagnet vpn unlock                  # use the normal connection again
+mmagnet vpn check                   # ask a public service which address it sees
+mmagnet tui                         # terminal interface
 ```
 
 Add `--json` after any command for one JSON document on stdout, errors included. The background worker starts
@@ -68,7 +72,7 @@ saved setting, or it is too old to pause. `vpn check` exits 1 for every verdict 
 
 ### Terminal interface
 
-`rsmagnet tui` shows the queue. Closing it stops no download. It needs a window of at least 60x20.
+`mmagnet tui` shows the queue. Closing it stops no download. It needs a window of at least 60x20.
 
 - Add a torrent, then tick files and folders in a tree. Files marked "will be held" are not on the allowlist. The add
   dialog lists the `.torrent` files of your Downloads folder (top level only), newest first, so a downloaded one needs
@@ -103,30 +107,30 @@ it opened is thrown away. To select text, hold `Shift` while dragging.
 
 ## Magnet links and .torrent files
 
-`rsmagnet links enable` makes a click on a magnet link, or a double click on a .torrent file, open rsmagnet in a
+`mmagnet links enable` makes a click on a magnet link, or a double click on a .torrent file, open mmagnet in a
 terminal window on the file picker. Nothing is downloaded or queued until you confirm there. Keys and clicks are
 ignored for the first second, so typing that was meant for another window confirms nothing.
 
-To show the files of a magnet link, rsmagnet asks peers for the list. This happens at the click, before you confirm,
+To show the files of a magnet link, mmagnet asks peers for the list. This happens at the click, before you confirm,
 so peers and the trackers in the link see your address then (see VPN lock).
 
 It registers the program that runs the command, for your account only and without admin rights, under
-`HKCU\Software`: `Classes\rsmagnet.magnet`, `Classes\rsmagnet.torrent`, `rsmagnet\Capabilities`, one value in
+`HKCU\Software`: `Classes\mmagnet.magnet`, `Classes\mmagnet.torrent`, `mmagnet\Capabilities`, one value in
 `RegisteredApplications`, and `Classes\magnet` and `Classes\.torrent` if no program has them. Another program's
-registration stays; then choose rsmagnet under Settings, Apps, Default apps. Windows may ask once which app to use,
-and a browser asks whether it may open rsmagnet.
+registration stays; then choose mmagnet under Settings, Apps, Default apps. Windows may ask once which app to use,
+and a browser asks whether it may open mmagnet.
 
-`rsmagnet links status` shows what is registered and `rsmagnet links disable` removes it. After moving the program,
+`mmagnet links status` shows what is registered and `mmagnet links disable` removes it. After moving the program,
 enable again.
 
 ## Web seeds
 
 Many torrents name web servers that offer the same files over http or https ("web seeds", BEP 19): `url-list` in a
-.torrent file, `ws=` in a magnet link. rsmagnet downloads from them alongside peers, also when no peer is there, from
+.torrent file, `ws=` in a magnet link. mmagnet downloads from them alongside peers, also when no peer is there, from
 at most 4 of one torrent at a time. There is nothing to set.
 
 - The server sees your IP address and which parts of which files you ask for.
-- The torrent decides which server that is. rsmagnet asks public addresses only, redirects included, never this PC or
+- The torrent decides which server that is. mmagnet asks public addresses only, redirects included, never this PC or
   your local network. A redirect from https to http is not followed.
 - Every piece is checked against the torrent's hashes, as with peers. A web seed that sends 2 wrong pieces is not asked
   again while the download runs.
@@ -146,19 +150,19 @@ complete copy, or the connected ones send nothing, and for a torrent with web se
 
 The background worker shows a Windows notification when a job is done, holds files back, fails or is rejected, when a
 full disk pauses it, and when the VPN lock stops downloads (at most once in 5 minutes). A click on it does nothing.
-To turn them off, use Windows Settings, System, Notifications, rsmagnet. Before the first one, the worker writes
-rsmagnet's name under `HKCU\Software\Classes\AppUserModelId\rsmagnet`.
+To turn them off, use Windows Settings, System, Notifications, mmagnet. Before the first one, the worker writes
+mmagnet's name under `HKCU\Software\Classes\AppUserModelId\mmagnet`.
 
 ## VPN lock
 
-While the lock is on, all rsmagnet traffic (peers, metadata, DHT, trackers, web seeds and DNS) leaves through one
+While the lock is on, all mmagnet traffic (peers, metadata, DHT, trackers, web seeds and DNS) leaves through one
 network adapter or not at all. It is off by default and works on Windows only. Connect your VPN, then pick its adapter in the terminal
 interface (`v`) or on the command line:
 
 ```
-rsmagnet vpn list
-rsmagnet vpn lock "<name>"
-rsmagnet vpn check
+mmagnet vpn list
+mmagnet vpn lock "<name>"
+mmagnet vpn check
 ```
 
 Both take effect at once, also for running downloads. Turning the lock off asks first in the terminal interface.
@@ -169,7 +173,7 @@ How downloads wait:
   magnet link cannot be fetched. Jobs continue by themselves when the adapter is back, after a check of the data on
   disk. There is no fallback to another connection.
 - Names are looked up at the DNS servers that Windows lists for the adapter. If it lists none, no name resolves and
-  rsmagnet says so.
+  mmagnet says so.
 - IPv6 is used only if the adapter has an IPv6 address. HTTP trackers are asked over IPv4 if the adapter has it, else
   over IPv6.
 - An adapter with "weak host send" turned on is refused.
@@ -179,8 +183,8 @@ What the lock does not do:
 - It cannot tell whether the adapter is a VPN. Locked to your normal adapter, it hides nothing.
 - A VPN that is connected but passes no traffic only makes downloads stall. Run the check to see that.
 - A VPN that gives its adapter another name, for example per server, needs a new choice.
-- It limits what rsmagnet sends. Incoming UDP is not limited (`docs/debt.md`).
-- It covers rsmagnet's own traffic only, not Windows, Defender or your browser. A .torrent file that you open from a
+- It limits what mmagnet sends. Incoming UDP is not limited (`docs/debt.md`).
+- It covers mmagnet's own traffic only, not Windows, Defender or your browser. A .torrent file that you open from a
   network share is read by Windows over your normal connection.
 - A change of `config.toml` by hand applies when the background worker next starts.
 - A background worker from before an update does not know the lock: `vpn lock` says so and exits 5.
@@ -193,36 +197,36 @@ different addresses), `exposed` (the same one), `unknown` (no other adapter to c
 
 ## Configuration
 
-The config file is `%APPDATA%\rsmagnet\config.toml`. Every key is optional. An unknown key or a bad value is an error.
+The config file is `%APPDATA%\mmagnet\config.toml`. Every key is optional. An unknown key or a bad value is an error.
 
 | Key | Default | Notes |
 |---|---|---|
-| `quarantine_dir` | `%LOCALAPPDATA%\rsmagnet\quarantine` | Absolute. Each job downloads into its own folder here. |
-| `output_dir` | `<Downloads>\rsmagnet` | Absolute. Passed files land in `<output_dir>\<torrent name>\`. Must not contain, or be inside, the quarantine. |
+| `quarantine_dir` | `%LOCALAPPDATA%\mmagnet\quarantine` | Absolute. Each job downloads into its own folder here. |
+| `output_dir` | `<Downloads>\mmagnet` | Absolute. Passed files land in `<output_dir>\<torrent name>\`. Must not contain, or be inside, the quarantine. |
 | `allowlist` | `["mkv", "mp4", "avi", "srt", "ass"]` | Extensions without the dot. |
 | `upload_limit_kbps` | `100` | At least 16. |
 | `max_active` | `2` | Jobs downloading at once. At least 1. |
 | `vpn_adapter` | absent: no lock | The adapter's name exactly as Windows shows it. See VPN lock. |
 
-`upload_limit_kbps` (KiB/s; there is no unlimited) and `max_active` can be changed from rsmagnet, in two ways:
+`upload_limit_kbps` (KiB/s; there is no unlimited) and `max_active` can be changed from mmagnet, in two ways:
 
 - the terminal interface: `s` or the Settings button in the queue, then Save;
-- the command line: `rsmagnet config set upload_limit_kbps 200` or `rsmagnet config set max_active 3`.
+- the command line: `mmagnet config set upload_limit_kbps 200` or `mmagnet config set max_active 3`.
 
 Either way only that value changes in `config.toml`, comments and layout stay, and a running worker takes it at once,
 also for running downloads. A higher `max_active` starts queued jobs; a lower one stops none and only delays the next.
 A file that is invalid is not written to. If the file was saved but the running worker did not take the values, for
-example because it is from an older version, rsmagnet says so (exit code 5 on the command line).
+example because it is from an older version, mmagnet says so (exit code 5 on the command line).
 
 Edits by hand, to any key, apply when the background worker next starts. It exits 60 s after its last client if no job
-is unfinished; an open terminal interface is a client. Saving either of the two settings from rsmagnet also sends the
+is unfinished; an open terminal interface is a client. Saving either of the two settings from mmagnet also sends the
 running worker what the file holds for the other one.
 
-The worker's queue, DHT table and lock live in `%LOCALAPPDATA%\rsmagnet\state`. This is not a config key.
+The worker's queue, DHT table and lock live in `%LOCALAPPDATA%\mmagnet\state`. This is not a config key.
 
 ## Legal use
 
-Only download what you have the right to download. rsmagnet does not check what a torrent contains.
+Only download what you have the right to download. mmagnet does not check what a torrent contains.
 
 ## Threat model
 
@@ -242,23 +246,23 @@ What a hostile torrent, peer, tracker or DHT node can do is limited:
 - Trackers, web seeds, redirects, peers and DHT nodes at addresses that are not public are never contacted: this PC,
   your local network and other special ranges. There is no setting for it. Under the VPN lock the DNS servers of its adapter are
   asked, private ones too: Windows names them, not a torrent.
-- No port is opened, so nothing can connect to rsmagnet from outside.
+- No port is opened, so nothing can connect to mmagnet from outside.
 - A crash inside the BitTorrent code fails that torrent or request, not the background worker.
 
-Links from websites (after `links enable`): a website chooses the text that Windows passes to rsmagnet. Windows
-starts rsmagnet directly, with no shell in between. Only one magnet link without quotes or control characters, or the
+Links from websites (after `links enable`): a website chooses the text that Windows passes to mmagnet. Windows
+starts mmagnet directly, with no shell in between. Only one magnet link without quotes or control characters, or the
 full path of a .torrent file, is taken; anything else only shows an error. Nothing is queued without your confirmation.
 
 What it does not protect against:
-- Your IP address is visible to the peers, trackers and web seeds you connect to, unless you lock rsmagnet to a working
+- Your IP address is visible to the peers, trackers and web seeds you connect to, unless you lock mmagnet to a working
   VPN. The
   lock is not a VPN itself and gives no anonymity (see VPN lock for its limits).
 - Your router's public address, and home devices with public IPv6 addresses, count as public. Without the VPN lock,
   tracker and web seed names are looked up by your system's DNS resolver.
-- A torrent can make rsmagnet ask any public web server for a path it chooses, as a web seed or a tracker.
+- A torrent can make mmagnet ask any public web server for a path it chooses, as a web seed or a tracker.
 - The background worker runs with your full rights, the BitTorrent code included. A bug there that lets a peer run code
   could read and change your files (`docs/debt.md`).
-- A link you let your browser open makes rsmagnet contact peers and the trackers it names before you confirm anything.
+- A link you let your browser open makes mmagnet contact peers and the trackers it names before you confirm anything.
 - A file that passes every check can still be a valid video or subtitle that exploits a bug in the player that opens it.
 - Antivirus misses things. A clean scan means no known threat was found, not that a file is safe.
 - A local process or agent with shell access can move files out of quarantine. The TUI-only release is a rule of the
@@ -270,7 +274,7 @@ What it does not protect against:
 `bash scripts/check.sh` runs format, clippy and tests. CI runs it on Windows and Linux.
 See `AGENTS.md` for the code layout.
 
-`scripts/benchmark.ps1` (Windows) measures download time, memory and CPU time of rsmagnet and qBittorrent, over
+`scripts/benchmark.ps1` (Windows) measures download time, memory and CPU time of mmagnet and qBittorrent, over
 loopback only, also with peers that pause, stay silent or break off (`difficult`):
 
 ```

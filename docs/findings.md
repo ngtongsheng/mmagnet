@@ -1,3 +1,5 @@
+rsmagnet was the name until 2026-12-25.
+
 # Task 01 spike: librqbit and Magika on Windows
 
 Run 2026-12-22 on Windows 11, Rust stable 1.100.1 (msvc). librqbit 9.1.0, magika 1.1.0, ort 2.0.0-rc.12.

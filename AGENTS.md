@@ -1,7 +1,7 @@
-# rsmagnet
+# mmagnet
 
 Windows-first Rust torrent client. Downloads land in quarantine and only allowlisted files that pass path,
-file-type and Defender checks reach the user's Downloads folder. Root crate: lib + bin `rsmagnet`. Second workspace
+file-type and Defender checks reach the user's Downloads folder. Root crate: lib + bin `mmagnet`. Second workspace
 member: `app/src-tauri`, the desktop window Magnet (Tauri 2, React), built on Windows only.
 Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: `docs/decisions.md`. Shortcuts:
 `docs/debt.md`. Format of downloads handed over by another install: `docs/handoff.md`.
@@ -12,7 +12,7 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `src/lib.rs` | library modules |
 | `src/worker/` | background worker: queue, downloads, delete (`delete.rs`), file choice (`selection.rs`), HTTP client for trackers and web seeds (`http.rs`), VPN lock (`vpn.rs`, its route and names in `route.rs` and `names.rs`, leak check in `leak_check.rs`), pause and resume (`pause.rs`), why a job does not move (`stall.rs`), Windows notifications (`notify.rs`), panic containment (`panic.rs`), and the IPC types and client that CLI and TUI use |
 | `src/safety/` | checks on data from strangers: file paths, allowlist, which addresses may be contacted (`addresses.rs`) |
-| `src/cli/` | command line: arguments and output, `rsmagnet vpn` in `vpn.rs`, what `open` accepts in `open.rs` |
+| `src/cli/` | command line: arguments and output, `mmagnet vpn` in `vpn.rs`, what `open` accepts in `open.rs` |
 | `src/tui/` | terminal interface: state (`app.rs`, add dialog in `app/adding.rs`, settings in `app/settings.rs`, VPN lock in `app/vpn.rs`), keys and clicks (`input.rs`), text field (`field.rs`), widgets, modal and theme |
 | `src/tui/view/` | what each screen draws |
 | `src/settings.rs` | saves the upload limit, max active downloads and the VPN lock into `config.toml` and tells a running worker |
@@ -21,7 +21,7 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `src/autostart.rs` | the logon entry (Windows) |
 | `src/links.rs` | registration for magnet links and .torrent files (Windows) |
 | `src/registry.rs` | per-user registry changes and hidden PowerShell, for `autostart`, `links` and notifications |
-| `src/main.rs` | the `rsmagnet` binary; `rsmagnet worker` runs the background worker |
+| `src/main.rs` | the `mmagnet` binary; `mmagnet worker` runs the background worker |
 | `app/src/` | the page of the desktop app: `api.ts` (commands, and a check of every answer), `use-queue.ts` (asks once a second), what a row and the panel say (`job-view.ts`, `details-view.ts`), the marks of the gate's checks (`checkpoint.ts`), the speeds of the last five minutes (`speed-history.ts`) |
 | `app/src/components/` | the screen, composed from parts: header, filter cards, list, details panel; CSS there is layout only |
 | `app/src/preview/` | the window with a mocked backend, one board for each picture (`app/preview.html`, for `pnpm --dir app screenshots <folder>`) |
@@ -32,23 +32,23 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `vendor/` | patched copy of five rqbit crates; origin, patches and update steps in `vendor/PATCHES.md` |
 | `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs. On Windows it ends with `check-app.sh` |
 | `scripts/check-app.sh` | the same for the app, and Biome, the design check, TypeScript, Vitest and the page's build; needs Node 24 and pnpm |
-| `scripts/benchmark.ps1` | speed, memory and CPU time against an unpacked, never installed qBittorrent, loopback only; its rsmagnet side is `tests/speed.rs` |
-| `scripts/benchmark-swarm.ps1` | download time against qBittorrent on real, legal torrents; its rsmagnet side is `tests/speed/swarm.rs` |
+| `scripts/benchmark.ps1` | speed, memory and CPU time against an unpacked, never installed qBittorrent, loopback only; its mmagnet side is `tests/speed.rs` |
+| `scripts/benchmark-swarm.ps1` | download time against qBittorrent on real, legal torrents; its mmagnet side is `tests/speed/swarm.rs` |
 | `scripts/benchmark-common.ps1` | what both benchmark scripts share: fetching, running and removing qBittorrent |
 | `tests/difficult_peers.rs` | the worker against peers that pause, stay silent or reset; the peers are in `tests/speed/difficult.rs` |
 | `deny.toml` | allowed licences and sources, ignored advisories; CI runs `cargo deny --workspace check`, `.github/workflows/audit.yml` looks for advisories daily |
-| `skills/rsmagnet/SKILL.md` | agent skill: how an assistant drives the CLI with `--json` and what it must never do |
+| `skills/mmagnet/SKILL.md` | agent skill: how an assistant drives the CLI with `--json` and what it must never do |
 | `README.md` | install, use, configuration, threat model, licence |
 | `LICENSE-MIT`, `LICENSE-APACHE` | licence texts: MIT OR Apache-2.0 |
 
 ## App
 - Read `docs/design.md` before any change in `app/`. A new look goes into `app/src/design/` and the gallery first.
 - `pnpm --dir app gallery` shows the parts; `pnpm --dir app check:design` checks that screens use them.
-- `pnpm --dir app tauri dev` opens the window, `pnpm --dir app tauri build` makes `target/release/rsmagnet-app.exe`.
-- Both use the real queue. Set `RSMAGNET_HOME` to a temporary folder to get a queue and a worker of its own.
-- Plain `cargo` commands mean the root crate; add `-p rsmagnet-app` for the window. It embeds `app/dist`, so build the page first.
+- `pnpm --dir app tauri dev` opens the window, `pnpm --dir app tauri build` makes `target/release/mmagnet-app.exe`.
+- Both use the real queue. Set `MMAGNET_HOME` to a temporary folder to get a queue and a worker of its own.
+- Plain `cargo` commands mean the root crate; add `-p mmagnet-app` for the window. It embeds `app/dist`, so build the page first.
 - A worker started from `target/` locks that program until about a minute after the last client closed.
-- Names and messages go through `rsmagnet::text::printable` before the page gets them. After a change of
+- Names and messages go through `mmagnet::text::printable` before the page gets them. After a change of
   `queue_snapshot.rs` update `api.ts` and `queue-sample.json`; tests on both sides read the sample.
 
 ## Rules

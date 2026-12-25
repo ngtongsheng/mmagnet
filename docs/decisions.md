@@ -33,14 +33,14 @@ a detection in a changed or localised format can never be released as `unscanned
   know is always held as `type-mismatch`.
 
 ## 2026-12-22 · task 04 · how the worker is started and reached
-- Rust's `Command::spawn` lets a child inherit every inheritable handle, so a program that captures `rsmagnet`'s output
+- Rust's `Command::spawn` lets a child inherit every inheritable handle, so a program that captures `mmagnet`'s output
   would hang until the worker exits (measured: 6 s for a 6 s child). `CommandExt::inherit_handles` is unstable and
   `unsafe` is forbidden, so the worker is started with PowerShell's `Start-Process`, which costs about 0.3 s.
 - The pipe admits its owner and SYSTEM only. A worker started from an elevated terminal is therefore out of reach for
   normal ones until it exits.
 - A lock file in the state folder decides which worker is the only one. A new worker waits 5 s for it, in case the old one
   is just exiting.
-- The queue, DHT table and lock live in `%LOCALAPPDATA%\rsmagnet\state` (`Config::state_dir`, not a config key).
+- The queue, DHT table and lock live in `%LOCALAPPDATA%\mmagnet\state` (`Config::state_dir`, not a config key).
 
 ## 2026-12-22 · task 04 · how jobs behave
 - A job downloads into `<quarantine>/<job id>/files/`. The id is random and never reuses an existing folder.
@@ -118,7 +118,7 @@ a detection in a changed or localised format can never be released as `unscanned
   Enter opens the typed text if there is any, else the selected file, with the newest selected when the dialog opens.
   Listing files is all that opening does, so nothing downloads by a stray key.
 - The selection is dimmed to its mark while Enter would not open it.
-- With `RSMAGNET_HOME` set, the list reads `<home>/Downloads`, so tests never list the user's own files.
+- With `MMAGNET_HOME` set, the list reads `<home>/Downloads`, so tests never list the user's own files.
 
 ## 2026-12-23 · loop 4 · the text field
 - Left, Right, Home, End, Delete and Backspace work at the caret. While a button has the focus, Left and Right move
@@ -133,7 +133,7 @@ a detection in a changed or localised format can never be released as `unscanned
 - The CLI needs `delete <id> --torrent`. It is off by default, so scripts and agents never remove a user file by
   surprise.
 - The path of the .torrent file is saved at add, from the TUI and the CLI. There is no box for a magnet link, a job
-  added by an older version, or a file that is already gone. rsmagnet does not search for a matching file.
+  added by an older version, or a file that is already gone. mmagnet does not search for a matching file.
 - Only the recorded file goes, only if its bytes still equal the job's saved copy, never a link, never a permanent
   delete, and not if another job records the same file. Otherwise it is left alone and reported.
 - If the Recycle Bin refuses the file, the job is kept, as for delivered files. Nothing is checked in advance.
@@ -149,7 +149,7 @@ a detection in a changed or localised format can never be released as `unscanned
 - Unfinished jobs still keep the old worker, so an update never interrupts a download or a check.
 
 ## 2026-12-23 · loop 6 · changing settings
-- Only `upload_limit_kbps` and `max_active` can be changed from rsmagnet: plain numbers that are safe to change while
+- Only `upload_limit_kbps` and `max_active` can be changed from mmagnet: plain numbers that are safe to change while
   downloads run. Download limit, folders and allowlist stay hand edits.
 - Both the TUI (Settings, `s`) and the CLI (`config`, `config set`) change them. Keys are named as in `config.toml`.
 - A change applies at once, also to running downloads. Raising `max_active` starts queued jobs; lowering it stops
@@ -274,20 +274,20 @@ a detection in a changed or localised format can never be released as `unscanned
   job and event; none for a cancelled job, for releasing the last held file, or if one cannot be shown.
 - A held job that is checked again is remembered by a marker file in its quarantine folder, so the queue format does
   not change. A second VPN loss within 5 minutes is not told.
-- `tauri-winrt-notification`, with an app id of our own written to `HKCU`, so Windows names rsmagnet and can turn its
+- `tauri-winrt-notification`, with an app id of our own written to `HKCU`, so Windows names mmagnet and can turn its
   notifications off. No setting of our own.
-- None with `RSMAGNET_HOME` set, and none on Linux.
+- None with `MMAGNET_HOME` set, and none on Linux.
 - A notification only informs: a click would need a COM server.
 
 ## 2026-12-23 · loop 9 · opening a clicked link or file
 - The registered command is `"<program>" open -- "%1"`, started by Windows directly, without `cmd`, PowerShell or
-  `wt`. rsmagnet is a console program, so Windows opens the terminal window.
+  `wt`. mmagnet is a console program, so Windows opens the terminal window.
 - `open` takes exactly one argument: a `magnet:` link without quotes or control characters, or the absolute path of a
   .torrent file. More than one argument means the link broke out of its quotes.
 - A refused argument opens the window with the reason; the queue is still read for the screen behind it.
 - A .torrent file on a network share is accepted, because only a file can have such a path, not a magnet link.
 - Nothing is queued before the user confirms on the file picker, and input is ignored until it has been up for 1 s.
-- `rsmagnet links enable|disable|status`, per user. It never replaces another program's registration, and a default
+- `mmagnet links enable|disable|status`, per user. It never replaces another program's registration, and a default
   app chosen in Settings wins.
 
 ## 2026-12-23 · loop 10 · web seeds
@@ -335,7 +335,7 @@ a detection in a changed or localised format can never be released as `unscanned
 - One Cargo workspace. `app/src-tauri` is a member, but the default member is the root crate alone, so `check.sh` and the
   Linux CI job mean what they meant. A workspace of its own would need a second lock file and the engine's patches again.
 - cargo-deny checks the root crate only unless it gets `--workspace`, so CI and the audit pass that.
-- The app's program is also a worker: `rsmagnet-app.exe worker` does what `rsmagnet worker` does. `worker::connect` starts
+- The app's program is also a worker: `mmagnet-app.exe worker` does what `mmagnet worker` does. `worker::connect` starts
   the running program with that argument, so the app needs no installed command. Whoever starts first runs the worker, and
   the other connects to it.
 - The page gets no paths of delivered files, only that a file is there.
@@ -351,3 +351,10 @@ a detection in a changed or localised format can never be released as `unscanned
 - Pause, resume and open folder use a connection of their own: a pause answers only once the transfer has ended, and the
   kept connection carries the queue.
 - A held threat offers no "Release anyway", and a file that is gone offers no action at all.
+
+## 2026-12-25 · loop 19 · renamed from rsmagnet to mmagnet
+- Everything typed is `mmagnet`: the command, the repository, the crates (`mmagnet`, `mmagnet-app`), the config, data
+  and output folders, and the `MMAGNET_*` variables.
+- No code for the old names and no migration of settings or queue. The old folders stay where they are.
+- The app stays Magnet, with the identifier `io.github.ngtongsheng.magnet`. The engine crates in `vendor/` keep their
+  names.
