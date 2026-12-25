@@ -54,10 +54,10 @@ One file per part, its CSS in a file of the same name.
 | Action with only an icon | `IconButton` | `icon`, `label`; `size`: small for the window's buttons |
 | Box that stacks content | `Card` | `tone`: surface (white), wash (box on a coloured card), divided (under a line on a coloured card), a job tone (the job's card) |
 | Title | `Heading` | `level`: page, title (a job's name, wraps), section |
-| How far a download is | `ProgressBar` | `label`, `tone`, `value` 0 to 1 |
-| A sentence about a job | `Notice` | `children`; `title` puts it in a box |
+| How far a download is | `ProgressBar` | `label`, `tone`, `value` 0 to 1; without it, waiting |
+| A sentence about a job | `Notice` | `children`; `title` puts it in a box; `tone`: soft |
 | What holds everything up | `NoticeBar` | `icon`, `title`, `text`, `label` and `onPick` of its action, `disabled` |
-| A question or form over the window | `Dialog` | `title`, `size`: small 520, medium 560, large 600, xlarge 620 px; `onClose` (Escape), `locked`, `children`, `actions` |
+| A question or form over the window | `Dialog` | `title`, `size`: small 520, medium 560, large 600, xlarge 620 px; `onClose` (Escape), `locked`, `children`, `note` (left of the buttons), `actions` |
 | A job's state as a square | `StateIcon` | `tone`; `icon`: list while waiting, close when over |
 | Filter over the list | `FilterCard` | `label`, `count`, `tone` (idle is the white card for All), `icon`, `on`, `onPick` |
 | A job in the list | `JobRow` | `name`, `tone`, `icon`, `text`, `strong`, `time`, `progress`, `selected`, `onPick` |
@@ -66,7 +66,10 @@ One file per part, its CSS in a file of the same name.
 | The gate's checks | `Checkpoint` | `steps`: `name`, `state` (open, running, passed, failed), `word` |
 | Files with sizes | `FileList` | `files`: `name` (unique in a job), `size` as text |
 | State of the VPN lock | `StatusLine` | `tone`: connected, disconnected, off; `text` |
-| The list with nothing in it | `EmptyArea` | `title`, `hint` |
+| The list with nothing in it | `EmptyArea` | `label`, `title`, `hint`, `onPick` (a click anywhere) |
+| A line of text | `TextField` | `label`, `value`, `placeholder`, `onChange` (without it read-only), `onEnter`, `focused` |
+| One of a list to choose | `PickRow` | `icon`, `name`, `text` at the right, `selected`, `onPick` |
+| A file to tick | `TickRow` | `name`, `badge`, `size` as text, `on`, `onFlip` |
 
 Not parts: `base.css` (page ground, font, focus ring; each part imports it), `class-names.ts`, `job-tone.ts`,
 `speed-curve-path.ts`.
@@ -74,7 +77,7 @@ Not parts: `base.css` (page ground, font, focus ring; each part imports it), `cl
 ## Adding a part
 1. Write `app/src/design/<name>.tsx` with `<name>.css`. Export one capitalised component, classes `ui-<name>`. Import
    `base.css`. Colours, fonts and shared sizes come from tokens.
-2. Add every state to a file of `app/src/gallery/` (`controls`, `boxes`, `jobs`) and register it in
+2. Add every state to a file of `app/src/gallery/` (`controls`, `boxes`, `jobs`, `fields`) and register it in
    `app/src/gallery/parts.ts`.
 3. Run `pnpm --dir app test`: `parts.test.ts` fails when a part exported from `design/` has no gallery section, or a
    section has no part.

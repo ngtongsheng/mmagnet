@@ -59,6 +59,11 @@ export function HeadingStates() {
 export function NoticeStates() {
   return (
     <States>
+      <State name="soft, on white" width={340}>
+        <Card tone="surface">
+          <Notice tone="soft">Asking peers for the list, 12 seconds so far. Nothing is downloaded yet.</Notice>
+        </Card>
+      </State>
       {JOB_TONES.map((tone) => (
         <State key={tone} name={tone} width={340}>
           <Card tone={tone}>
@@ -159,8 +164,10 @@ export function EmptyAreaStates() {
   return (
     <div className="gallery-tall">
       <EmptyArea
-        title="Paste a link or drop a file"
+        label="Add a download"
+        title="Paste a magnet link or the path of a .torrent file"
         hint="Files are checked before they reach your Downloads folder."
+        onPick={() => {}}
       />
     </div>
   );

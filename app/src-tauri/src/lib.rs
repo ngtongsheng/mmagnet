@@ -1,17 +1,27 @@
 //! Magnet: the desktop window. A client of the background worker, like the CLI and the TUI.
 
+mod add_commands;
 mod delivered_folder;
+mod file_choice;
 mod job_commands;
 pub mod queue_snapshot;
 pub mod worker_link;
 
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
+        // The Browse button's file dialog, opened from here. The page gets none of its commands.
+        .plugin(tauri_plugin_dialog::init())
+        .manage(add_commands::OpenPreview::default())
         .invoke_handler(tauri::generate_handler![
             queue_snapshot::read_queue,
             job_commands::pause_job,
             job_commands::resume_job,
             job_commands::open_folder,
+            add_commands::list_suggestions,
+            add_commands::open_preview,
+            add_commands::add_job,
+            file_choice::job_files,
+            file_choice::select_files,
         ])
         .run(tauri::generate_context!())
 }

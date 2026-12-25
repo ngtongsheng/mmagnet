@@ -1,4 +1,5 @@
-//! What the panel's buttons ask for. A command takes a job's id and nothing else: the page never sends a path.
+//! What the panel's buttons ask for. A command takes a job's id and nothing else: the page never sends a path. The
+//! other commands reach the worker through the same helpers.
 
 use mmagnet::config::Config;
 use mmagnet::worker::ipc::{Request, Response};
@@ -42,10 +43,10 @@ pub async fn open_folder(id: String) -> Result<(), String> {
 }
 
 /// Off the main thread, because it blocks. The error is a sentence for the user.
-async fn run(
+pub(crate) async fn run<T: Send + 'static>(
     failed: &str,
-    work: impl FnOnce() -> Result<(), String> + Send + 'static,
-) -> Result<(), String> {
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(work)
         .await
         .map_err(|e| e.to_string())
@@ -53,12 +54,12 @@ async fn run(
         .map_err(|problem| format!("{failed}: {}", one_line(&problem)))
 }
 
-fn load() -> Result<Config, String> {
+pub(crate) fn load() -> Result<Config, String> {
     Config::load().map_err(|e| e.to_string())
 }
 
 /// Over a connection of its own, which starts a worker if none runs.
-fn send(config: &Config, request: &Request) -> Result<Response, String> {
+pub(crate) fn send(config: &Config, request: &Request) -> Result<Response, String> {
     let reply = mmagnet::worker::connect(config)
         .and_then(|mut client| client.request(request))
         .map_err(|e| e.to_string())?;

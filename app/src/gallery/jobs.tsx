@@ -39,6 +39,9 @@ export function ProgressBarStates() {
           </State>
         )),
       )}
+      <State name="no value: waiting" width={340}>
+        <ProgressBar label="Waiting" tone="downloading" />
+      </State>
     </States>
   );
 }

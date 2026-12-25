@@ -1,0 +1,54 @@
+.ui-pick-row {
+  display: grid;
+  flex: none;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: var(--gap-wide);
+  align-items: center;
+  width: 100%;
+  height: 48px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  text-align: left;
+}
+
+/* Inside the row, so that a scroll box does not cut the ring off. */
+.ui-pick-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.ui-pick-row[aria-current="true"] {
+  background: var(--neutral);
+}
+
+.ui-pick-row-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-mark);
+  background: var(--neutral);
+}
+
+.ui-pick-row[aria-current="true"] .ui-pick-row-mark {
+  background: var(--state-downloading);
+  color: var(--ink-on-state);
+}
+
+.ui-pick-row-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-name);
+  font-weight: var(--weight-text);
+}
+
+.ui-pick-row[aria-current="true"] .ui-pick-row-name {
+  font-weight: var(--weight-label);
+}
+
+.ui-pick-row-text {
+  color: var(--ink-soft);
+  white-space: nowrap;
+}

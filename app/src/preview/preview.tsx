@@ -5,7 +5,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "../App.tsx";
-import { BOARDS } from "./boards.ts";
+import { BOARDS, PREVIEW, SUGGESTIONS } from "./boards.ts";
 
 const name = new URLSearchParams(window.location.search).get("board") ?? "Main";
 const board = BOARDS[name];
@@ -21,6 +21,9 @@ mockWindows("main");
 let answers = 2;
 let failures = board.stopped ? 1 : 0;
 mockIPC((command) => {
+  if (command === "list_suggestions") return SUGGESTIONS;
+  // The list of a magnet link never arrives: that board shows the wait.
+  if (command === "open_preview") return board.add === "loading" ? new Promise(() => {}) : PREVIEW;
   if (command !== "read_queue") return null;
   if (answers-- > 0) return board.queue;
   if (failures-- > 0) return Promise.reject({ kind: "worker", message: "Cannot read the queue: it stopped" });
@@ -68,8 +71,49 @@ function chooseRow(job: string) {
   });
 }
 
-const { filter, job, stopped } = board;
-if (stopped) completeWhen(the("dialog[open]"));
+const button = (label: string) => () =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (button) => button.textContent === label && !button.disabled,
+  );
+const text = (selector: string, part: string) => () => {
+  const element = the(selector)();
+  return element?.textContent?.includes(part) ? element : null;
+};
+
+/** Types into a field the way a user would: React listens to the input event, not to the value. */
+function type(field: HTMLElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, value);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** Opens the Add dialog and goes as far in it as the board shows. */
+function openAdd(state: NonNullable<typeof board.add>) {
+  whenThere(row(board.queue.jobs[0]?.name ?? ""), () => {
+    button("Add")()?.click();
+    whenThere(the(".ui-pick-row"), () => {
+      if (state === "start") return completeWhen(the(".ui-pick-row"));
+      if (state === "files") {
+        button("Next")()?.click();
+        return completeWhen(the(".ui-tick-row"));
+      }
+      const field = the(".ui-text-field")();
+      if (field) type(field, "magnet:?xt=urn:btih:88594aaacbde40ef3e25…");
+      whenThere(button("Next"), (next) => {
+        next.click();
+        whenThere(the(".ui-progress:indeterminate"), () => {
+          // The picture shows a wait of 12 seconds.
+          const now = Date.now;
+          Date.now = () => now() + 12_000;
+          completeWhen(text("dialog", "12 seconds"));
+        });
+      });
+    });
+  });
+}
+
+const { filter, job, stopped, add } = board;
+if (add) openAdd(add);
+else if (stopped) completeWhen(the("dialog[open]"));
 else if (filter) {
   whenThere(filterCard(filter), (card) => {
     card.click();

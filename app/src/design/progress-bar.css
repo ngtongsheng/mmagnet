@@ -20,6 +20,30 @@
   background: transparent;
 }
 
+/* Without a value the track's inner box is the piece that wanders; it stands still under reduced motion. */
+.ui-progress:indeterminate::-webkit-progress-bar {
+  width: 36%;
+  margin-left: 28%;
+  border-radius: var(--radius-bar);
+  background: var(--state-downloading);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-progress:indeterminate::-webkit-progress-bar {
+    animation: ui-progress-wander 1.4s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes ui-progress-wander {
+  from {
+    margin-left: 0;
+  }
+
+  to {
+    margin-left: 64%;
+  }
+}
+
 .ui-progress::-webkit-progress-value {
   border-radius: var(--radius-bar);
   background: var(--progress-fill);

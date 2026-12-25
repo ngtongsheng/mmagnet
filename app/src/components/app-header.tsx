@@ -15,8 +15,8 @@ function VpnLine({ vpn }: { vpn: Vpn }) {
   return <StatusLine tone="disconnected" text={`VPN lock on${adapter} not connected`} />;
 }
 
-/** Without `vpn` while the worker has not answered yet. */
-export function AppHeader({ vpn }: { vpn?: Vpn }) {
+/** Without `vpn` while the worker has not answered yet, and without `onAdd` while there is no queue to add to. */
+export function AppHeader({ vpn, onAdd }: { vpn?: Vpn; onAdd?: () => void }) {
   return (
     <header className="app-header" data-tauri-drag-region="deep">
       <Heading level="page">Magnet</Heading>
@@ -26,7 +26,7 @@ export function AppHeader({ vpn }: { vpn?: Vpn }) {
         <IconButton icon="shield" label="VPN lock" disabled />
         <IconButton icon="settings" label="Settings" disabled />
       </div>
-      <Button tone="black" disabled>
+      <Button tone="black" onClick={onAdd} disabled={!onAdd}>
         Add
       </Button>
       <div className="app-header-window">

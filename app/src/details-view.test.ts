@@ -99,8 +99,9 @@ describe("jobDetails", () => {
   });
 
   it.each([
-    ["Pause (pause_job), Files, Delete", {}],
-    ["Resume (resume_job), Files, Delete", { state: "queued", paused: true }],
+    ["Pause (pause_job), Files (files), Delete", {}],
+    ["Resume (resume_job), Files (files), Delete", { state: "queued", paused: true }],
+    ["Pause (pause_job), Files, Delete", { state: "fetching" }],
     ["Files", { state: "checking" }],
     ["Open folder (open_folder), Delete", { state: "done", files: [file(1, "clean")] }],
     ["Delete", { state: "held", files: [HELD] }],

@@ -4,6 +4,11 @@
   overflow-wrap: anywhere;
 }
 
+.ui-notice-soft {
+  color: var(--ink-soft);
+  font-size: var(--text-label);
+}
+
 .ui-notice-title {
   font-size: var(--text-name);
   font-weight: var(--weight-label);

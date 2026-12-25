@@ -1,7 +1,7 @@
 // The chosen job: what it is, what happens to it, and what can be done with it. The middle scrolls; the name and the
 // buttons stay in view.
 
-import type { Job } from "../api.ts";
+import type { Job, JobChoice } from "../api.ts";
 import { Card } from "../design/card.tsx";
 import { Figure } from "../design/figure.tsx";
 import { Heading } from "../design/heading.tsx";
@@ -16,9 +16,11 @@ interface DetailsProps {
   job: Job;
   /** Bytes per second over the last five minutes, oldest first. */
   speeds: number[];
+  /** Opens the choice of files. */
+  onFiles: (id: string, choice: JobChoice) => void;
 }
 
-export function Details({ job, speeds }: DetailsProps) {
+export function Details({ job, speeds, onFiles }: DetailsProps) {
   const view = jobDetails(job);
   return (
     <Card tone={view.tone}>
@@ -33,7 +35,7 @@ export function Details({ job, speeds }: DetailsProps) {
         {view.status && <Notice title={view.status.title}>{view.status.sentence}</Notice>}
         {view.problem && <Notice>{view.problem}</Notice>}
       </div>
-      <DetailsActions jobId={job.id} actions={view.actions} />
+      <DetailsActions jobId={job.id} actions={view.actions} onFiles={onFiles} />
     </Card>
   );
 }

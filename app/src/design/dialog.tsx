@@ -14,11 +14,13 @@ interface DialogProps {
   /** While something goes on that closing would not stop: Escape does nothing. */
   locked?: boolean;
   children: ReactNode;
+  /** A few words at the left of the buttons, such as a sum. */
+  note?: string;
   /** The buttons of the bottom row, the main one last. */
   actions: ReactNode;
 }
 
-export function Dialog({ title, size, onClose, locked, children, actions }: DialogProps) {
+export function Dialog({ title, size, onClose, locked, children, note, actions }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -48,7 +50,10 @@ export function Dialog({ title, size, onClose, locked, children, actions }: Dial
     >
       <Heading level="title">{title}</Heading>
       <div className="ui-dialog-body">{children}</div>
-      <div className="ui-dialog-actions">{actions}</div>
+      <div className="ui-dialog-actions">
+        {note && <span className="ui-dialog-note">{note}</span>}
+        {actions}
+      </div>
     </dialog>
   );
 }

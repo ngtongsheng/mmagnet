@@ -6,7 +6,7 @@ import { formatSize, formatSpeed, jobRow } from "./job-view.ts";
 export interface JobAction {
   label: string;
   /** Left out: the feature comes later, and the button cannot act. */
-  command?: "pause_job" | "resume_job" | "open_folder";
+  command?: "pause_job" | "resume_job" | "open_folder" | "files";
 }
 
 const OVER = { rejected: "Rejected", failed: "Failed", cancelled: "Cancelled" } as const;
@@ -101,7 +101,8 @@ function actions(job: Job): JobAction[] {
     default:
       return [
         job.paused ? { label: "Resume", command: "resume_job" } : { label: "Pause", command: "pause_job" },
-        { label: "Files" },
+        // The worker changes the choice of a job that waits or downloads.
+        { label: "Files", command: job.state === "fetching" ? undefined : "files" },
         remove,
       ];
   }

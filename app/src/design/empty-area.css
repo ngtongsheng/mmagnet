@@ -1,9 +1,21 @@
-.ui-empty-area.ui-card-surface {
+.ui-empty-area {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--gap-header);
+  min-height: 0;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--surface);
   text-align: center;
+  cursor: pointer;
+}
+
+.ui-empty-area:focus-visible {
+  outline-offset: -2px;
 }
 
 .ui-empty-area-mark {
@@ -16,15 +28,13 @@
   color: var(--ink-on-state);
 }
 
-.ui-empty-area h2 {
-  margin: 0;
+.ui-empty-area-title {
   font-size: var(--text-drop);
   font-weight: var(--weight-title);
   letter-spacing: -0.02em;
 }
 
-.ui-empty-area p {
-  margin: 0;
+.ui-empty-area-hint {
   color: var(--ink-soft);
   font-size: var(--text-name);
 }

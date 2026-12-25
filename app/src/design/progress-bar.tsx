@@ -9,8 +9,8 @@ interface ProgressBarProps {
   label: string;
   /** `idle` has a softer fill. */
   tone: JobTone;
-  /** 0 to 1. */
-  value: number;
+  /** 0 to 1. Left out: it is not known how long this takes, and a piece of the bar wanders. */
+  value?: number;
 }
 
 export function ProgressBar({ label, tone, value }: ProgressBarProps) {

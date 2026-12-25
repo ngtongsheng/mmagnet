@@ -1,0 +1,235 @@
+//! What the add dialog asks for. The page sends what the user typed, a suggestion's name or "browse", and gets the file
+//! list with a token. The torrent and the path of its file stay here.
+
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use mmagnet::config::{Config, downloads_dir};
+use mmagnet::suggestions;
+use mmagnet::text::printable;
+use mmagnet::worker::ipc::{Request, Response, Source};
+use serde::{Deserialize, Serialize};
+use tauri::{State, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::file_choice::{Offer, offer};
+use crate::job_commands::{load, run, send};
+use crate::queue_snapshot::UNEXPECTED;
+
+#[derive(Debug, Serialize)]
+pub struct Suggestion {
+    name: String,
+    /// Seconds since the file was written.
+    age: u64,
+}
+
+/// What to open: `{ typed }`, `{ suggestion }` or `{ browse: null }`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Choice {
+    Typed(String),
+    /// The name of a listed file.
+    Suggestion(String),
+    Browse(()),
+}
+
+#[derive(Debug, Serialize)]
+pub struct PreviewAnswer {
+    token: u64,
+    #[serde(flatten)]
+    offer: Offer,
+}
+
+/// The torrent that the open file picker is about. Only the newest request's one is kept, so an answer that comes late
+/// replaces nothing, and an old token adds nothing.
+#[derive(Debug, Default)]
+pub struct OpenPreview(Mutex<Kept>);
+
+#[derive(Debug, Default)]
+struct Kept {
+    newest: u64,
+    torrent: Option<(Source, Option<PathBuf>)>,
+}
+
+impl OpenPreview {
+    fn begin(&self) -> u64 {
+        let mut kept = self.kept();
+        kept.newest += 1;
+        kept.torrent = None;
+        kept.newest
+    }
+
+    fn keep(&self, token: u64, source: Source, origin: Option<PathBuf>) {
+        let mut kept = self.kept();
+        if kept.newest == token {
+            kept.torrent = Some((source, origin));
+        }
+    }
+
+    fn add_request(&self, token: u64, files: Vec<usize>) -> Result<Request, String> {
+        let kept = self.kept();
+        let (source, origin) = kept
+            .torrent
+            .as_ref()
+            .filter(|_| kept.newest == token)
+            .ok_or("this file list is out of date, open the torrent again")?;
+        Ok(Request::Add {
+            source: source.clone(),
+            files: Some(files),
+            origin: origin.clone(),
+        })
+    }
+
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        // Every change is a single assignment, so a panic elsewhere leaves nothing half done.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The .torrent files of the Downloads folder that are not in the queue, newest first.
+#[tauri::command]
+pub async fn list_suggestions() -> Result<Vec<Suggestion>, String> {
+    run("Cannot read the Downloads folder", || {
+        let queued = queued(&load()?)?;
+        Ok(downloads_dir()
+            .map(|folder| suggestions_in(&folder, &queued))
+            .unwrap_or_default())
+    })
+    .await
+}
+
+/// Lists the files of a torrent. `None`: the user closed the file dialog without a choice. A magnet link can take up
+/// to a minute, over a connection of its own.
+#[tauri::command]
+pub async fn open_preview(
+    window: WebviewWindow,
+    open: State<'_, OpenPreview>,
+    choice: Choice,
+) -> Result<Option<PreviewAnswer>, String> {
+    let token = open.begin();
+    let found = run("Cannot list the files", move || {
+        let config = load()?;
+        let Some(path) = chosen_path(&config, choice, &window)? else {
+            return Ok(None);
+        };
+        let source = read_source(&path)?;
+        let origin = source.origin(&path);
+        let request = Request::Preview {
+            source: source.clone(),
+        };
+        let Response::Preview(preview) = send(&config, &request)? else {
+            return Err(UNEXPECTED.to_owned());
+        };
+        Ok(Some((source, origin, offer(preview, &config))))
+    })
+    .await?;
+    Ok(found.map(|(source, origin, offer)| {
+        open.keep(token, source, origin);
+        PreviewAnswer { token, offer }
+    }))
+}
+
+/// Adds the torrent of the open file list; the answer is the new job's id.
+#[tauri::command]
+pub async fn add_job(
+    open: State<'_, OpenPreview>,
+    token: u64,
+    files: Vec<usize>,
+) -> Result<String, String> {
+    let request = open.add_request(token, files);
+    run("Cannot add", move || {
+        let Response::Added { id } = send(&load()?, &request?)? else {
+            return Err(UNEXPECTED.to_owned());
+        };
+        Ok(id)
+    })
+    .await
+}
+
+/// The info hashes of the queue.
+fn queued(config: &Config) -> Result<Vec<String>, String> {
+    let Response::Jobs(jobs) = send(config, &Request::List)? else {
+        return Err(UNEXPECTED.to_owned());
+    };
+    Ok(jobs
+        .into_iter()
+        .map(|status| status.job.info_hash)
+        .collect())
+}
+
+fn scan(folder: &Path, queued: &[String]) -> Vec<PathBuf> {
+    let queued: HashSet<&str> = queued.iter().map(String::as_str).collect();
+    suggestions::scan(folder, &queued)
+}
+
+fn shown_name(path: &Path) -> String {
+    printable(&path.file_name().unwrap_or_default().to_string_lossy())
+}
+
+fn suggestions_in(folder: &Path, queued: &[String]) -> Vec<Suggestion> {
+    let age = |path: &Path| {
+        let written = fs::metadata(path).and_then(|metadata| metadata.modified());
+        // A time in the future counts as now.
+        written.ok()?.elapsed().ok().map(|age| age.as_secs())
+    };
+    scan(folder, queued)
+        .iter()
+        .map(|path| Suggestion {
+            name: shown_name(path),
+            age: age(path).unwrap_or(0),
+        })
+        .collect()
+}
+
+/// The file of a suggestion. Only a name from a fresh scan is taken, so the page cannot name any other file.
+fn suggestion_path(folder: &Path, queued: &[String], name: &str) -> Result<PathBuf, String> {
+    scan(folder, queued)
+        .into_iter()
+        .find(|path| shown_name(path) == name)
+        .ok_or_else(|| "that file is not in the Downloads folder any more".to_owned())
+}
+
+/// What `Source::read` takes: a magnet link or a path. `None` if the file dialog was closed.
+fn chosen_path(
+    config: &Config,
+    choice: Choice,
+    window: &WebviewWindow,
+) -> Result<Option<PathBuf>, String> {
+    match choice {
+        Choice::Typed(typed) => Ok(Some(typed_path(&typed)?)),
+        Choice::Suggestion(name) => {
+            let folder = downloads_dir().ok_or("there is no Downloads folder")?;
+            suggestion_path(&folder, &queued(config)?, &name).map(Some)
+        }
+        Choice::Browse(()) => window
+            .dialog()
+            .file()
+            .add_filter("Torrent files", &["torrent"])
+            .set_parent(window)
+            .blocking_pick_file()
+            .map(|file| file.into_path().map_err(|e| e.to_string()))
+            .transpose(),
+    }
+}
+
+fn typed_path(typed: &str) -> Result<PathBuf, String> {
+    // Explorer's "Copy as path" puts quotes around it.
+    let text = typed.trim().trim_matches('"').trim();
+    if text.is_empty() {
+        return Err("type a magnet link or the path of a .torrent file".to_owned());
+    }
+    Ok(PathBuf::from(text))
+}
+
+/// As `Source::read`, but the error names the file without its folders: the page gets no path.
+fn read_source(path: &Path) -> Result<Source, String> {
+    Source::read(path).map_err(|problem| match path.file_name() {
+        Some(name) => problem.replacen(&path.display().to_string(), &name.to_string_lossy(), 1),
+        None => problem,
+    })
+}
+
+#[cfg(test)]
+mod tests;

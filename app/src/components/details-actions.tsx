@@ -1,22 +1,41 @@
 // The buttons at the bottom of the panel. A command that fails says why above them.
 
-import { useState } from "react";
-import { runJobCommand } from "../api.ts";
+import { useEffect, useRef, useState } from "react";
+import { type JobChoice, jobFiles, problemText, runJobCommand } from "../api.ts";
 import { Button } from "../design/button.tsx";
 import { Notice } from "../design/notice.tsx";
 import type { JobAction } from "../details-view.ts";
 
-export function DetailsActions({ jobId, actions }: { jobId: string; actions: JobAction[] }) {
+interface DetailsActionsProps {
+  jobId: string;
+  actions: JobAction[];
+  onFiles: (id: string, choice: JobChoice) => void;
+}
+
+export function DetailsActions({ jobId, actions, onFiles }: DetailsActionsProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // Another job may be chosen before the file list arrives; then no dialog opens.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   const run = async (command: NonNullable<JobAction["command"]>) => {
     setBusy(true);
     setError(undefined);
     try {
-      await runJobCommand(command, jobId);
+      if (command === "files") {
+        const choice = await jobFiles(jobId);
+        if (here.current) onFiles(jobId, choice);
+      } else {
+        await runJobCommand(command, jobId);
+      }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(problemText(reason));
     }
     setBusy(false);
   };
@@ -29,10 +48,10 @@ export function DetailsActions({ jobId, actions }: { jobId: string; actions: Job
         </div>
       )}
       <div className="details-actions">
-        {actions.map(({ label, command }) => (
+        {actions.map(({ label, command }, at) => (
           <Button
             key={label}
-            tone={command ? "black" : "white"}
+            tone={command && at === 0 ? "black" : "white"}
             disabled={!command || busy}
             onClick={command && (() => run(command))}
           >

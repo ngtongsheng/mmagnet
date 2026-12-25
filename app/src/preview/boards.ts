@@ -1,6 +1,6 @@
 // What the mocked backend holds for each board: the jobs and values on the design pictures.
 
-import type { Job, JobFile, Queue } from "../api.ts";
+import type { Job, JobFile, Preview, Queue, Suggestion } from "../api.ts";
 
 export interface Board {
   queue: Queue;
@@ -13,6 +13,8 @@ export interface Board {
   job?: string;
   /** The bytes per second that the first job had before the window opened. */
   speeds?: number[];
+  /** Which state of the Add dialog to open: itself, the wait for a magnet link's files, or the choice of files. */
+  add?: "start" | "loading" | "files";
 }
 
 function job(id: number, name: string, changes: Partial<Job>): Job {
@@ -100,6 +102,27 @@ const CROWD: Job[] = Array.from({ length: 200 }, (_, at) => {
   return { ...from, id: String(at), name: `${at} ${"Unbroken_name_from_a_stranger.".repeat(5)}`.slice(0, 150) };
 });
 
+/** Seconds from a day of December 2026 until now, so that its date reads the same on any day. */
+const sinceDecember = (day: number) => Math.round((Date.now() - new Date(2026, 11, day, 12).getTime()) / 1000);
+
+export const SUGGESTIONS: Suggestion[] = [
+  { name: "cosmos-laundromat.torrent", age: 2 * 60 },
+  { name: "opensuse-leap-16.torrent", age: 24 * 3600 },
+  { name: "spring-open-movie.torrent", age: sinceDecember(12) },
+];
+
+export const PREVIEW: Preview = {
+  token: 1,
+  name: "Big Buck Bunny 1080p",
+  files: [
+    { index: 0, name: "Big Buck Bunny 1080p.mp4", size: 691.4e6, allowlisted: true },
+    { index: 1, name: "Big Buck Bunny.srt", size: 42e3, allowlisted: true },
+    { index: 2, name: "poster.jpg", size: 310e3, allowlisted: false },
+    { index: 3, name: "bbb-codec-setup.exe", size: 4.1e6, allowlisted: false },
+  ],
+  freeBytes: 412e9,
+};
+
 export const BOARDS: Record<string, Board> = {
   Main: { queue: QUEUE, speeds: SPEEDS },
   MainDark: { queue: QUEUE, dark: true, speeds: SPEEDS },
@@ -110,6 +133,9 @@ export const BOARDS: Record<string, Board> = {
   Paused: { queue: QUEUE, job: "fedora-workstation-43.iso" },
   Stalled: { queue: QUEUE, job: "Night of the Living Dead (1968)" },
   Empty: { queue: { jobs: [], vpn: LOCKED } },
+  Add: { queue: QUEUE, speeds: SPEEDS, add: "start" },
+  Loading: { queue: QUEUE, speeds: SPEEDS, add: "loading" },
+  Files: { queue: QUEUE, speeds: SPEEDS, add: "files" },
   Worker: { queue: QUEUE, speeds: SPEEDS, stopped: true },
   Crowded: { queue: { jobs: CROWD, vpn: LOCKED } },
 };

@@ -1,0 +1,23 @@
+.ui-text-field {
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  height: 52px;
+  padding: 0 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-name);
+  text-overflow: ellipsis;
+}
+
+.ui-text-field::placeholder {
+  color: var(--ink-soft);
+}
+
+/* The field has its border and its caret; a ring round them says nothing more. */
+.ui-text-field:focus-visible {
+  outline: none;
+}

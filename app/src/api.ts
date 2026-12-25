@@ -99,7 +99,96 @@ export function parseReadError(reason: unknown): ReadError {
     const { kind, message } = reason;
     if ((kind === "worker" || kind === "other") && typeof message === "string") return { kind, message };
   }
-  return { kind: "other", message: reason instanceof Error ? reason.message : String(reason) };
+  return { kind: "other", message: problemText(reason) };
+}
+
+export interface Suggestion {
+  name: string;
+  /** Seconds since the file was written. */
+  age: number;
+}
+
+export interface OfferedFile {
+  index: number;
+  /** From a stranger, with its folders inside the torrent. */
+  name: string;
+  size: number;
+  /** A file that is not is held in quarantine until released. */
+  allowlisted: boolean;
+}
+
+/** A torrent's files, to choose from. */
+export interface Offer {
+  name: string;
+  files: OfferedFile[];
+  /** Room where downloads go, if the disk says. */
+  freeBytes: number | null;
+}
+
+/** The file list of a torrent that is about to be added; `token` stands for it. */
+export interface Preview extends Offer {
+  token: number;
+}
+
+export interface JobChoice extends Offer {
+  /** The `index` of each picked file. */
+  picked: number[];
+}
+
+/** What to open: typed text, a listed file, or one from the system's file dialog. The page never has a path of its own. */
+export type Choice = { typed: string } | { suggestion: string } | { browse: null };
+
+export const listSuggestions = async (): Promise<Suggestion[]> => parseSuggestions(await invoke("list_suggestions"));
+
+/** Null if the file dialog was closed without a choice. */
+export const openPreview = async (choice: Choice): Promise<Preview | null> =>
+  parsePreview(await invoke("open_preview", { choice }));
+
+/** Adds the torrent of a preview and gives the new job's id. */
+export const addJob = async (token: number, files: number[]): Promise<string> =>
+  text(await invoke("add_job", { token, files }), "id");
+
+export const jobFiles = async (id: string): Promise<JobChoice> => parseJobChoice(await invoke("job_files", { id }));
+
+export const selectFiles = async (id: string, files: number[]): Promise<void> => {
+  await invoke("select_files", { id, files });
+};
+
+/** The sentence in what a command rejected with. */
+export const problemText = (reason: unknown): string => (reason instanceof Error ? reason.message : String(reason));
+
+export function parseSuggestions(answer: unknown): Suggestion[] {
+  return list(answer, "suggestions", (value) => {
+    const suggestion = record(value, "suggestion");
+    return { name: text(suggestion.name, "name"), age: number(suggestion.age, "age") };
+  });
+}
+
+export function parsePreview(answer: unknown): Preview | null {
+  if (answer === null) return null;
+  return { ...parseOffer(answer), token: number(record(answer, "preview").token, "token") };
+}
+
+export function parseJobChoice(answer: unknown): JobChoice {
+  const { picked } = record(answer, "choice");
+  return { ...parseOffer(answer), picked: list(picked, "picked", (index) => number(index, "picked")) };
+}
+
+function parseOffer(answer: unknown): Offer {
+  const offer = record(answer, "offer");
+  return {
+    name: text(offer.name, "name"),
+    files: list(offer.files, "files", (value) => {
+      const file = record(value, "file");
+      return {
+        index: number(file.index, "index"),
+        name: text(file.name, "file name"),
+        size: number(file.size, "size"),
+        allowlisted: flag(file.allowlisted, "allowlisted"),
+      };
+    }),
+    freeBytes: optional(offer.freeBytes, "freeBytes", number),
+  };
 }
 
 /** Acts on one job, named by its id. Rejects with a sentence for the user. */
@@ -169,7 +258,7 @@ function parseVpn(value: unknown): Vpn {
 }
 
 function unreadable(field: string): Error {
-  return new Error(`The answer about the queue cannot be read: "${field}" is wrong.`);
+  return new Error(`The answer of the app cannot be read: "${field}" is wrong.`);
 }
 
 function record(value: unknown, field: string): Partial<Record<string, unknown>> {

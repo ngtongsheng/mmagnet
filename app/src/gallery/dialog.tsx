@@ -12,6 +12,7 @@ const STATES = [
   { name: "large", size: "large" },
   { name: "xlarge", size: "xlarge" },
   { name: "locked: Escape does nothing", size: "small", locked: true },
+  { name: "with a note", size: "xlarge", note: "691 MB of 696 MB, 412 GB free" },
 ] as const;
 
 export function DialogStates() {
@@ -32,6 +33,7 @@ export function DialogStates() {
           size={open.size}
           onClose={close}
           locked={"locked" in open}
+          note={"note" in open ? open.note : undefined}
           actions={
             <>
               <Button tone="black" onClick={close}>

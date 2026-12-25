@@ -906,7 +906,8 @@ impl<S: Scanner + 'static> Worker<S> {
         fs::create_dir_all(quarantine)
             .with_context(|| format!("cannot create {}", quarantine.display()))?;
         let needed = sizes.fold(0, u64::saturating_add);
-        let free = fs4::available_space(quarantine).context("cannot read the free disk space")?;
+        let free =
+            crate::disk::free_space(quarantine).context("cannot read the free disk space")?;
         if needed > free {
             anyhow::bail!("not enough disk space: {needed} bytes needed, {free} free");
         }
