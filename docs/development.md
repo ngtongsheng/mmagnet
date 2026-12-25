@@ -1,8 +1,23 @@
 # Development
 
-`bash scripts/check.sh` runs format, clippy and tests, and on Windows also the checks of the app (Node 24, pnpm). CI
-runs it on Windows and Linux.
-See [`AGENTS.md`](../AGENTS.md) for the code layout.
+`bash scripts/check.sh` runs all checks (Rust, Node 24, pnpm):
+
+- every system: format, clippy and tests of the command, and of the app's page Biome, the design check, TypeScript,
+  Vitest and the build;
+- Windows only: also format, clippy and tests of the app's Rust part.
+
+CI runs it on Linux on a push, and on Linux and Windows at a `v*` tag, together with `bash scripts/audit.sh`
+(needs `cargo-deny`). `bash scripts/smoke.sh` builds and runs the programs once in a temporary `MMAGNET_HOME`; outside
+Windows it checks only the version and usage errors. [Architecture](architecture.md) has the code layout.
+
+## Pictures
+
+The pictures in `docs/images/` show invented data. Write them again from the root of the repo (needs Edge or Chrome,
+or `CHROME` set to the path of one):
+
+```
+pnpm --dir app screenshots docs/images Main MainDark Held HeldDark Files Web Vpn Settings
+```
 
 ## Benchmarks
 
@@ -31,7 +46,8 @@ deletes each download at once and keeps the results in a folder below the temp f
 ## Update and old versions
 
 The build downloads a prebuilt ONNX Runtime for the Magika file-type model.
-Run `scripts/install.ps1` again to update. A running program is not stopped: it is renamed aside and goes on in
+Run `bash scripts/install.sh` again to update. On Windows it runs `scripts/install.ps1`, then adds the agent skill to
+`~/.claude/skills` and `~/.agents/skills` for the agents that are on the machine. A running program is not stopped: it is renamed aside and goes on in
 the old version until it ends. An old background worker ends once it has no unfinished job and no client; until then it
 can refuse requests from the new programs.
 
