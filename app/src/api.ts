@@ -80,11 +80,27 @@ export type Vpn = { adapter: string | null } & ({ state: "open" | "locked" } | {
 
 export interface Queue {
   jobs: Job[];
-  vpn: Vpn;
+  /** Null from a worker that is too old to say. */
+  vpn: Vpn | null;
 }
 
-/** Rejects with a sentence for the user. Starts the background worker if none runs. */
-export const readQueue = async (): Promise<Queue> => parseQueue(await invoke("read_queue"));
+/** Why there is no queue: `worker` when no background worker can be reached. The message is for the user. */
+export interface ReadError {
+  kind: "worker" | "other";
+  message: string;
+}
+
+/** With `start`, starts the background worker if none runs. What it rejects with is read by `parseReadError`. */
+export const readQueue = async (start: boolean): Promise<Queue> => parseQueue(await invoke("read_queue", { start }));
+
+/** The Rust side rejects with a `ReadError`; anything else, such as an unreadable answer, is `other`. */
+export function parseReadError(reason: unknown): ReadError {
+  if (typeof reason === "object" && reason !== null && "kind" in reason && "message" in reason) {
+    const { kind, message } = reason;
+    if ((kind === "worker" || kind === "other") && typeof message === "string") return { kind, message };
+  }
+  return { kind: "other", message: reason instanceof Error ? reason.message : String(reason) };
+}
 
 /** Acts on one job, named by its id. Rejects with a sentence for the user. */
 export const runJobCommand = async (command: "pause_job" | "resume_job" | "open_folder", id: string): Promise<void> => {
@@ -94,7 +110,7 @@ export const runJobCommand = async (command: "pause_job" | "resume_job" | "open_
 /** Throws if the answer does not have the shape of a queue. */
 export function parseQueue(answer: unknown): Queue {
   const queue = record(answer, "queue");
-  return { jobs: list(queue.jobs, "jobs", parseJob), vpn: parseVpn(queue.vpn) };
+  return { jobs: list(queue.jobs, "jobs", parseJob), vpn: optional(queue.vpn, "vpn", parseVpn) };
 }
 
 function parseJob(value: unknown): Job {

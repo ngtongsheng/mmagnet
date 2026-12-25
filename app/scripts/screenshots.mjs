@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
-const BOARDS = ["Main", "MainDark", "Checking", "Held", "HeldDark", "Done", "Paused", "Stalled", "Empty"];
+const BOARDS = ["Main", "MainDark", "Checking", "Held", "HeldDark", "Done", "Paused", "Stalled", "Empty", "Worker"];
 const APP = fileURLToPath(new URL("..", import.meta.url));
 const WINDOW = { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false };
 const COMPLETE = 'document.documentElement.dataset.boardComplete === "true" && document.fonts.status === "loaded"';

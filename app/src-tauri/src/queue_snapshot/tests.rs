@@ -1,4 +1,4 @@
-use mmagnet::worker::ipc::Progress;
+use mmagnet::worker::ipc::{Failure, Progress};
 use mmagnet::worker::queue::{Job, PauseReason, Reached};
 use serde_json::Value;
 
@@ -45,7 +45,7 @@ fn held(reason: HeldReason, detail: &str) -> FileState {
 }
 
 fn json(jobs: Vec<JobStatus>, network: NetworkStatus) -> Value {
-    serde_json::to_value(QueueSnapshot::new(jobs, network)).expect("serialize")
+    serde_json::to_value(QueueSnapshot::new(jobs, Some(network))).expect("serialize")
 }
 
 fn strings(value: &Value) -> Vec<&str> {
@@ -143,4 +143,42 @@ fn the_sample_of_the_page_is_what_the_window_sends() {
     let sample: Value =
         serde_json::from_str(include_str!("../../../src/queue-sample.json")).expect("sample");
     assert_eq!(sent, sample, "{sent:#}");
+}
+
+fn refused(kind: FailureKind) -> Reply {
+    Err(Failure {
+        kind,
+        message: "bad request".to_owned(),
+    })
+}
+
+#[test]
+fn a_worker_too_old_to_know_the_network_gives_a_queue_without_vpn() {
+    let queue = snapshot(|request| {
+        Ok(match request {
+            Request::List => Ok(Response::Jobs(vec![status("1", "a", JobState::Queued)])),
+            _ => refused(FailureKind::Invalid),
+        })
+    })
+    .expect("queue");
+    let page = serde_json::to_value(queue).expect("serialize");
+    assert_eq!(page["vpn"], Value::Null);
+    assert_eq!(page["jobs"][0]["name"], "a");
+}
+
+#[test]
+fn only_a_worker_that_cannot_be_reached_is_a_worker_error() {
+    let gone = snapshot(|_| Err(io::ErrorKind::UnexpectedEof.into()));
+    assert!(matches!(gone, Err(ReadError::Worker(_))), "{gone:?}");
+
+    let unreadable = snapshot(|_| Err(io::ErrorKind::InvalidData.into()));
+    assert!(matches!(unreadable, Err(ReadError::Other(_))));
+
+    let failed = snapshot(|_| Ok(refused(FailureKind::Failed)));
+    assert_eq!(
+        failed.err(),
+        Some(ReadError::Other(
+            "Cannot read the queue: bad request".to_owned()
+        ))
+    );
 }

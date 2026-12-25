@@ -1,23 +1,26 @@
 //! The queue as the page gets it: only what the design shows. `src/api.ts` mirrors these types, and
 //! `src/queue-sample.json` is one that the tests of both sides read.
 
-use std::sync::Arc;
+use std::io;
 
+use mmagnet::config::{Config, ConfigError};
 use mmagnet::gate::HeldReason;
 use mmagnet::text::printable;
 use mmagnet::worker::ipc::{
-    Cause, Check, GateStep, JobStatus, NetworkState, NetworkStatus, Request, Response,
+    Cause, Check, FailureKind, GateStep, JobStatus, NetworkState, NetworkStatus, Reply, Request,
+    Response,
 };
 use mmagnet::worker::queue::{FileState, JobFile, JobState};
+use mmagnet::worker::spawn;
 use serde::Serialize;
-use tauri::State;
 
-use crate::worker_link::WorkerLink;
+use crate::worker_link::connect;
 
 #[derive(Debug, Serialize)]
 pub struct QueueSnapshot {
     jobs: Vec<JobView>,
-    vpn: VpnView,
+    /// `None` from a worker that is too old to say.
+    vpn: Option<VpnView>,
 }
 
 #[derive(Debug, Serialize)]
@@ -104,35 +107,82 @@ enum VpnStateView {
     },
 }
 
-/// The error is a sentence for the user.
-#[tauri::command]
-pub async fn read_queue(link: State<'_, Arc<WorkerLink>>) -> Result<QueueSnapshot, String> {
-    let link = Arc::clone(&link);
-    let read = tauri::async_runtime::spawn_blocking(move || read(&link)).await;
-    read.map_err(|e| e.to_string())
-        .flatten()
-        .map_err(|problem| format!("Cannot read the queue: {}", one_line(&problem)))
+/// Why there is no queue. The message is a sentence for the user.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(tag = "kind", content = "message", rename_all = "lowercase")]
+pub enum ReadError {
+    /// No worker can be reached.
+    Worker(String),
+    Other(String),
 }
 
-fn read(link: &WorkerLink) -> Result<QueueSnapshot, String> {
-    let jobs = match ask(link, &Request::List)? {
-        Response::Jobs(jobs) => jobs,
-        _ => return Err(UNEXPECTED.to_owned()),
+impl ReadError {
+    fn worker(problem: impl ToString) -> Self {
+        Self::Worker(cannot_read(problem))
+    }
+
+    fn other(problem: impl ToString) -> Self {
+        Self::Other(cannot_read(problem))
+    }
+}
+
+fn cannot_read(problem: impl ToString) -> String {
+    format!("Cannot read the queue: {}", one_line(&problem.to_string()))
+}
+
+/// With `start`, a worker is started if none runs.
+#[tauri::command]
+pub async fn read_queue(start: bool) -> Result<QueueSnapshot, ReadError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // The running program is the worker too, as in `mmagnet::worker::connect`.
+        read(Config::load(), start, || {
+            spawn::detached(&std::env::current_exe()?, &[]).map(drop)
+        })
+    })
+    .await
+    .map_err(ReadError::other)
+    .flatten()
+}
+
+/// One read of the queue, over a connection that is closed with it. The config is taken as it was
+/// loaded, so a corrected `config.toml` needs no restart.
+pub fn read(
+    config: Result<Config, ConfigError>,
+    start: bool,
+    spawn: impl FnOnce() -> io::Result<()>,
+) -> Result<QueueSnapshot, ReadError> {
+    let config = config.map_err(ReadError::other)?;
+    let mut client = connect(&config, start, spawn).map_err(ReadError::worker)?;
+    snapshot(|request| client.request(request))
+}
+
+/// `send` carries one request to the worker and brings its answer.
+fn snapshot(
+    mut send: impl FnMut(&Request) -> io::Result<Reply>,
+) -> Result<QueueSnapshot, ReadError> {
+    let mut ask = |request| {
+        send(&request).map_err(|e| match e.kind() {
+            // A worker was reached, but its answer makes no sense.
+            io::ErrorKind::InvalidData => ReadError::other(e),
+            _ => ReadError::worker(e),
+        })
     };
-    let network = match ask(link, &Request::Network)? {
-        Response::Network(network) => network,
-        _ => return Err(UNEXPECTED.to_owned()),
+    let jobs = match ask(Request::List)? {
+        Ok(Response::Jobs(jobs)) => jobs,
+        Ok(_) => return Err(ReadError::other(UNEXPECTED)),
+        Err(failure) => return Err(ReadError::other(failure.message)),
+    };
+    let network = match ask(Request::Network)? {
+        Ok(Response::Network(network)) => Some(network),
+        Ok(_) => return Err(ReadError::other(UNEXPECTED)),
+        // An older worker does not know the request.
+        Err(failure) if failure.kind == FailureKind::Invalid => None,
+        Err(failure) => return Err(ReadError::other(failure.message)),
     };
     Ok(QueueSnapshot::new(jobs, network))
 }
 
 pub(crate) const UNEXPECTED: &str = "the background worker gave an unexpected answer";
-
-fn ask(link: &WorkerLink, request: &Request) -> Result<Response, String> {
-    link.request(request)
-        .map_err(|e| e.to_string())?
-        .map_err(|failure| failure.message)
-}
 
 /// Programs report problems over several lines.
 pub(crate) fn one_line(text: &str) -> String {
@@ -140,10 +190,10 @@ pub(crate) fn one_line(text: &str) -> String {
 }
 
 impl QueueSnapshot {
-    fn new(jobs: Vec<JobStatus>, network: NetworkStatus) -> Self {
+    fn new(jobs: Vec<JobStatus>, network: Option<NetworkStatus>) -> Self {
         Self {
             jobs: jobs.into_iter().map(JobView::from).collect(),
-            vpn: network.into(),
+            vpn: network.map(VpnView::from),
         }
     }
 }

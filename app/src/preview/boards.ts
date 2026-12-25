@@ -5,6 +5,8 @@ import type { Job, JobFile, Queue } from "../api.ts";
 export interface Board {
   queue: Queue;
   dark?: boolean;
+  /** After the queue, the next read finds no worker. */
+  stopped?: boolean;
   /** The label of the filter card to press. */
   filter?: string;
   /** The name of the job whose row to press; else the first row is chosen. */
@@ -108,5 +110,6 @@ export const BOARDS: Record<string, Board> = {
   Paused: { queue: QUEUE, job: "fedora-workstation-43.iso" },
   Stalled: { queue: QUEUE, job: "Night of the Living Dead (1968)" },
   Empty: { queue: { jobs: [], vpn: LOCKED } },
+  Worker: { queue: QUEUE, speeds: SPEEDS, stopped: true },
   Crowded: { queue: { jobs: CROWD, vpn: LOCKED } },
 };

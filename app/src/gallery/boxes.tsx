@@ -8,6 +8,7 @@ import { FileList } from "../design/file-list.tsx";
 import { Heading } from "../design/heading.tsx";
 import { JOB_TONES } from "../design/job-tone.ts";
 import { Notice } from "../design/notice.tsx";
+import { NoticeBar } from "../design/notice-bar.tsx";
 import { StatusLine } from "../design/status-line.tsx";
 import { State, States } from "./state.tsx";
 
@@ -66,6 +67,25 @@ export function NoticeStates() {
               3 peers are connected, but none has the missing 1.4 GB. It goes on by itself when one appears.
             </Notice>
           </Card>
+        </State>
+      ))}
+    </States>
+  );
+}
+
+export function NoticeBarStates() {
+  return (
+    <States>
+      {[false, true].map((disabled) => (
+        <State key={String(disabled)} name={disabled ? "action off" : "with its action"} width={700}>
+          <NoticeBar
+            icon="shield"
+            title="WireGuard is not connected."
+            text="Downloads wait and go on by themselves."
+            label="VPN lock"
+            onPick={() => {}}
+            disabled={disabled}
+          />
         </State>
       ))}
     </States>

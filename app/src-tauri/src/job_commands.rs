@@ -5,6 +5,7 @@ use mmagnet::worker::ipc::{Request, Response};
 
 use crate::delivered_folder::delivered_folder;
 use crate::queue_snapshot::{UNEXPECTED, one_line};
+use crate::worker_link::answered;
 
 #[tauri::command]
 pub async fn pause_job(id: String) -> Result<(), String> {
@@ -56,11 +57,10 @@ fn load() -> Result<Config, String> {
     Config::load().map_err(|e| e.to_string())
 }
 
-/// Over a connection of its own: a pause answers only once the transfer has ended, and the kept
-/// connection has to carry the queue every second.
+/// Over a connection of its own, which starts a worker if none runs.
 fn send(config: &Config, request: &Request) -> Result<Response, String> {
-    mmagnet::worker::connect(config)
+    let reply = mmagnet::worker::connect(config)
         .and_then(|mut client| client.request(request))
-        .map_err(|e| e.to_string())?
-        .map_err(|failure| failure.message)
+        .map_err(|e| e.to_string())?;
+    answered(reply)
 }

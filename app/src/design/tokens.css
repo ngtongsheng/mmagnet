@@ -26,6 +26,12 @@
   --curve-fill: rgb(22 33 30 / 20%);
   --divider: rgb(22 33 30 / 22%); /* a line on a coloured card */
 
+  /* Over the window behind a dialog, and under the dialog */
+  --scrim: light-dark(rgb(22 33 30 / 40%), rgb(0 0 0 / 55%));
+  --shadow: rgb(0 0 0 / 30%);
+
+  --danger: #b3341a; /* the button that may do harm */
+
   /* VPN lock */
   --connected: #1c9a6b;
   --disconnected: #b3341a;

@@ -23,6 +23,11 @@
   color: var(--ink);
 }
 
+.ui-button-red {
+  background: var(--danger);
+  color: var(--ink-on-action);
+}
+
 .ui-button:disabled {
   opacity: var(--opacity-off);
 }

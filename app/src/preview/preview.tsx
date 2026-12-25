@@ -16,11 +16,15 @@ if (!root) throw new Error("preview.html has no #root element");
 // The app follows Windows; a board fixes its theme.
 document.documentElement.style.colorScheme = board.dark ? "dark" : "light";
 mockWindows("main");
-// Answers twice, once for each mount of the strict mode, and then no more: a board stands still.
+// Answers twice, once for each mount of the strict mode, then fails once if the board's worker stops, and then no more:
+// a board stands still.
 let answers = 2;
+let failures = board.stopped ? 1 : 0;
 mockIPC((command) => {
   if (command !== "read_queue") return null;
-  return answers-- > 0 ? board.queue : new Promise(() => {});
+  if (answers-- > 0) return board.queue;
+  if (failures-- > 0) return Promise.reject({ kind: "worker", message: "Cannot read the queue: it stopped" });
+  return new Promise(() => {});
 });
 
 const speeds = board.speeds ?? [];
@@ -64,8 +68,9 @@ function chooseRow(job: string) {
   });
 }
 
-const { filter, job } = board;
-if (filter) {
+const { filter, job, stopped } = board;
+if (stopped) completeWhen(the("dialog[open]"));
+else if (filter) {
   whenThere(filterCard(filter), (card) => {
     card.click();
     completeWhen(the('.ui-filter-card[aria-pressed="true"]:not(:first-child)'));

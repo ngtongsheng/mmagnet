@@ -1,0 +1,64 @@
+.ui-dialog {
+  flex-direction: column;
+  gap: var(--gap-card);
+  box-sizing: border-box;
+  max-width: calc(100% - 40px);
+  max-height: calc(100% - 40px);
+  padding: 24px;
+  border: 0;
+  border-radius: var(--radius-card);
+  outline: none;
+  background: var(--surface);
+  box-shadow: 0 16px 40px var(--shadow);
+  color: var(--ink);
+}
+
+.ui-dialog[open] {
+  display: flex;
+}
+
+/* The dialog holds the keyboard until a button is chosen; a ring round all of it says nothing. */
+.ui-dialog:focus-visible {
+  outline: none;
+}
+
+.ui-dialog::backdrop {
+  background: var(--scrim);
+}
+
+.ui-dialog-small {
+  width: 520px;
+}
+
+.ui-dialog-medium {
+  width: 560px;
+}
+
+.ui-dialog-large {
+  width: 600px;
+}
+
+.ui-dialog-xlarge {
+  width: 620px;
+}
+
+/* Scrolls when the window is too low. The room around it keeps focus rings whole. */
+.ui-dialog-body {
+  --scroll-reach: 4px;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-wide);
+  min-height: 0;
+  margin: calc(-1 * var(--scroll-reach));
+  padding: var(--scroll-reach);
+  overflow-y: auto;
+  font-size: var(--text-name);
+}
+
+.ui-dialog-actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: var(--gap-tight);
+}

@@ -28,6 +28,7 @@ function Buttons() {
       <Button tone="black">Pause</Button>
       <Button tone="white">Files</Button>
       <Button tone="quiet">Close</Button>
+      <Button tone="red">Release</Button>
       <Button tone="black" disabled>
         Delete file
       </Button>
@@ -36,6 +37,9 @@ function Buttons() {
       </Button>
       <Button tone="quiet" disabled>
         Close
+      </Button>
+      <Button tone="red" disabled>
+        Release
       </Button>
     </div>
   );

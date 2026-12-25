@@ -9,7 +9,8 @@ follow the approved boards, kept outside this repository; where code and a board
   that was rejected, failed or cancelled is grey too, with its state as text. Nothing else is coloured, but for the dot
   of the VPN lock.
 - The active filter card is ink (light in the dark theme). A card with a count of 0 is neutral.
-- One main action per card, black. The others are see-through on a coloured card.
+- One main action per card, black. The others are see-through on a coloured card. Red is only for the button of a
+  dialog that may do harm.
 - No captions that explain. A sentence says what is happening to a job, not how the screen works.
 - Light and dark follow Windows. There is no switch.
 - Font is Bricolage Grotesque Variable from the npm package, never a web URL.
@@ -27,6 +28,8 @@ Use `var(--name)` outside `app/src/design/`. `light-dark()` holds both themes in
 | Job states, same in both themes | `--state-downloading`, `--state-checking`, `--state-held`, `--state-done`; on them `--ink-on-state`, `--ink-on-action` |
 | Over a coloured card | `--surface-wash`, `--surface-wash-idle` (thinner in dark), `--curve-fill`, `--divider` |
 | VPN lock | `--connected`, `--disconnected` |
+| Dialog | `--scrim` (over the window), `--shadow` |
+| Button that may do harm | `--danger` |
 | Keyboard focus | `--focus-ring` |
 | Type | `--font-app`; `--text-label` 14, `--text-name` 15, `--text-title` 22, `--text-drop` 28, `--text-count` 32, `--text-display` 36 px; `--weight-text` 500, `--weight-action` 600, `--weight-label` 700, `--weight-title` 800 |
 | Corners | `--radius-bar` 4, `--radius-mark` 9, `--radius-graph` 10, `--radius-row` 12, `--radius-group` 14, `--radius-filter` 16, `--radius-card` 20 px, `--radius-pill` |
@@ -47,12 +50,14 @@ One file per part, its CSS in a file of the same name.
 | Job | Part | Main props |
 |---|---|---|
 | Icon of the main screen | `Icon` | `name` (`IconName`, list in `icon.tsx`), `size` |
-| Action with text | `Button` | `tone`: black, white, quiet; `button`'s own, such as `disabled` |
+| Action with text | `Button` | `tone`: black, white, quiet, red; `button`'s own, such as `disabled` |
 | Action with only an icon | `IconButton` | `icon`, `label`; `size`: small for the window's buttons |
 | Box that stacks content | `Card` | `tone`: surface (white), wash (box on a coloured card), divided (under a line on a coloured card), a job tone (the job's card) |
 | Title | `Heading` | `level`: page, title (a job's name, wraps), section |
 | How far a download is | `ProgressBar` | `label`, `tone`, `value` 0 to 1 |
 | A sentence about a job | `Notice` | `children`; `title` puts it in a box |
+| What holds everything up | `NoticeBar` | `icon`, `title`, `text`, `label` and `onPick` of its action, `disabled` |
+| A question or form over the window | `Dialog` | `title`, `size`: small 520, medium 560, large 600, xlarge 620 px; `onClose` (Escape), `locked`, `children`, `actions` |
 | A job's state as a square | `StateIcon` | `tone`; `icon`: list while waiting, close when over |
 | Filter over the list | `FilterCard` | `label`, `count`, `tone` (idle is the white card for All), `icon`, `on`, `onPick` |
 | A job in the list | `JobRow` | `name`, `tone`, `icon`, `text`, `strong`, `time`, `progress`, `selected`, `onPick` |

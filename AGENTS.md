@@ -28,7 +28,7 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `app/src/design/` | tokens and the parts every screen is made of; rules in `docs/design.md` |
 | `app/src/gallery/` | every part in every state, light and dark (`app/gallery.html`, dev only) |
 | `app/scripts/check-design.mjs` | fails on colours, fonts, sizes, raw controls and copies of parts outside `design/` |
-| `app/src-tauri/` | the window: `queue_snapshot.rs` (what the page gets of the queue), `worker_link.rs` (one kept connection to the worker), `job_commands.rs` (pause, resume, open folder, by job id), `delivered_folder.rs` (which folder that opens). With the argument `worker` its program runs the background worker |
+| `app/src-tauri/` | the window: `queue_snapshot.rs` (what the page gets of the queue), `worker_link.rs` (connections to the worker, none kept), `job_commands.rs` (pause, resume, open folder, by job id), `delivered_folder.rs` (which folder that opens). With the argument `worker` its program runs the background worker |
 | `vendor/` | patched copy of five rqbit crates; origin, patches and update steps in `vendor/PATCHES.md` |
 | `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs. On Windows it ends with `check-app.sh` |
 | `scripts/check-app.sh` | the same for the app, and Biome, the design check, TypeScript, Vitest and the page's build; needs Node 24 and pnpm |

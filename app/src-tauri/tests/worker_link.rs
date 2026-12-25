@@ -1,29 +1,69 @@
-//! The app's own program as the background worker, and the link to it. The queue is empty, so nothing
-//! goes online.
+//! The app's own program as the background worker, and the app's reads of its queue. The queue is empty,
+//! so nothing goes online.
 #![cfg(windows)]
 
+use std::fs::{self, File};
+use std::io;
+use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-use std::{fs, thread};
+use std::sync::Mutex;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
 
-use mmagnet::config::Config;
+use mmagnet::config::{Config, ConfigError};
 use mmagnet::safety::allowlist::Allowlist;
-use mmagnet::worker::ipc::{Client, Request, Response};
+use mmagnet::settings::running_worker;
 use mmagnet::worker::spawn;
-use mmagnet_app::worker_link::WorkerLink;
+use mmagnet_app::queue_snapshot::{ReadError, read};
 
-/// The workers of the test. Stops them even if the test fails.
-#[derive(Default)]
-struct Started(Mutex<Vec<u32>>);
+/// A folder with a config, a copy of the app's program that a test can replace, and the workers that
+/// the test started. Stops them and removes the folder, also if the test fails.
+struct Install {
+    home: tempfile::TempDir,
+    config: Config,
+    program: PathBuf,
+    workers: Mutex<Vec<u32>>,
+}
 
-impl Started {
-    fn count(&self) -> usize {
-        self.0.lock().expect("ids").len()
+impl Install {
+    fn new() -> Self {
+        let home = tempfile::tempdir().expect("temp dir");
+        let config = Config {
+            quarantine_dir: home.path().join("quarantine"),
+            output_dir: home.path().join("output"),
+            state_dir: home.path().join("state"),
+            allowlist: Allowlist::default(),
+            upload_limit_kbps: 100.try_into().expect("nonzero"),
+            max_active: 2.try_into().expect("nonzero"),
+            vpn_adapter: None,
+        };
+        let program = home.path().join("mmagnet-app.exe");
+        fs::copy(env!("CARGO_BIN_EXE_mmagnet-app"), &program).expect("copy the program");
+        Self {
+            home,
+            config,
+            program,
+            workers: Mutex::default(),
+        }
+    }
+
+    /// One read of the queue, as the page asks for it.
+    fn read(&self, start: bool) -> Result<serde_json::Value, ReadError> {
+        let snapshot = read(Ok(self.config.clone()), start, || {
+            let home = [("MMAGNET_HOME", self.home.path().as_os_str())];
+            let id = spawn::detached(&self.program, &home)?;
+            self.workers.lock().expect("ids").push(id);
+            Ok(())
+        })?;
+        Ok(serde_json::to_value(snapshot).expect("serialize"))
+    }
+
+    fn started(&self) -> Vec<u32> {
+        self.workers.lock().expect("ids").clone()
     }
 
     fn stop_all(&self) {
-        for id in self.0.lock().expect("ids").iter() {
+        for id in self.started() {
             // Fails for one that has exited already.
             let _ = Command::new("taskkill")
                 .args(["/F", "/PID", &id.to_string()])
@@ -32,65 +72,95 @@ impl Started {
     }
 }
 
-impl Drop for Started {
+impl Drop for Install {
     fn drop(&mut self) {
         self.stop_all();
+        // Windows releases a killed process's files a moment later.
+        wait(|| fs::remove_dir_all(self.home.path()).is_ok());
     }
 }
 
-#[test]
-fn the_link_keeps_its_connection_and_reconnects_after_the_worker_went_away() {
-    let home = tempfile::tempdir().expect("temp dir");
-    let config = Config {
-        quarantine_dir: home.path().join("quarantine"),
-        output_dir: home.path().join("output"),
-        state_dir: home.path().join("state"),
-        allowlist: Allowlist::default(),
-        upload_limit_kbps: 100.try_into().expect("nonzero"),
-        max_active: 2.try_into().expect("nonzero"),
-        vpn_adapter: None,
-    };
-    let workers = Arc::new(Started::default());
-    let connections = Arc::new(Mutex::new(0));
-    let link = WorkerLink::new({
-        let (workers, connections) = (workers.clone(), connections.clone());
-        let home = home.path().to_owned();
-        move || {
-            *connections.lock().expect("count") += 1;
-            Client::connect_or_start(&config, || {
-                let id = spawn::detached(
-                    env!("CARGO_BIN_EXE_mmagnet-app").as_ref(),
-                    &[("MMAGNET_HOME", home.as_os_str())],
-                )?;
-                workers.0.lock().expect("ids").push(id);
-                Ok(())
-            })
+/// False if `done` did not come true in time.
+fn wait(mut done: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !done() {
+        if Instant::now() >= deadline {
+            return false;
         }
-    });
-    let list = || {
-        let reply = link.request(&Request::List).expect("reply");
-        assert_eq!(reply, Ok(Response::Jobs(vec![])));
-    };
-
-    list();
-    list();
-    assert_eq!(
-        (workers.count(), *connections.lock().expect("count")),
-        (1, 1)
-    );
-
-    workers.stop_all();
-    list();
-    assert_eq!(
-        (workers.count(), *connections.lock().expect("count")),
-        (2, 2)
-    );
-
-    workers.stop_all();
-    // Windows releases a killed process's files a moment later.
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while fs::remove_dir_all(home.path()).is_err() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(50));
+        thread::sleep(Duration::from_millis(100));
     }
-    assert!(!home.path().exists());
+    true
+}
+
+/// Asked of Windows, not of the worker: a connection would be one more client.
+fn runs(id: u32) -> bool {
+    let list = Command::new("tasklist")
+        .args(["/NH", "/FI", &format!("PID eq {id}")])
+        .output()
+        .expect("tasklist");
+    String::from_utf8_lossy(&list.stdout).contains(&id.to_string())
+}
+
+#[test]
+fn a_read_leaves_no_connection_open_so_a_replaced_worker_exits() {
+    let install = Install::new();
+    let queue = install.read(true).expect("queue");
+    assert_eq!(queue["jobs"], serde_json::json!([]));
+    let first = install.started()[0];
+
+    // An update: the running program is moved aside and a newer one takes its name. A worker with a
+    // client would stay.
+    fs::rename(&install.program, install.home.path().join("old.exe")).expect("move aside");
+    fs::copy(env!("CARGO_BIN_EXE_mmagnet-app"), &install.program).expect("new program");
+    File::options()
+        .write(true)
+        .open(&install.program)
+        .and_then(|file| file.set_modified(SystemTime::now()))
+        .expect("date the new program");
+
+    assert!(
+        wait(|| !runs(first)),
+        "the replaced worker is still running"
+    );
+    install.read(true).expect("queue from the new worker");
+    assert_eq!(install.started().len(), 2);
+}
+
+#[test]
+fn a_read_that_may_not_start_a_worker_starts_none_and_finds_one_that_is_back() {
+    let install = Install::new();
+    let gone = install.read(false);
+    assert!(matches!(gone, Err(ReadError::Worker(_))), "{gone:?}");
+    assert!(install.started().is_empty());
+    assert!(running_worker(&install.config).expect("look").is_none());
+
+    install.read(true).expect("started");
+    install.read(false).expect("found");
+
+    install.stop_all();
+    assert!(wait(|| !runs(install.started()[0])));
+    let gone = install.read(false);
+    assert!(matches!(gone, Err(ReadError::Worker(_))), "{gone:?}");
+    assert_eq!(install.started().len(), 1);
+}
+
+#[test]
+fn a_worker_that_cannot_start_and_a_bad_config_are_different_errors() {
+    let install = Install::new();
+    let failed = read(Ok(install.config.clone()), true, || {
+        Err(io::Error::other("no\nprogram"))
+    });
+    assert_eq!(
+        failed.err(),
+        Some(ReadError::Worker(
+            "Cannot read the queue: no program".to_owned()
+        ))
+    );
+
+    let bad = ConfigError::BadValue {
+        key: "max_active",
+        problem: "must be a number".to_owned(),
+    };
+    let failed = read(Err(bad), true, || panic!("must not start a worker"));
+    assert!(matches!(failed, Err(ReadError::Other(_))));
 }

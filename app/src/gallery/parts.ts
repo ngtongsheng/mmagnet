@@ -7,10 +7,12 @@ import {
   FigureStates,
   FileListStates,
   HeadingStates,
+  NoticeBarStates,
   NoticeStates,
   StatusLineStates,
 } from "./boxes.tsx";
 import { ButtonStates, FilterCardStates, IconButtonStates, IconStates } from "./controls.tsx";
+import { DialogStates } from "./dialog.tsx";
 import { CheckpointStates, JobRowStates, ProgressBarStates, SpeedCurveStates, StateIconStates } from "./jobs.tsx";
 
 export const PARTS = {
@@ -21,6 +23,8 @@ export const PARTS = {
   Heading: HeadingStates,
   ProgressBar: ProgressBarStates,
   Notice: NoticeStates,
+  NoticeBar: NoticeBarStates,
+  Dialog: DialogStates,
   StateIcon: StateIconStates,
   FilterCard: FilterCardStates,
   JobRow: JobRowStates,

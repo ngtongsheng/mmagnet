@@ -1,44 +1,61 @@
-//! The window's connection to the background worker.
+//! The app's connections to the background worker. None is kept: each read of the queue and each command has its
+//! own and closes it, because a worker whose program was replaced exits only at a moment without clients.
 
 use std::io;
-use std::sync::{Mutex, PoisonError};
 
-use mmagnet::worker::ipc::{Client, Reply, Request};
+use mmagnet::config::Config;
+use mmagnet::settings::running_worker;
+use mmagnet::worker::ipc::{Client, FailureKind, Reply, Response};
 
-type Connect = Box<dyn Fn() -> io::Result<Client> + Send + Sync>;
+const OLDER_WORKER: &str = "The running worker is an older version and cannot do this. It is replaced once no \
+                            download is active.";
 
-/// One connection, kept between requests. It blocks, so use it off the main thread only.
-///
-/// Requests wait for each other, and the page asks for the queue every second. A request that can
-/// take long, like a preview, must open its own connection with `mmagnet::worker::connect`.
-pub struct WorkerLink {
-    connect: Connect,
-    kept: Mutex<Option<Client>>,
+/// Connects to the worker. With `start`, calls `spawn` if none runs; without it, never starts one.
+pub fn connect(
+    config: &Config,
+    start: bool,
+    spawn: impl FnOnce() -> io::Result<()>,
+) -> io::Result<Client> {
+    if start {
+        return Client::connect_or_start(config, spawn);
+    }
+    running_worker(config)?
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no background worker is running"))
 }
 
-impl WorkerLink {
-    pub fn new(connect: impl Fn() -> io::Result<Client> + Send + Sync + 'static) -> Self {
-        Self {
-            connect: Box::new(connect),
-            kept: Mutex::new(None),
-        }
-    }
+/// What the worker answered to a command; the error is a sentence for the user. The app builds its
+/// requests itself, so a worker that calls one invalid does not know it: it is an older version.
+pub fn answered(reply: Reply) -> Result<Response, String> {
+    reply.map_err(|failure| match failure.kind {
+        FailureKind::Invalid => OLDER_WORKER.to_owned(),
+        _ => failure.message,
+    })
+}
 
-    /// Sends the request over the kept connection. If that is broken, the worker has gone away since
-    /// the last request, and the request is sent once more over a new connection. The old worker may
-    /// have carried it out already.
-    pub fn request(&self, request: &Request) -> io::Result<Reply> {
-        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        // Taken out, so a connection that fails is not kept.
-        if let Some(mut client) = kept.take()
-            && let Ok(reply) = client.request(request)
-        {
-            *kept = Some(client);
-            return Ok(reply);
-        }
-        let mut client = (self.connect)()?;
-        let reply = client.request(request)?;
-        *kept = Some(client);
-        Ok(reply)
+#[cfg(test)]
+mod tests {
+    use mmagnet::worker::ipc::Failure;
+
+    use super::*;
+
+    #[test]
+    fn a_command_an_older_worker_does_not_know_says_so() {
+        let failed = |kind| {
+            answered(Err(Failure {
+                kind,
+                message: "the worker's words".to_owned(),
+            }))
+        };
+
+        assert_eq!(
+            failed(FailureKind::Invalid),
+            Err("The running worker is an older version and cannot do this. It is replaced once no \
+                 download is active."
+                .to_owned())
+        );
+        assert_eq!(
+            failed(FailureKind::Failed),
+            Err("the worker's words".to_owned())
+        );
     }
 }
