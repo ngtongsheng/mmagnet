@@ -67,6 +67,7 @@ One file per part, its CSS in a file of the same name.
 | Files with sizes | `FileList` | `files`: `name` (unique in a job), `size` as text |
 | State of the VPN lock | `StatusLine` | `tone`: connected, disconnected, off; `text` |
 | The list with nothing in it | `EmptyArea` | `label`, `title`, `hint`, `onPick` (a click anywhere) |
+| Over the window while a file is dragged onto it | `DropArea` | `title`, `name`, `inPlace` (fills its container, for the gallery) |
 | A line of text | `TextField` | `label`, `value`, `placeholder`, `onChange` (without it read-only), `onEnter`, `focused` |
 | One of a list to choose | `PickRow` | `icon`, `name`, `text` at the right (a long one wraps), `selected`, `tone` of the mark while selected: done, idle, else blue; `onPick` |
 | A file or a choice to tick | `TickRow` | `name`, `badge`, `size` as text, `on`, `onFlip`; without `size`, a sentence that wraps |

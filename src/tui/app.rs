@@ -1,11 +1,13 @@
 //! What the interface shows and what each action does to it. Nothing here touches the terminal or the
 //! worker: the caller sends the returned requests and hands back the replies.
 
+use std::collections::VecDeque;
 use std::mem;
 use std::path::PathBuf;
 
 use mmagnet::worker::ipc::{JobStatus, Request, Response, Source};
 use mmagnet::worker::queue::{FileState, JobFile, JobState};
+use ratatui::crossterm::event::Event;
 
 use super::field::Caret;
 use super::file_tree::FileTree;
@@ -104,6 +106,8 @@ pub struct App {
     /// Whether the next picker is deaf at first, as in a window that a click opened.
     pub shield: Shield,
     pub queue_scroll: Scroll,
+    /// Keys that were taken to tell a paste from typing, and are still to be handled.
+    pub typed_ahead: VecDeque<Event>,
     /// Of the files in the job view.
     pub file_scroll: Scroll,
     /// A new job to select once the queue lists it.

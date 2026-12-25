@@ -1,5 +1,6 @@
 //! A clicked magnet link or .torrent file, at a fresh start or from a second one. A website chooses the argument, so it is
-//! checked here and stays here: the page learns that there is one, and asks for its file list by number.
+//! checked here and stays here: the page learns that there is one, and asks for its file list by number. What is pasted or
+//! dropped on the window is kept the same way.
 //! A clicked notification arrives the same way, as `show <job id>`: the page chooses that job, and nothing is opened.
 
 use std::ffi::OsString;
@@ -15,7 +16,7 @@ use crate::tray::show_main;
 use crate::vpn_commands::sentence;
 
 /// Tells the page to ask for `newest_click`.
-const EVENT: &str = "clicked";
+pub const EVENT: &str = "clicked";
 
 /// What the page gets of a click.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -25,6 +26,15 @@ pub struct Click {
     magnet: bool,
     /// Why it is not opened.
     refused: Option<String>,
+    /// Pasted or dropped on the window, so no stray key or click can be meant for another one.
+    deliberate: bool,
+}
+
+/// What `Source::read` takes, or the bytes of a copied .torrent file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    Path(PathBuf),
+    Torrent(Vec<u8>),
 }
 
 /// The newest click. An older one is forgotten.
@@ -35,7 +45,8 @@ pub struct Clicked(Mutex<Kept>);
 struct Kept {
     /// 0 before the first click.
     number: u64,
-    target: Option<Result<PathBuf, &'static str>>,
+    target: Option<Result<Target, &'static str>>,
+    deliberate: bool,
     /// The page knows of it.
     told: bool,
     /// The job of a clicked notification, until the page asks.
@@ -53,16 +64,21 @@ impl Clicked {
         let Some(arguments) = behind_open(command_line) else {
             return false;
         };
-        let target = open::check(arguments);
-        let mut kept = self.kept();
-        kept.number += 1;
-        kept.target = Some(target);
-        kept.told = false;
+        self.put(open::check(arguments).map(Target::Path), false);
         true
     }
 
+    /// Makes this the newest one.
+    pub fn put(&self, target: Result<Target, &'static str>, deliberate: bool) {
+        let mut kept = self.kept();
+        kept.number += 1;
+        kept.target = Some(target);
+        kept.deliberate = deliberate;
+        kept.told = false;
+    }
+
     /// The newest click, once.
-    fn newest(&self) -> Option<Click> {
+    pub fn newest(&self) -> Option<Click> {
         let mut kept = self.kept();
         if kept.told {
             return None;
@@ -70,8 +86,9 @@ impl Clicked {
         let target = kept.target.as_ref()?;
         let click = Click {
             number: kept.number,
-            magnet: matches!(target, Ok(target) if target.to_string_lossy().starts_with("magnet:")),
+            magnet: matches!(target, Ok(Target::Path(path)) if path.to_string_lossy().starts_with("magnet:")),
             refused: target.as_ref().err().map(|reason| sentence(reason)),
+            deliberate: kept.deliberate,
         };
         kept.told = true;
         Some(click)
@@ -82,8 +99,8 @@ impl Clicked {
         self.kept().show.take()
     }
 
-    /// What `Source::read` takes, for the click with this number.
-    pub fn target(&self, number: u64) -> Result<PathBuf, String> {
+    /// The target of the click with this number.
+    pub fn target(&self, number: u64) -> Result<Target, String> {
         let kept = self.kept();
         match &kept.target {
             Some(target) if kept.number == number => target.clone().map_err(str::to_owned),

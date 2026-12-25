@@ -11,6 +11,7 @@ pub mod handoff;
 #[cfg(windows)]
 pub mod links;
 pub mod open;
+pub mod pasted;
 #[cfg(windows)]
 mod registry;
 pub mod safety;

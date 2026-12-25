@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseClick, parseQueue, parseReadError } from "./api.ts";
+import { parseClick, parseDrag, parseQueue, parseReadError } from "./api.ts";
 import sample from "./queue-sample.json";
 
 test("a real answer comes through unchanged", () => {
@@ -15,8 +15,15 @@ test("an older worker gives no VPN state", () => {
   expect(parseQueue({ jobs: [], vpn: null })).toEqual({ jobs: [], vpn: null });
 });
 
+test("a drag says no more than the name of the one file", () => {
+  expect(parseDrag({ file: "a.torrent", path: "C:/a.torrent" })).toEqual({ file: "a.torrent" });
+  expect(parseDrag({ file: null })).toEqual({ file: null });
+  expect(parseDrag(null)).toBeNull();
+  expect(() => parseDrag({ file: 1 })).toThrow('"file"');
+});
+
 test("a click says no more than its number, its kind and why it is refused", () => {
-  const click = { number: 2, magnet: false, refused: "Refused: not a magnet link." };
+  const click = { number: 2, magnet: false, refused: "Refused: not a magnet link.", deliberate: true };
   expect(parseClick(click)).toEqual(click);
   expect(parseClick(null)).toBeNull();
   expect(() => parseClick({ ...click, magnet: "magnet:?x" })).toThrow('"magnet"');

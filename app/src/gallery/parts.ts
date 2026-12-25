@@ -3,6 +3,7 @@
 import type { ComponentType } from "react";
 import {
   CardStates,
+  DropAreaStates,
   EmptyAreaStates,
   FigureStates,
   FileListStates,
@@ -50,6 +51,7 @@ export const PARTS = {
   FileList: FileListStates,
   StatusLine: StatusLineStates,
   EmptyArea: EmptyAreaStates,
+  DropArea: DropAreaStates,
   TextField: TextFieldStates,
   PickRow: PickRowStates,
   TickRow: TickRowStates,

@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use mmagnet::suggestions;
 use mmagnet::worker::ipc::{JobStatus, Request, Source};
+use mmagnet::{pasted, suggestions};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
 
@@ -83,6 +83,20 @@ impl App {
             }
             Err(reason) => {
                 self.start_add();
+                self.notice = Some(reason.to_owned());
+                None
+            }
+        }
+    }
+
+    /// A paste outside a text field: on to the file picker, as after typing it.
+    pub fn paste(&mut self, text: &str) -> Option<Request> {
+        match pasted::read(text) {
+            Ok(path) => {
+                self.screen = Screen::Add(self.add_dialog(path.display().to_string()));
+                self.preview(&path)
+            }
+            Err(reason) => {
                 self.notice = Some(reason.to_owned());
                 None
             }

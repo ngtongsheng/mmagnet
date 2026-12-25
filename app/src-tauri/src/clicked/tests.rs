@@ -34,9 +34,10 @@ fn a_link_and_a_file_are_kept_as_they_came() {
             number: 1,
             magnet,
             refused: None,
+            deliberate: false,
         };
         assert_eq!(clicked.newest(), Some(expected), "{argument}");
-        assert_eq!(clicked.target(1), Ok(PathBuf::from(argument)));
+        assert_eq!(clicked.target(1), Ok(Target::Path(PathBuf::from(argument))));
     }
 }
 
@@ -129,7 +130,10 @@ fn a_notification_leaves_an_open_click_as_it_is() {
     clicked.take(&command_line(&["open", "--", "magnet:?x"]));
     clicked.take(&command_line(&["show", "0a1b2c3d"]));
     assert_eq!(clicked.newest().map(|click| click.number), Some(1));
-    assert_eq!(clicked.target(1), Ok(PathBuf::from("magnet:?x")));
+    assert_eq!(
+        clicked.target(1),
+        Ok(Target::Path(PathBuf::from("magnet:?x")))
+    );
 }
 
 #[test]
@@ -141,9 +145,26 @@ fn the_newest_click_wins_and_is_told_once() {
     assert_eq!(clicked.newest().map(|click| click.number), Some(2));
     assert_eq!(clicked.newest(), None);
     assert!(clicked.target(1).is_err());
-    assert_eq!(clicked.target(2), Ok(PathBuf::from("magnet:?new")));
+    assert_eq!(
+        clicked.target(2),
+        Ok(Target::Path(PathBuf::from("magnet:?new")))
+    );
 
     clicked.take(&command_line(&["open", "--", "magnet:?x", ""]));
     assert!(clicked.newest().expect("a click").refused.is_some());
     assert!(clicked.target(3).is_err());
+}
+
+#[test]
+fn what_is_pasted_or_dropped_needs_no_guard() {
+    let clicked = Clicked::default();
+    clicked.put(Ok(Target::Torrent(b"d".to_vec())), true);
+    let expected = Click {
+        number: 1,
+        magnet: false,
+        refused: None,
+        deliberate: true,
+    };
+    assert_eq!(clicked.newest(), Some(expected));
+    assert_eq!(clicked.target(1), Ok(Target::Torrent(b"d".to_vec())));
 }

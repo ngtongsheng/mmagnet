@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { type Click, followClicks, type Job, type JobChoice, selectFiles } from "./api.ts";
+import { type Click, type Drag, followClicks, followDrag, type Job, type JobChoice, selectFiles } from "./api.ts";
 import { AddDialog } from "./components/add-dialog.tsx";
 import { AppHeader } from "./components/app-header.tsx";
 import { DeleteDialog } from "./components/delete-dialog.tsx";
@@ -13,11 +13,13 @@ import { SettingsDialog } from "./components/settings-dialog.tsx";
 import { VpnBar } from "./components/vpn-bar.tsx";
 import { VpnDialog } from "./components/vpn-dialog.tsx";
 import { WorkerStopped } from "./components/worker-stopped.tsx";
+import { DropArea } from "./design/drop-area.tsx";
 import { EmptyArea } from "./design/empty-area.tsx";
 import { Notice } from "./design/notice.tsx";
 import { NoticeBar } from "./design/notice-bar.tsx";
 import { chosenJob, type Filter, inFilter, shownJob } from "./job-view.ts";
 import type { SpeedHistory } from "./speed-history.ts";
+import { usePaste } from "./use-paste.ts";
 import { useQueue } from "./use-queue.ts";
 import "./components/app.css";
 
@@ -32,6 +34,9 @@ type Open =
   | { kind: "vpn" }
   | { kind: "settings" };
 
+/** The Add dialog, or none: what a paste or a drop may replace. */
+const takesAdd = (open: Open | undefined) => !open || open.kind === "add" || open.kind === "clicked";
+
 export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   const { queue, speeds, error, starting, startAgain } = useQueue(speedsBefore);
   const [filter, setFilter] = useState<Filter>("all");
@@ -44,7 +49,20 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   const close = () => setOpen((now) => (now === open ? undefined : now));
   // The job of a clicked notification, until there is a queue to look in.
   const [toShow, setToShow] = useState<string>();
-  useEffect(() => followClicks((click) => setOpen({ kind: "clicked", click }), setToShow), []);
+  useEffect(
+    () =>
+      followClicks(
+        // A drop while a question is open does nothing.
+        (click) => setOpen((now) => (click.deliberate && !takesAdd(now) ? now : { kind: "clicked", click })),
+        setToShow,
+      ),
+    [],
+  );
+  const [drag, setDrag] = useState<Drag | null>(null);
+  useEffect(() => followDrag(setDrag), []);
+  const pasted = (click: Click) => setOpen({ kind: "clicked", click });
+  // In the Add dialog, it listens itself.
+  usePaste(!open && queue !== undefined && error?.kind !== "worker", pasted);
   const add = () => setOpen({ kind: "add" });
   const openVpn = () => setOpen({ kind: "vpn" });
   // What the last delete left alone.
@@ -99,7 +117,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
         (queue.jobs.length === 0 ? (
           <EmptyArea
             label="Add a download"
-            title="Paste a magnet link or the path of a .torrent file"
+            title="Paste a link or drop a file"
             hint="Files are checked before they reach your Downloads folder."
             onPick={add}
           />
@@ -125,6 +143,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
           key={open.kind === "clicked" ? open.click.number : "add"}
           clicked={open.kind === "clicked" ? open.click : undefined}
           onClose={close}
+          onPasted={pasted}
           onAdded={(id) => {
             setAdded(id);
             close();
@@ -158,6 +177,9 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
       {open?.kind === "delete-file" && <DeleteFileDialog file={open.file} onClose={close} />}
       {open?.kind === "vpn" && <VpnDialog onClose={close} />}
       {open?.kind === "settings" && <SettingsDialog onClose={close} />}
+      {drag && takesAdd(open) && (
+        <DropArea title={drag.file === null ? "Drop one .torrent file" : "Drop to choose files"} name={drag.file} />
+      )}
     </main>
   );
 }

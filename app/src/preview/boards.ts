@@ -19,6 +19,8 @@ export interface Board {
   add?: "start" | "loading" | "files";
   /** The header's dialog to open. */
   dialog?: "VPN lock" | "Settings";
+  /** The name of a file that is dragged over the window. */
+  drag?: string;
   /** The tray's panel instead of the window. */
   panel?: boolean;
 }
@@ -181,6 +183,7 @@ export const BOARDS: Record<string, Board> = {
   Paused: { queue: QUEUE, job: "fedora-workstation-43.iso" },
   Stalled: { queue: QUEUE, job: "Night of the Living Dead (1968)" },
   Empty: { queue: { jobs: [], vpn: LOCKED } },
+  Drop: { queue: QUEUE, speeds: SPEEDS, drag: "cosmos-laundromat.torrent" },
   Delete: { queue: QUEUE, speeds: SPEEDS, job: "Tears of Steel", ask: "Delete" },
   Release: { queue: QUEUE, speeds: SPEEDS, job: "Big Buck Bunny 1080p", ask: "Release anyway" },
   Add: { queue: QUEUE, speeds: SPEEDS, add: "start" },

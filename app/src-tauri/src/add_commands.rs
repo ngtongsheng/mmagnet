@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::clicked::Clicked;
+use crate::clicked::{Clicked, Target};
 use crate::file_choice::{Offer, offer};
 use crate::job_commands::{load, run, send};
 use crate::queue_snapshot::UNEXPECTED;
@@ -114,11 +114,10 @@ pub async fn open_preview(
     let token = open.begin();
     let found = run("Cannot list the files", move || {
         let config = load()?;
-        let Some(path) = chosen_path(&config, choice, &window)? else {
+        let Some(target) = chosen(&config, choice, &window)? else {
             return Ok(None);
         };
-        let source = read_source(&path)?;
-        let origin = source.origin(&path);
+        let (source, origin) = source_of(target)?;
         let request = Request::Preview {
             source: source.clone(),
         };
@@ -167,7 +166,7 @@ fn scan(folder: &Path, queued: &[String]) -> Vec<PathBuf> {
     suggestions::scan(folder, &queued)
 }
 
-fn shown_name(path: &Path) -> String {
+pub fn shown_name(path: &Path) -> String {
     printable(&path.file_name().unwrap_or_default().to_string_lossy())
 }
 
@@ -194,19 +193,19 @@ fn suggestion_path(folder: &Path, queued: &[String], name: &str) -> Result<PathB
         .ok_or_else(|| "that file is not in the Downloads folder any more".to_owned())
 }
 
-/// What `Source::read` takes: a magnet link or a path. `None` if the file dialog was closed.
-fn chosen_path(
+/// What was chosen. `None` if the file dialog was closed.
+fn chosen(
     config: &Config,
     choice: Choice,
     window: &WebviewWindow,
-) -> Result<Option<PathBuf>, String> {
-    match choice {
-        Choice::Typed(typed) => Ok(Some(typed_path(&typed)?)),
+) -> Result<Option<Target>, String> {
+    let path = match choice {
+        Choice::Typed(typed) => Some(typed_path(&typed)?),
         Choice::Suggestion(name) => {
             let folder = downloads_dir().ok_or("there is no Downloads folder")?;
-            suggestion_path(&folder, &queued(config)?, &name).map(Some)
+            Some(suggestion_path(&folder, &queued(config)?, &name)?)
         }
-        Choice::Clicked(number) => window.state::<Clicked>().target(number).map(Some),
+        Choice::Clicked(number) => return window.state::<Clicked>().target(number).map(Some),
         Choice::Browse(()) => window
             .dialog()
             .file()
@@ -214,7 +213,20 @@ fn chosen_path(
             .set_parent(window)
             .blocking_pick_file()
             .map(|file| file.into_path().map_err(|e| e.to_string()))
-            .transpose(),
+            .transpose()?,
+    };
+    Ok(path.map(Target::Path))
+}
+
+/// The torrent of a target, and the file it was read from. A copied file has none.
+fn source_of(target: Target) -> Result<(Source, Option<PathBuf>), String> {
+    match target {
+        Target::Path(path) => {
+            let source = read_source(&path)?;
+            let origin = source.origin(&path);
+            Ok((source, origin))
+        }
+        Target::Torrent(torrent) => Ok((Source::Torrent(torrent), None)),
     }
 }
 

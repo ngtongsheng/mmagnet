@@ -14,6 +14,7 @@ use super::*;
 
 mod add;
 mod open;
+mod paste;
 mod pause;
 mod settings;
 mod vpn;

@@ -145,12 +145,41 @@ export interface JobChoice extends Offer {
  */
 export type Choice = { typed: string } | { suggestion: string } | { clicked: number } | { browse: null };
 
-/** A click on a magnet link or .torrent file outside the app. What was clicked stays on the Rust side. */
+/**
+ * A click on a magnet link or .torrent file outside the app, or a paste or drop on the window. What was handed over
+ * stays on the Rust side.
+ */
 export interface Click {
   number: number;
   magnet: boolean;
   /** Why it is not opened. */
   refused: string | null;
+  /** Pasted or dropped on the window, so no stray key or click can be meant for another one. */
+  deliberate: boolean;
+}
+
+/** A file that is dragged over the window; its name is null if a drop will not be taken. */
+export interface Drag {
+  file: string | null;
+}
+
+/** Hands over what is dragged over the window, or null once nothing is. The answer ends it. */
+export function followDrag(onDrag: (drag: Drag | null) => void): () => void {
+  const listening = listen("dragged", ({ payload }) => onDrag(parseDrag(payload)));
+  return () => {
+    listening.then((stop) => stop());
+  };
+}
+
+/** Text from the clipboard; the answer is what became of it. */
+export const pasteText = async (text: string): Promise<Click | null> =>
+  parseClick(await invoke("paste_text", { text }));
+
+/** A copied file goes as its bytes. */
+export async function pasteFile(file: Blob): Promise<Click | null> {
+  // One byte over what a .torrent file may have, so that Rust refuses a larger one without getting all of it.
+  const bytes = await file.slice(0, 16 * 1024 * 1024 + 1).arrayBuffer();
+  return parseClick(await invoke("paste_file", new Uint8Array(bytes)));
 }
 
 /**
@@ -317,7 +346,13 @@ export function parseClick(answer: unknown): Click | null {
     number: number(click.number, "number"),
     magnet: flag(click.magnet, "magnet"),
     refused: optional(click.refused, "refused", text),
+    deliberate: flag(click.deliberate, "deliberate"),
   };
+}
+
+export function parseDrag(answer: unknown): Drag | null {
+  if (answer === null) return null;
+  return { file: optional(record(answer, "drag").file, "file", text) };
 }
 
 export function parsePreview(answer: unknown): Preview | null {

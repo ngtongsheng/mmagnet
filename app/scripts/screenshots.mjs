@@ -20,6 +20,7 @@ const BOARDS = [
   "Paused",
   "Stalled",
   "Empty",
+  "Drop",
   "Worker",
   "Add",
   "Loading",

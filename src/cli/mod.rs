@@ -41,12 +41,12 @@ struct Cli {
 enum Command {
     /// List the files of a torrent, without downloading them
     Ls {
-        /// A magnet link or the path of a .torrent file
+        /// A magnet link, an info hash or the path of a .torrent file
         source: PathBuf,
     },
     /// Put a torrent in the queue and print its job id
     Add {
-        /// A magnet link or the path of a .torrent file
+        /// A magnet link, an info hash or the path of a .torrent file
         source: PathBuf,
         /// File numbers as `ls` shows them; without it, every allowlisted file
         #[arg(long, value_delimiter = ',', value_name = "NUMBERS")]

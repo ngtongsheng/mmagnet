@@ -21,6 +21,7 @@ pub use super::stall::Cause;
 use crate::config::Config;
 use crate::gate::GateEvent;
 pub use crate::gate::GateStep;
+use crate::pasted;
 
 /// Largest accepted .torrent file. Peers may send as much metadata for a magnet link.
 pub const MAX_TORRENT_BYTES: usize = 16 << 20;
@@ -42,11 +43,11 @@ pub enum Source {
 }
 
 impl Source {
-    /// Takes what the user typed: a magnet link, or the path of a .torrent file to read. The error
-    /// says why it is neither.
+    /// Takes what the user typed: a magnet link, an info hash, or the path of a .torrent file to
+    /// read. The error says why it is none of these.
     pub fn read(typed: &Path) -> Result<Self, String> {
-        if let Some(link) = typed.to_str().filter(|s| s.starts_with("magnet:")) {
-            return Ok(Self::Magnet(link.to_owned()));
+        if let Some(link) = typed.to_str().and_then(pasted::link) {
+            return Ok(Self::Magnet(link));
         }
         let unreadable = |problem: String| {
             format!(

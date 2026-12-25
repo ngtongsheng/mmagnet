@@ -1,6 +1,7 @@
 // The window with a mocked backend, showing one board: `preview.html?board=Main`. For screenshots only; it is not part
 // of the build and reaches no backend. `data-board-complete` on the page says that the board stands.
 
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -145,9 +146,18 @@ function openDialog(label: NonNullable<typeof board.dialog>) {
   });
 }
 
-const { filter, job, ask, stopped, add, dialog, panel } = board;
+/** Drags a file over the window, once it listens. */
+function dragOver(file: string) {
+  whenThere(row(board.queue.jobs[0]?.name ?? ""), () => {
+    emit("dragged", { file });
+    completeWhen(the(".ui-drop-area"));
+  });
+}
+
+const { filter, job, ask, stopped, add, dialog, panel, drag } = board;
 if (panel) completeWhen(the(".ui-transfer-row"));
 else if (add) openAdd(add);
+else if (drag) dragOver(drag);
 else if (dialog) openDialog(dialog);
 else if (stopped) completeWhen(the("dialog[open]"));
 else if (filter) {

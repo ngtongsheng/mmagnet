@@ -2,6 +2,7 @@
 
 import { Button } from "../design/button.tsx";
 import { Card } from "../design/card.tsx";
+import { DropArea } from "../design/drop-area.tsx";
 import { EmptyArea } from "../design/empty-area.tsx";
 import { Figure } from "../design/figure.tsx";
 import { FileList } from "../design/file-list.tsx";
@@ -193,12 +194,28 @@ export function StatusLineStates() {
   );
 }
 
+export function DropAreaStates() {
+  return (
+    <>
+      <div className="gallery-tall">
+        <DropArea title="Drop to choose files" name="cosmos-laundromat.torrent" inPlace />
+      </div>
+      <div className="gallery-tall">
+        <DropArea title="Drop to choose files" name={LONG} inPlace />
+      </div>
+      <div className="gallery-tall">
+        <DropArea title="Drop one .torrent file" inPlace />
+      </div>
+    </>
+  );
+}
+
 export function EmptyAreaStates() {
   return (
     <div className="gallery-tall">
       <EmptyArea
         label="Add a download"
-        title="Paste a magnet link or the path of a .torrent file"
+        title="Paste a link or drop a file"
         hint="Files are checked before they reach your Downloads folder."
         onPick={() => {}}
       />

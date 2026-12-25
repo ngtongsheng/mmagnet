@@ -1,6 +1,8 @@
 //! What each key and click does. Both become an `Action` and take the same path from there. The
 //! buttons and the hints in `view` name the keys.
 
+mod burst;
+
 use std::io;
 use std::time::{Duration, Instant};
 
@@ -12,6 +14,7 @@ use ratatui::crossterm::event::{
 use super::app::{App, Screen};
 use super::clicks::Regions;
 use super::field::Caret;
+use burst::Burst;
 
 /// How long the picker of a window that a click opened must be on screen before it listens.
 const SHIELD: Duration = Duration::from_secs(1);
@@ -94,8 +97,31 @@ pub fn read(
         return discard(app, wait, &mut next);
     }
     while !app.quit {
-        let Some(event) = next(wait)? else {
-            break;
+        let event = match app.typed_ahead.pop_front() {
+            Some(event) => event,
+            None => {
+                let Some(event) = next(wait)? else {
+                    break;
+                };
+                if takes_a_paste(app) && burst::begins(&event) {
+                    match burst::gather(event, &mut next)? {
+                        Burst::Keys(events) => app.typed_ahead.extend(events),
+                        Burst::Paste(text) => {
+                            // It must not answer a question, nor act unseen.
+                            if !app.asking() && !regions.is_blind() {
+                                app.notice = None;
+                                if let Some(request) = app.paste(&text) {
+                                    send(request);
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    wait = Duration::ZERO;
+                    continue;
+                }
+                event
+            }
         };
         wait = Duration::ZERO;
         let asked = app.asking();
@@ -108,6 +134,7 @@ pub fn read(
         }
         if app.asking() && !asked {
             // Keys and clicks from before a question is on screen must not answer it.
+            app.typed_ahead.clear();
             while next(Duration::ZERO)?.is_some() {}
             break;
         }
@@ -117,6 +144,11 @@ pub fn read(
         }
     }
     Ok(())
+}
+
+/// Whether a paste is more than typing here: there is no text field that would take it.
+fn takes_a_paste(app: &App) -> bool {
+    app.asking() || !matches!(app.screen, Screen::Add(_) | Screen::Settings(_))
 }
 
 /// Moves the shield on to what is on screen now. While it holds, returns how long to wait for input

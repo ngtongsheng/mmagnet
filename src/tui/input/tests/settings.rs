@@ -102,7 +102,7 @@ fn input_after_s_waits_for_the_modal() {
     )
     .expect("input");
     assert!(app.settings_wanted && !app.quit);
-    assert_eq!(waiting.len(), 1);
+    assert_eq!(app.typed_ahead.len() + waiting.len(), 1);
 }
 
 #[test]

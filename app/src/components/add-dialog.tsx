@@ -21,19 +21,22 @@ import { PickRow } from "../design/pick-row.tsx";
 import { ProgressBar } from "../design/progress-bar.tsx";
 import { TextField } from "../design/text-field.tsx";
 import { downloadLabel } from "../file-choice.ts";
+import { usePaste } from "../use-paste.ts";
 import { FilesDialog } from "./files-dialog.tsx";
 import "./add-dialog.css";
 
-/** Only a magnet link's list takes a while: peers have to send it. */
-const MAGNET = /^[\s"]*magnet:/;
+/** A magnet link or an info hash. Only their lists take a while: peers have to send them. */
+const MAGNET = /^[\s"]*(magnet:|([0-9a-f]{40}|[a-z2-7]{32})[\s"]*$)/i;
 
 interface AddDialogProps {
   clicked?: Click;
   onClose: () => void;
   onAdded: (id: string) => void;
+  /** Ctrl+V outside the field. */
+  onPasted: (click: Click) => void;
 }
 
-export function AddDialog({ clicked, onClose, onAdded }: AddDialogProps) {
+export function AddDialog({ clicked, onClose, onAdded, onPasted }: AddDialogProps) {
   const [typed, setTyped] = useState("");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [chosen, setChosen] = useState<string>();
@@ -70,6 +73,8 @@ export function AddDialog({ clicked, onClose, onAdded }: AddDialogProps) {
     setWaitingSince(undefined);
   };
 
+  usePaste(!preview && waitingSince === undefined, onPasted);
+
   // The strict mode runs effects twice, and only the newest file list can be added.
   const started = useRef(false);
   useEffect(() => {
@@ -83,7 +88,7 @@ export function AddDialog({ clicked, onClose, onAdded }: AddDialogProps) {
       <FilesDialog
         offer={preview}
         label={downloadLabel}
-        guarded={clicked !== undefined}
+        guarded={clicked?.deliberate === false}
         onConfirm={async (files) => onAdded(await addJob(preview.token, files))}
         onClose={onClose}
       />
@@ -121,7 +126,7 @@ export function AddDialog({ clicked, onClose, onAdded }: AddDialogProps) {
       <TextField
         label="Magnet link or path of a .torrent file"
         value={typed}
-        placeholder="Paste a magnet link or the path of a .torrent file"
+        placeholder="Paste a link, or drop a file anywhere"
         onChange={setTyped}
         onEnter={submit}
         focused

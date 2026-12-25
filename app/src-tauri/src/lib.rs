@@ -6,6 +6,7 @@ mod delivered_folder;
 mod file_choice;
 mod job_commands;
 mod moved_home;
+mod paste_drop;
 pub mod queue_snapshot;
 mod settings_commands;
 mod tray;
@@ -31,6 +32,8 @@ pub fn run() -> tauri::Result<()> {
         job_commands::delete_held_file,
         clicked::newest_click,
         clicked::job_to_show,
+        paste_drop::paste_text,
+        paste_drop::paste_file,
         tray::open_main,
         tray::quit_app,
         tray::fit_panel,
@@ -58,7 +61,10 @@ pub fn run() -> tauri::Result<()> {
         .manage(clicked)
         .manage(tray::Panel::default())
         .setup(|app| Ok(tray::create(app)?))
-        .on_window_event(tray::on_window_event)
+        .on_window_event(|window, event| {
+            tray::on_window_event(window, event);
+            paste_drop::on_window_event(window, event);
+        })
         .invoke_handler(move |invoke| {
             let window = invoke.message.webview_ref().label();
             if tray::allows(window, invoke.message.command()) {
