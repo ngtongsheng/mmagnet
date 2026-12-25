@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use super::*;
 use crate::registry::reg;
 
@@ -55,8 +53,19 @@ impl Drop for TestKey {
     }
 }
 
-fn program(folder: &str) -> PathBuf {
+fn command_file(folder: &str) -> PathBuf {
     PathBuf::from(format!(r"C:\{folder}\mmagnet.exe"))
+}
+
+/// The running command, without the app.
+fn program(folder: &str) -> Program {
+    Program::choose(None, command_file(folder))
+}
+
+/// The installed app, with the command or the app itself running.
+fn app() -> Program {
+    let file = PathBuf::from(r"C:\Apps\Magnet\Magnet.exe");
+    Program::choose(Some(file), command_file("Apps"))
 }
 
 fn quoted(folder: &str) -> String {
@@ -119,6 +128,52 @@ fn enable_writes_the_entry_again_for_another_path_and_disable_leaves_nothing() {
     // From a path that did not enable it.
     let status = disable_in(&test.roots, &first).expect("disable");
     assert!(!status.enabled && status.magnet == Registration::None);
+    assert_eq!(test.dump("user"), before);
+}
+
+#[test]
+fn the_installed_app_takes_over_the_entry_and_either_program_removes_it() {
+    let test = TestKey::new("app");
+    let before = test.dump("user");
+    let name = || test.value(r"mmagnet\Capabilities", "ApplicationName");
+    let started = r#""C:\Apps\Magnet\Magnet.exe" open -- "%1""#;
+
+    enable_in(&test.roots, &program("Apps")).expect("enable without the app");
+    assert_eq!(name(), "mmagnet");
+    let status = status_in(&test.roots, &app()).expect("status");
+    assert!(status.enabled && status.other_program, "{status:?}");
+    assert!(status.notes[0].contains("installed Magnet"), "{status:?}");
+
+    for remover in [program("Apps"), app()] {
+        let status = enable_in(&test.roots, &app()).expect("enable");
+        assert!(status.enabled && !status.other_program, "{status:?}");
+        assert_eq!(status.magnet, Registration::Ours);
+        assert_eq!(status.torrent, Registration::Ours);
+        assert_eq!(name(), "Magnet");
+        for id in ["magnet", MAGNET_ID, TORRENT_ID] {
+            assert_eq!(test.command(id), started, "{id}");
+        }
+        disable_in(&test.roots, &remover).expect("disable");
+        assert_eq!(test.dump("user"), before);
+    }
+
+    enable_in(&test.roots, &program("Apps")).expect("enable without the app");
+    disable_in(&test.roots, &app()).expect("disable");
+    assert_eq!(test.dump("user"), before);
+}
+
+#[test]
+fn the_app_leaves_another_programs_registration_alone() {
+    let test = TestKey::new("app-other");
+    register_another(&test.roots.user);
+    let before = test.dump("user");
+
+    let status = enable_in(&test.roots, &app()).expect("enable");
+    assert_eq!(status.magnet, Registration::Other);
+    assert_eq!(status.torrent, Registration::Other);
+    assert!(status.notes[0].contains("choose Magnet"), "{status:?}");
+
+    disable_in(&test.roots, &app()).expect("disable");
     assert_eq!(test.dump("user"), before);
 }
 

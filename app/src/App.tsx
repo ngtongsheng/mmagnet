@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { type Job, type JobChoice, selectFiles } from "./api.ts";
+import { useEffect, useState } from "react";
+import { type Click, followClicks, type Job, type JobChoice, selectFiles } from "./api.ts";
 import { AddDialog } from "./components/add-dialog.tsx";
 import { AppHeader } from "./components/app-header.tsx";
 import { DeleteDialog } from "./components/delete-dialog.tsx";
@@ -23,6 +23,7 @@ import "./components/app.css";
 /** The dialog of a choice or question that is open over the window. */
 type Open =
   | { kind: "add" }
+  | { kind: "clicked"; click: Click }
   | { kind: "files"; id: string; choice: JobChoice }
   | { kind: "delete"; job: Job }
   | { kind: "release"; file: Releasable }
@@ -37,7 +38,9 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   const [open, setOpen] = useState<Open>();
   // A job that was just added, until the queue lists it.
   const [added, setAdded] = useState<string>();
-  const close = () => setOpen(undefined);
+  // Only this dialog: its command may end after a click has put another one in its place.
+  const close = () => setOpen((now) => (now === open ? undefined : now));
+  useEffect(() => followClicks((click) => setOpen({ kind: "clicked", click })), []);
   const add = () => setOpen({ kind: "add" });
   const openVpn = () => setOpen({ kind: "vpn" });
   // What the last delete left alone.
@@ -104,8 +107,11 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
             )}
           </div>
         ))}
-      {open?.kind === "add" && (
+      {(open?.kind === "add" || open?.kind === "clicked") && (
         <AddDialog
+          // A new click starts a new dialog.
+          key={open.kind === "clicked" ? open.click.number : "add"}
+          clicked={open.kind === "clicked" ? open.click : undefined}
           onClose={close}
           onAdded={(id) => {
             setAdded(id);

@@ -3,11 +3,14 @@
 #[cfg(windows)]
 pub mod autostart;
 pub mod config;
+#[cfg(windows)]
+pub mod desktop_app;
 pub mod disk;
 pub mod gate;
 pub mod handoff;
 #[cfg(windows)]
 pub mod links;
+pub mod open;
 #[cfg(windows)]
 mod registry;
 pub mod safety;

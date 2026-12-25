@@ -1,6 +1,7 @@
 // The Rust side of the window. The types mirror `src-tauri/src/queue_snapshot.rs`; `queue-sample.json` is a real answer.
 
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 const JOB_STATES = [
   "queued",
@@ -137,8 +138,33 @@ export interface JobChoice extends Offer {
   picked: number[];
 }
 
-/** What to open: typed text, a listed file, or one from the system's file dialog. The page never has a path of its own. */
-export type Choice = { typed: string } | { suggestion: string } | { browse: null };
+/**
+ * What to open: typed text, a listed file, a click by its number, or a file from the system's file dialog. The page never
+ * has a path of its own.
+ */
+export type Choice = { typed: string } | { suggestion: string } | { clicked: number } | { browse: null };
+
+/** A click on a magnet link or .torrent file outside the app. What was clicked stays on the Rust side. */
+export interface Click {
+  number: number;
+  magnet: boolean;
+  /** Why it is not opened. */
+  refused: string | null;
+}
+
+/** Hands over each new click, and the one that started the app. The answer ends it. */
+export function followClicks(onClick: (click: Click) => void): () => void {
+  const ask = async () => {
+    const click = parseClick(await invoke("newest_click"));
+    if (click) onClick(click);
+  };
+  const listening = listen("clicked", ask);
+  // Asked only once clicks are heard, so none falls between the two.
+  listening.then(ask);
+  return () => {
+    listening.then((stop) => stop());
+  };
+}
 
 export const listSuggestions = async (): Promise<Suggestion[]> => parseSuggestions(await invoke("list_suggestions"));
 
@@ -249,6 +275,16 @@ export function parseSuggestions(answer: unknown): Suggestion[] {
     const suggestion = record(value, "suggestion");
     return { name: text(suggestion.name, "name"), age: number(suggestion.age, "age") };
   });
+}
+
+export function parseClick(answer: unknown): Click | null {
+  if (answer === null) return null;
+  const click = record(answer, "click");
+  return {
+    number: number(click.number, "number"),
+    magnet: flag(click.magnet, "magnet"),
+    refused: optional(click.refused, "refused", text),
+  };
 }
 
 export function parsePreview(answer: unknown): Preview | null {

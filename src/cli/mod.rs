@@ -2,7 +2,6 @@
 //! releases a held file or widens the allowlist; only the TUI does that. `config set` reaches the two
 //! settings that no safety check depends on, `vpn` the VPN lock, and nothing else in `config.toml`.
 
-mod open;
 mod output;
 mod vpn;
 
@@ -97,7 +96,7 @@ enum Command {
         #[command(subcommand)]
         action: AutostartAction,
     },
-    /// Open magnet links and .torrent files with mmagnet
+    /// Open magnet links and .torrent files with Magnet, or with this program if Magnet is not installed
     #[cfg(windows)]
     Links {
         #[command(subcommand)]
@@ -152,9 +151,9 @@ enum AutostartAction {
 #[cfg(windows)]
 #[derive(Debug, Subcommand)]
 enum LinksAction {
-    /// Register this program for magnet links and .torrent files, for your account
+    /// Register Magnet, or this program if Magnet is not installed, for your account
     ///
-    /// What another program has registered stays; then choose mmagnet in Settings.
+    /// What another program has registered stays; then choose Magnet or mmagnet in Settings.
     Enable,
     /// Remove what `enable` registered
     Disable,
@@ -241,7 +240,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => output::finish(Err(error), cli.json),
         },
-        Some(Command::Open { target }) => match open_tui(Some(open::check(&target))) {
+        Some(Command::Open { target }) => match open_tui(Some(mmagnet::open::check(&target))) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 let code = output::finish(Err(error), cli.json);

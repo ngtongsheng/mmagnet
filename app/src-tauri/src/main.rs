@@ -4,7 +4,8 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    // `mmagnet::worker::connect` starts the running program with this argument.
+    // `mmagnet::worker::connect` starts the running program with this argument. It comes before `run`, which ends a
+    // second start of the window: the worker has to start while the app runs.
     let is_worker = std::env::args_os()
         .nth(1)
         .is_some_and(|arg| arg == "worker");

@@ -1,4 +1,4 @@
-//! What the add dialog asks for. The page sends what the user typed, a suggestion's name or "browse", and gets the file
+//! What the add dialog asks for. The page sends what the user typed, a suggestion's name, a click's number or "browse", and gets the file
 //! list with a token. The torrent and the path of its file stay here.
 
 use std::collections::HashSet;
@@ -11,9 +11,10 @@ use mmagnet::suggestions;
 use mmagnet::text::printable;
 use mmagnet::worker::ipc::{Request, Response, Source};
 use serde::{Deserialize, Serialize};
-use tauri::{State, WebviewWindow};
+use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::clicked::Clicked;
 use crate::file_choice::{Offer, offer};
 use crate::job_commands::{load, run, send};
 use crate::queue_snapshot::UNEXPECTED;
@@ -25,13 +26,15 @@ pub struct Suggestion {
     age: u64,
 }
 
-/// What to open: `{ typed }`, `{ suggestion }` or `{ browse: null }`.
+/// What to open: `{ typed }`, `{ suggestion }`, `{ clicked }` or `{ browse: null }`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Choice {
     Typed(String),
     /// The name of a listed file.
     Suggestion(String),
+    /// The number of a click.
+    Clicked(u64),
     Browse(()),
 }
 
@@ -203,6 +206,7 @@ fn chosen_path(
             let folder = downloads_dir().ok_or("there is no Downloads folder")?;
             suggestion_path(&folder, &queued(config)?, &name).map(Some)
         }
+        Choice::Clicked(number) => window.state::<Clicked>().target(number).map(Some),
         Choice::Browse(()) => window
             .dialog()
             .file()

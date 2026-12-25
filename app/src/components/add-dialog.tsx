@@ -1,11 +1,12 @@
-// Add: a magnet link or a .torrent file, the wait for its file list, and then the choice of files. Closing it drops
-// whatever answer is still to come.
+// Add: a magnet link or a .torrent file, the wait for its file list, and then the choice of files. A click outside the app
+// starts at the wait, or here with the reason if it was refused. Closing it drops whatever answer is still to come.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ageText } from "../age-text.ts";
 import {
   addJob,
   type Choice,
+  type Click,
   listSuggestions,
   openPreview,
   type Preview,
@@ -27,21 +28,23 @@ import "./add-dialog.css";
 const MAGNET = /^[\s"]*magnet:/;
 
 interface AddDialogProps {
+  clicked?: Click;
   onClose: () => void;
   onAdded: (id: string) => void;
 }
 
-export function AddDialog({ onClose, onAdded }: AddDialogProps) {
+export function AddDialog({ clicked, onClose, onAdded }: AddDialogProps) {
   const [typed, setTyped] = useState("");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [chosen, setChosen] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [waitingSince, setWaitingSince] = useState<number>();
+  const opensClick = clicked !== undefined && clicked.refused === null;
+  const [waitingSince, setWaitingSince] = useState(() => (opensClick ? Date.now() : undefined));
   const [preview, setPreview] = useState<Preview>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState(clicked?.refused ?? undefined);
 
   useEffect(() => {
-    listSuggestions().then(setSuggestions, (reason) => setError(problemText(reason)));
+    listSuggestions().then(setSuggestions, (reason) => setError((before) => before ?? problemText(reason)));
   }, []);
 
   // The field, else the chosen suggestion.
@@ -67,17 +70,30 @@ export function AddDialog({ onClose, onAdded }: AddDialogProps) {
     setWaitingSince(undefined);
   };
 
+  // The strict mode runs effects twice, and only the newest file list can be added.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!opensClick || started.current) return;
+    started.current = true;
+    open({ clicked: clicked.number });
+  });
+
   if (preview) {
     return (
       <FilesDialog
         offer={preview}
         label={downloadLabel}
+        guarded={clicked !== undefined}
         onConfirm={async (files) => onAdded(await addJob(preview.token, files))}
         onClose={onClose}
       />
     );
   }
-  if (waitingSince !== undefined) return <Loading typed={typed} since={waitingSince} onClose={onClose} />;
+  if (waitingSince !== undefined) {
+    return (
+      <Loading typed={typed} magnet={typed !== "" || clicked?.magnet === true} since={waitingSince} onClose={onClose} />
+    );
+  }
 
   const submit = () => {
     if (next && !busy) open(next);
@@ -134,7 +150,15 @@ export function AddDialog({ onClose, onAdded }: AddDialogProps) {
   );
 }
 
-function Loading({ typed, since, onClose }: { typed: string; since: number; onClose: () => void }) {
+interface LoadingProps {
+  /** Empty for a click: the page does not know what was clicked. */
+  typed: string;
+  magnet: boolean;
+  since: number;
+  onClose: () => void;
+}
+
+function Loading({ typed, magnet, since, onClose }: LoadingProps) {
   const [now, setNow] = useState(since);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 250);
@@ -153,10 +177,12 @@ function Loading({ typed, since, onClose }: { typed: string; since: number; onCl
         </Button>
       }
     >
-      <TextField label="Magnet link" value={typed} />
+      {typed && <TextField label="Magnet link" value={typed} />}
       <ProgressBar label="Waiting for the file list" tone="downloading" />
       <Notice tone="soft">
-        {`Asking peers for the list, ${seconds} ${seconds === 1 ? "second" : "seconds"} so far. Nothing is downloaded yet.`}
+        {magnet
+          ? `Asking peers for the list, ${seconds} ${seconds === 1 ? "second" : "seconds"} so far. Nothing is downloaded yet.`
+          : "Reading the .torrent file. Nothing is downloaded yet."}
       </Notice>
     </Dialog>
   );

@@ -20,18 +20,21 @@ mockWindows("main");
 // a board stands still.
 let answers = 2;
 let failures = board.stopped ? 1 : 0;
-mockIPC((command) => {
-  if (command === "list_suggestions") return SUGGESTIONS;
-  if (command === "vpn_choices") return VPN_CHOICES;
-  if (command === "check_leak") return LEAK;
-  if (command === "read_settings") return SETTINGS;
-  // The list of a magnet link never arrives: that board shows the wait.
-  if (command === "open_preview") return board.add === "loading" ? new Promise(() => {}) : PREVIEW;
-  if (command !== "read_queue") return null;
-  if (answers-- > 0) return board.queue;
-  if (failures-- > 0) return Promise.reject({ kind: "worker", message: "Cannot read the queue: it stopped" });
-  return new Promise(() => {});
-});
+mockIPC(
+  (command) => {
+    if (command === "list_suggestions") return SUGGESTIONS;
+    if (command === "vpn_choices") return VPN_CHOICES;
+    if (command === "check_leak") return LEAK;
+    if (command === "read_settings") return SETTINGS;
+    // The list of a magnet link never arrives: that board shows the wait.
+    if (command === "open_preview") return board.add === "loading" ? new Promise(() => {}) : PREVIEW;
+    if (command !== "read_queue") return null;
+    if (answers-- > 0) return board.queue;
+    if (failures-- > 0) return Promise.reject({ kind: "worker", message: "Cannot read the queue: it stopped" });
+    return new Promise(() => {});
+  },
+  { shouldMockEvents: true },
+);
 
 const speeds = board.speeds ?? [];
 const samples = speeds.map((bytesPerSecond, at) => ({ at: Date.now() - (speeds.length - at) * 1000, bytesPerSecond }));

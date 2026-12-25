@@ -1,0 +1,106 @@
+use super::*;
+
+fn command_line(arguments: &[&str]) -> Vec<OsString> {
+    let program = r"C:\Apps\Magnet.exe";
+    [&[program], arguments]
+        .concat()
+        .iter()
+        .map(OsString::from)
+        .collect()
+}
+
+/// The click that a start with these arguments behind `open --` leaves.
+fn click(arguments: &[&str]) -> Click {
+    let clicked = Clicked::default();
+    assert!(clicked.take(&command_line(&[&["open", "--"], arguments].concat())));
+    clicked.newest().expect("a click")
+}
+
+#[test]
+fn a_link_and_a_file_are_kept_as_they_came() {
+    let file = std::env::temp_dir()
+        .join("a %1 & b.torrent")
+        .display()
+        .to_string();
+    for (argument, magnet) in [
+        ("magnet:?xt=urn:btih:aa&dn=ok", true),
+        ("magnet:?x & calc %PATH% ^ | whoami", true),
+        ("magnet:?x -- worker ", true),
+        (&*file, false),
+    ] {
+        let clicked = Clicked::default();
+        assert!(clicked.take(&command_line(&["open", "--", argument])));
+        let expected = Click {
+            number: 1,
+            magnet,
+            refused: None,
+        };
+        assert_eq!(clicked.newest(), Some(expected), "{argument}");
+        assert_eq!(clicked.target(1), Ok(PathBuf::from(argument)));
+    }
+}
+
+#[test]
+fn a_hostile_argument_is_refused_with_a_reason_that_does_not_quote_it() {
+    let cases: [&[&str]; 15] = [
+        &[],
+        &["magnet:?x", "--json", ""],
+        &["magnet:?x", r"\\evil\share\a.torrent"],
+        &["magnet:?x", "--", "worker", ""],
+        &["magnet:?x", "&", "calc", "&", ""],
+        &["magnet:?x", "magnet:?y"],
+        &["magnet:?x\""],
+        &["magnet:?x\n--json"],
+        &["MAGNET:?x\u{1b}[2J"],
+        &["a.torrent"],
+        &[r"C:a.torrent"],
+        &[r"C:\a.exe"],
+        &["--json"],
+        &[""],
+        &["http://example.com/a.torrent"],
+    ];
+    for arguments in cases {
+        let refused = click(arguments).refused.expect("refused");
+        assert!(refused.starts_with("Refused: "), "{arguments:?}: {refused}");
+        for argument in arguments.iter().filter(|argument| argument.len() > 2) {
+            assert!(!refused.contains(argument), "{refused}");
+        }
+    }
+}
+
+#[test]
+fn a_start_that_is_no_click_leaves_the_last_one() {
+    let clicked = Clicked::default();
+    assert_eq!(clicked.newest(), None);
+    let cases: [&[&str]; 7] = [
+        &[],
+        &["open"],
+        &["open", "magnet:?x"],
+        &["magnet:?x"],
+        &["--", "open", "--", "magnet:?x"],
+        &["worker", "open", "--", "magnet:?x"],
+        &["OPEN", "--", "magnet:?x"],
+    ];
+    for arguments in cases {
+        assert!(!clicked.take(&command_line(arguments)), "{arguments:?}");
+    }
+    assert!(!clicked.take(&[]));
+    assert_eq!(clicked.newest(), None);
+    assert!(clicked.target(0).is_err());
+}
+
+#[test]
+fn the_newest_click_wins_and_is_told_once() {
+    let clicked = Clicked::default();
+    for link in ["magnet:?old", "magnet:?new"] {
+        clicked.take(&command_line(&["open", "--", link]));
+    }
+    assert_eq!(clicked.newest().map(|click| click.number), Some(2));
+    assert_eq!(clicked.newest(), None);
+    assert!(clicked.target(1).is_err());
+    assert_eq!(clicked.target(2), Ok(PathBuf::from("magnet:?new")));
+
+    clicked.take(&command_line(&["open", "--", "magnet:?x", ""]));
+    assert!(clicked.newest().expect("a click").refused.is_some());
+    assert!(clicked.target(3).is_err());
+}

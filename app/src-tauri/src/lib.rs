@@ -1,19 +1,34 @@
 //! Magnet: the desktop window. A client of the background worker, like the CLI and the TUI.
 
 mod add_commands;
+mod clicked;
 mod delivered_folder;
 mod file_choice;
 mod job_commands;
+mod moved_home;
 pub mod queue_snapshot;
 mod settings_commands;
 mod vpn_commands;
 pub mod worker_link;
 
 pub fn run() -> tauri::Result<()> {
+    let mut context = tauri::generate_context!();
+    if let Some(home) = mmagnet::config::moved_home() {
+        moved_home::stand_apart(context.config_mut(), &home);
+    }
+    let clicked = clicked::Clicked::default();
+    clicked.take(&std::env::args_os().collect::<Vec<_>>());
     tauri::Builder::default()
+        // The first plugin, so that a second start ends before it does anything else.
+        .plugin(tauri_plugin_single_instance::init(
+            |app, command_line, _| {
+                clicked::second_start(app, command_line);
+            },
+        ))
         // The Browse button's file dialog, opened from here. The page gets none of its commands.
         .plugin(tauri_plugin_dialog::init())
         .manage(add_commands::OpenPreview::default())
+        .manage(clicked)
         .invoke_handler(tauri::generate_handler![
             queue_snapshot::read_queue,
             job_commands::pause_job,
@@ -21,6 +36,7 @@ pub fn run() -> tauri::Result<()> {
             job_commands::open_folder,
             job_commands::delete_job,
             job_commands::release_file,
+            clicked::newest_click,
             add_commands::list_suggestions,
             add_commands::open_preview,
             add_commands::add_job,
@@ -32,5 +48,5 @@ pub fn run() -> tauri::Result<()> {
             settings_commands::read_settings,
             settings_commands::save_settings,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
 }

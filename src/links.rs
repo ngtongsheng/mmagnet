@@ -1,15 +1,20 @@
-//! Connects magnet links and .torrent files to `mmagnet open`, per user and without admin rights.
+//! Connects magnet links and .torrent files to `open`, per user and without admin rights: that of the desktop app if it
+//! is installed, else that of the running program. Both share one entry.
 //! What another program registered stays as it is, and so does a choice made in Settings
 //! (`UserChoice`), which wins over everything here.
 
 use std::io;
-use std::path::Path;
+use std::path::PathBuf;
 
 use serde::Serialize;
 
+use crate::desktop_app;
 use crate::registry::{delete_default_value, delete_key, delete_value, powershell, set_value};
 
+/// The name of the entry, whichever program it starts.
 const APPLICATION: &str = "mmagnet";
+/// What Settings calls the desktop app.
+const DESKTOP_APP: &str = "Magnet";
 const DESCRIPTION: &str = "Torrent client that checks every download before you get it";
 const MAGNET_ID: &str = "mmagnet.magnet";
 const TORRENT_ID: &str = "mmagnet.torrent";
@@ -77,29 +82,29 @@ pub struct Status {
     pub magnet: Registration,
     /// The same for .torrent files.
     pub torrent: Registration,
-    /// The entry starts another program file than the one that is running.
+    /// The entry starts another program file than `enable` would register.
     pub other_program: bool,
     /// What the user may have to do.
     pub notes: Vec<String>,
 }
 
-/// Registers the running program, also over an entry for another one. If that fails half-way, what
+/// Registers the installed app, else the running program, also over an entry for another one. If that fails half-way, what
 /// was written is removed again.
 pub fn enable() -> io::Result<Status> {
-    let mut status = enable_in(&Roots::real(), &std::env::current_exe()?)?;
+    let mut status = enable_in(&Roots::real(), &Program::find()?)?;
     announce(&mut status);
     Ok(status)
 }
 
-/// Removes what is mmagnet's. Succeeds if there is nothing.
+/// Removes what is mmagnet's, whichever program it starts. Succeeds if there is nothing.
 pub fn disable() -> io::Result<Status> {
-    let mut status = disable_in(&Roots::real(), &std::env::current_exe()?)?;
+    let mut status = disable_in(&Roots::real(), &Program::find()?)?;
     announce(&mut status);
     Ok(status)
 }
 
 pub fn status() -> io::Result<Status> {
-    status_in(&Roots::real(), &std::env::current_exe()?)
+    status_in(&Roots::real(), &Program::find()?)
 }
 
 fn announce(status: &mut Status) {
@@ -108,6 +113,35 @@ fn announce(status: &mut Status) {
         status.notes.push(format!(
             "Windows was not told about the change; signing out applies it: {e}"
         ));
+    }
+}
+
+/// What a click starts.
+struct Program {
+    file: PathBuf,
+    /// What Settings calls it.
+    name: &'static str,
+}
+
+impl Program {
+    fn find() -> io::Result<Self> {
+        Ok(Self::choose(
+            desktop_app::installed(),
+            std::env::current_exe()?,
+        ))
+    }
+
+    fn choose(app: Option<PathBuf>, running: PathBuf) -> Self {
+        match app {
+            Some(file) => Self {
+                file,
+                name: DESKTOP_APP,
+            },
+            None => Self {
+                file: running,
+                name: APPLICATION,
+            },
+        }
     }
 }
 
@@ -184,7 +218,8 @@ impl State {
         })
     }
 
-    fn status(&self) -> Status {
+    fn status(&self, program: &Program) -> Status {
+        let name = program.name;
         // The user's registration overrides the machine's.
         let effective = |user, machine| match user {
             Registration::None => machine,
@@ -200,26 +235,29 @@ impl State {
         };
         let mut notes = Vec::new();
         if status.enabled && status.other_program {
-            notes.push(
+            // No path: the app shows the notes on its page.
+            notes.push(if name == DESKTOP_APP {
+                "the entry does not start the installed Magnet; `mmagnet links enable` points it there"
+                    .to_owned()
+            } else {
                 "the entry starts another program file than this one; `mmagnet links enable` \
                  points it here"
-                    .to_owned(),
-            );
+                    .to_owned()
+            });
         }
         if status.enabled && [status.magnet, status.torrent].contains(&Registration::Other) {
-            notes.push(
-                "another program is registered and stays so; choose mmagnet under Settings, Apps, \
+            notes.push(format!(
+                "another program is registered and stays so; choose {name} under Settings, Apps, \
                  Default apps (ms-settings:defaultapps)"
-                    .to_owned(),
-            );
+            ));
         }
         Status { notes, ..status }
     }
 }
 
 /// What Windows runs for a click. `%1`, in quotes, is the only thing it may replace.
-fn open_command(program: &Path) -> io::Result<String> {
-    let Some(program) = program.to_str() else {
+fn open_command(program: &Program) -> io::Result<String> {
+    let Some(program) = program.file.to_str() else {
         return Err(io::Error::other("the program's path is not valid Unicode"));
     };
     if program.contains(['%', '"']) {
@@ -230,13 +268,13 @@ fn open_command(program: &Path) -> io::Result<String> {
     Ok(format!(r#""{program}" open -- "%1""#))
 }
 
-fn status_in(roots: &Roots, program: &Path) -> io::Result<Status> {
+fn status_in(roots: &Roots, program: &Program) -> io::Result<Status> {
     // A program that cannot be registered owns no entry, and no command equals the empty one.
     let command = open_command(program).unwrap_or_default();
-    Ok(State::read(roots, &command)?.status())
+    Ok(State::read(roots, &command)?.status(program))
 }
 
-fn enable_in(roots: &Roots, program: &Path) -> io::Result<Status> {
+fn enable_in(roots: &Roots, program: &Program) -> io::Result<Status> {
     let command = open_command(program)?;
     let state = State::read(roots, &command)?;
     // Taken only where it is ours already, or nobody has it.
@@ -245,7 +283,7 @@ fn enable_in(roots: &Roots, program: &Path) -> io::Result<Status> {
     };
     let magnet = free(state.user_magnet, state.machine_magnet);
     let torrent = free(state.user_torrent, state.machine_torrent);
-    if let Err(error) = write_entry(roots, &command, magnet, torrent) {
+    if let Err(error) = write_entry(roots, &command, program.name, magnet, torrent) {
         // The .torrent default is written last, so only an older one can be there.
         return match remove(roots, magnet, state.user_torrent == Registration::Ours) {
             Ok(()) => Err(error),
@@ -257,7 +295,7 @@ fn enable_in(roots: &Roots, program: &Path) -> io::Result<Status> {
     status_in(roots, program)
 }
 
-fn disable_in(roots: &Roots, program: &Path) -> io::Result<Status> {
+fn disable_in(roots: &Roots, program: &Program) -> io::Result<Status> {
     let command = open_command(program).unwrap_or_default();
     let state = State::read(roots, &command)?;
     remove(
@@ -268,7 +306,13 @@ fn disable_in(roots: &Roots, program: &Path) -> io::Result<Status> {
     status_in(roots, program)
 }
 
-fn write_entry(roots: &Roots, command: &str, magnet: bool, torrent: bool) -> io::Result<()> {
+fn write_entry(
+    roots: &Roots,
+    command: &str,
+    name: &str,
+    magnet: bool,
+    torrent: bool,
+) -> io::Result<()> {
     let class = |id: &str| roots.user(&format!(r"Classes\{id}"));
     // The command goes first: by it a key is recognised as ours, should the rest never be written.
     let handler = |id: &str, name: &str, protocol: bool| {
@@ -287,7 +331,7 @@ fn write_entry(roots: &Roots, command: &str, magnet: bool, torrent: bool) -> io:
     handler(TORRENT_ID, "Torrent file", false)?;
 
     let capabilities = roots.user(r"mmagnet\Capabilities");
-    set_value(&capabilities, Some("ApplicationName"), APPLICATION)?;
+    set_value(&capabilities, Some("ApplicationName"), name)?;
     set_value(&capabilities, Some("ApplicationDescription"), DESCRIPTION)?;
     let urls = format!(r"{capabilities}\UrlAssociations");
     set_value(&urls, Some("magnet"), MAGNET_ID)?;

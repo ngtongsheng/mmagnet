@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseQueue, parseReadError } from "./api.ts";
+import { parseClick, parseQueue, parseReadError } from "./api.ts";
 import sample from "./queue-sample.json";
 
 test("a real answer comes through unchanged", () => {
@@ -13,6 +13,13 @@ test("a held VPN lock keeps its reason", () => {
 
 test("an older worker gives no VPN state", () => {
   expect(parseQueue({ jobs: [], vpn: null })).toEqual({ jobs: [], vpn: null });
+});
+
+test("a click says no more than its number, its kind and why it is refused", () => {
+  const click = { number: 2, magnet: false, refused: "Refused: not a magnet link." };
+  expect(parseClick(click)).toEqual(click);
+  expect(parseClick(null)).toBeNull();
+  expect(() => parseClick({ ...click, magnet: "magnet:?x" })).toThrow('"magnet"');
 });
 
 test("a failed read keeps its kind, and anything else is no worker error", () => {

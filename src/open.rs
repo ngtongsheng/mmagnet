@@ -1,4 +1,4 @@
-//! What `mmagnet open` takes. A website chooses the argument, so anything but one magnet link or
+//! What `open` takes, in the command and in the app. A website chooses the argument, so anything but one magnet link or
 //! one .torrent file is refused before a file is read or the worker is asked about it.
 
 use std::ffi::OsString;

@@ -173,7 +173,7 @@ pub(crate) struct Location {
 
 impl Location {
     pub(crate) fn find() -> Result<Self, ConfigError> {
-        let home = std::env::var_os(HOME_OVERRIDE).map(PathBuf::from);
+        let home = moved_home();
         let config_dir = match &home {
             Some(home) => home.clone(),
             None => dirs::config_dir()
@@ -199,7 +199,12 @@ pub(crate) fn read_text(path: &Path) -> Result<String, ConfigError> {
 /// The folder whose `.torrent` files the interface lists. It is no setting of `config.toml`, but
 /// `MMAGNET_HOME` moves it like the other folders.
 pub fn downloads_dir() -> Option<PathBuf> {
-    downloads_in(std::env::var_os(HOME_OVERRIDE).map(PathBuf::from))
+    downloads_in(moved_home())
+}
+
+/// The folder that `MMAGNET_HOME` moves everything into, if it is set.
+pub fn moved_home() -> Option<PathBuf> {
+    std::env::var_os(HOME_OVERRIDE).map(PathBuf::from)
 }
 
 fn downloads_in(home: Option<PathBuf>) -> Option<PathBuf> {
