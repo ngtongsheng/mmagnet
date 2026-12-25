@@ -8,7 +8,6 @@ use aws_lc_rs::digest::{SHA256, digest};
 use super::addresses::{ONLY_SECOND, SILENCE, redirect_to, tcp_server};
 use super::vpn::{Pc, Relay, VPN};
 use super::*;
-use crate::gate::HeldReason;
 use crate::worker::torrent_link::Rules;
 use queue::PauseReason;
 
@@ -144,6 +143,8 @@ async fn a_good_file_leaves_through_the_gate_and_needs_no_session() {
 #[cfg(windows)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_that_does_not_pass_the_gate_is_held() {
+    use crate::gate::HeldReason;
+
     bounded(async {
         for (name, scanner, reason) in [
             ("a.exe", NO_THREAT, HeldReason::NotAllowlisted),
