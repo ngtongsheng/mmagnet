@@ -49,9 +49,8 @@ Shortcuts: [debt](debt.md). Format of downloads handed over by another install: 
 | `app/src/components/` | the screen and its dialogs, composed from parts: header, filter cards, list, details panel, add, files, delete, release, VPN lock, settings; CSS there is layout only |
 | `app/src/tray/` | the panel beside the tray icon (`app/tray.html`) |
 | `app/src/preview/` | the window with a mocked backend, one board for each picture (`app/preview.html`) |
-| `app/src/design/` | tokens and the parts every screen is made of; look and list of parts in [design.md](design.md), rules in [app-standard.md](app-standard.md) |
+| `app/src/design/` | Magnet's own values over the tokens of `@ngtongsheng/design-system`, and the parts only Magnet has; the window's frame and the other parts come from that library. Look and list of parts in [design.md](design.md), rules in [app-standard.md](app-standard.md) |
 | `app/src/gallery/` | every part in every state, light and dark (`app/gallery.html`, dev only) |
-| `app/scripts/check-design.mjs` | fails on colours, fonts, sizes, raw controls and copies of parts outside `design/` |
 | `app/scripts/screenshots.mjs`, `app/screens.json` | pictures of the screens that `screens.json` lists, or with `--gallery` of the parts; `browser.mjs` drives the Edge or Chrome that draws them |
 | `app/scripts/smoke-window.mjs` | opens the built app once and reads its window, for `scripts/smoke.sh` |
 | `app/src-tauri/` | the window: `queue_snapshot.rs` (what the page gets of the queue), `worker_link.rs` (connections to the worker, none kept), `job_commands.rs` (pause, resume, open folder, delete, release, by job id), `delivered_folder.rs` (which folder that opens), `add_commands.rs` and `file_choice.rs` (add, change files; a web download in `add_commands/web.rs`), `vpn_commands.rs`, `settings_commands.rs`, `clicked.rs` (a clicked link, file or notification), `paste_drop.rs` (a paste or drop on the window), `tray.rs` (tray icon and panel, closing hides the window), `moved_home.rs` (an app of its own per `MMAGNET_HOME`). With the argument `worker` its program runs the background worker |

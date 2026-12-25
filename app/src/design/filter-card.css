@@ -5,7 +5,7 @@
   min-height: 72px;
   padding: 0 16px;
   border: 0;
-  border-radius: var(--radius-group);
+  border-radius: var(--radius-card);
   background: var(--tone-ground);
   color: var(--tone-ink);
   text-align: left;

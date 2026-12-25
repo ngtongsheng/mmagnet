@@ -3,12 +3,18 @@
 `bash scripts/check.sh` runs all checks (Rust, Node 24, pnpm):
 
 - every system: format, clippy and tests of the command, and of the app's page Biome, the design check, TypeScript,
-  Vitest and the build;
+  Vitest and the build (the design check is `check-design` of the design library);
 - Windows only: also format, clippy and tests of the app's Rust part.
 
 CI runs it on Linux on a push, and on Linux and Windows at a `v*` tag, together with `bash scripts/audit.sh`
 (needs `cargo-deny`). `bash scripts/smoke.sh` builds and runs the programs once in a temporary `MMAGNET_HOME`; outside
 Windows it checks only the version and usage errors. [Architecture](architecture.md) has the code layout.
+
+## Design library
+
+The app's page is built from `@ngtongsheng/design-system` ([design](design.md)), pinned to one commit in
+`app/package.json`; `pnpm install` fetches it from GitHub. To take a newer one, change the commit there, run
+`pnpm --dir app install`, then `bash scripts/check.sh`, and look at the pictures.
 
 ## Pictures
 

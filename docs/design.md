@@ -1,62 +1,52 @@
 # Design rules
 
-Read before any change in `app/`. The look lives in code: tokens in `app/src/design/tokens.css`, parts in
-`app/src/design/`, every part in every state, light beside dark, in the gallery (`app/gallery.html`). Look and wording
-follow the approved boards, kept outside this repository; where code and a board differ after release, the code wins. Part names, props,
-token names and checks are in `docs/app-standard.md`.
+Read before any change in `app/`. Magnet is built from [`@ngtongsheng/design-system`](https://ngtongsheng.github.io/design-system/):
+the frame of the window, buttons, cards, dialogs, fields, switches, notices, progress bars, icons, type, space and
+corners are the library's. This file holds only what is Magnet's own. Look and wording follow the approved boards, kept
+outside this repository; where code and a board differ after release, the code wins.
+
+The library's names for shared parts and tokens hold, also where [app-standard.md](app-standard.md) lists another one.
+How Magnet's own parts are written is in app-standard.
 
 ## Principles
-- Colour means state: blue downloading, yellow checking, coral held, green in Downloads, grey paused or waiting. A job
-  that was rejected, failed or cancelled is grey too, with its state as text. Nothing else is coloured, but for the dot
-  of the VPN lock.
+- Colour means state: blue downloading, yellow checking, coral held, green in Downloads. A job that is paused, waiting,
+  rejected, failed or cancelled has no colour: a plain card with quiet buttons, and its state as text. Else coloured are
+  only the dot of the VPN lock, coral for a warning, green for a check that went well and red for harm.
 - The active filter card is ink (light in the dark theme). A card with a count of 0 is neutral.
-- One main action per card, black. The others are see-through on a coloured card. Red is only for the button of a
-  dialog that may do harm.
+- One main action per card or dialog, black. The others are white on a coloured card and quiet on a white one. Red is
+  only for the button of a dialog that may do harm.
 - No captions that explain. A sentence says what is happening to a job, not how the screen works.
 - Light and dark follow Windows. There is no switch.
-- Font is Bricolage Grotesque Variable from the npm package, never a web URL.
 - A long name ends in an ellipsis in a list and wraps in the panel. Names are from strangers: plain text only.
-- What cannot act is faded with `--opacity-off`, not hidden. Keyboard focus shows a ring. Reduced motion stops
-  movement, never the state change.
+- What cannot act is greyed, not hidden.
 
 ## Tokens
-In `app/src/design/tokens.css`; `light-dark()` holds both themes in one list.
+The library's [tokens](https://github.com/ngtongsheng/design-system/blob/main/src/tokens/tokens.css), and Magnet's own
+values over them in `app/src/design/tokens.css`. The library is light only, so the dark theme is Magnet's: one
+`light-dark()` list holds both. A coloured card keeps its light values in the dark theme.
 
-| Role | Tokens |
+| Token | Dark value |
 |---|---|
-| Grounds | `--page`, `--surface` (white cards, header buttons), `--neutral` (chosen row, quiet button), `--track` (bar, idle card) |
-| Text | `--ink`, `--ink-soft`, `--ink-inverse` (on an ink ground) |
-| Job states, same in both themes | `--status-downloading`, `--status-checking`, `--status-held`, `--status-done`; on them `--ink-on-state`, `--ink-on-action` |
-| Over a coloured card | `--wash-group`, `--wash-idle` (thinner in dark), `--curve-fill`, `--divider` |
-| VPN lock | `--connected`; not connected is `--danger` |
-| Dialog | `--scrim` (over the window), `--shadow-dialog` |
-| May do harm, or is not protected | `--danger` |
-| Keyboard focus | `--focus-ring` |
-| Type | `--font-app`; `--text-label` 14, `--text-name` 15, `--text-title` 22, `--text-drop` 28, `--text-count` 32, `--text-display` 36 px; `--weight-text` 500, `--weight-action` 600, `--weight-label` 700, `--weight-title` 800 |
-| Corners | `--radius-bar` 4, `--radius-mark` 9, `--radius-graph` 10, `--radius-row` 12, `--radius-group` 14, `--radius-filter` 16, `--radius-card` 20 px, `--radius-pill` |
-| Window layout | `--pad-window` 16, `--pad-window-top` 8, `--size-header` 44, `--size-setting` 46, `--width-panel` 380 px |
-| Spacing | `--gap-hair` 2, `--gap-rows` 4, `--gap-text` 5, `--gap-buttons` 6, `--gap-tight` 8, `--gap-wide` 12, `--gap-header` 14, `--gap-card` 16 px |
-| Other | `--opacity-off`, `--motion-slide` (0 ms under reduced motion) |
+| `--page`, `--surface` | `#111715`, `#1b2320` |
+| `--ink`, `--ink-soft`, `--ink-disabled`, `--ink-pressed`, `--on-ink` | `#eef3f0`, `#a3b2ac`, `#6f7c77`, `#ffffff`, `#16211e` |
+| `--neutral`, `--track`, `--track-off` | `#28322e`, `#34403b`, `#4a5752` |
+| `--scrim` | black at 55% |
 
-### Job tones
-`job-tone.ts` names them (`downloading`, `checking`, `held`, `done`, `idle`) and their icons; `job-tone.css` gives their
-colours. On a state colour text is `--ink-on-state` in both themes; on `idle` it is `--ink`. A part inside a job's card
-takes these colours by itself.
+Magnet also has `--ink-placeholder` (words in an empty field), `--opacity-off` (a faded control of its own) and
+`--width-panel` (the chosen job: at most 380, narrower in a small window).
+
+A job's tone is `downloading`, `checking`, `held`, `done` or `idle`. `job-tone.ts` gives its icon and the card's hue,
+`job-tone.css` the colour of a mark; `idle` is the grey of a track.
 
 ## Parts
-In `app/src/design/`.
+Only the parts that the library does not have, in `app/src/design/`. Every one is in the gallery (`app/gallery.html`) in
+every state, light beside dark.
 
 | Job | Part | Main props |
 |---|---|---|
-| Icon of the main screen | `Icon` | `name` (`IconName`, list in `icon.tsx`), `size` |
-| Action with text | `Button` | `tone`: black, white, quiet, danger; `button`'s own, such as `disabled` |
-| Action with only an icon | `IconButton` | `icon`, `label`; `size`: small for the window's buttons |
-| Box that stacks content | `Card` | `tone`: surface (white), group (box on a coloured card), divided (under a line on a coloured card), a job tone (the job's card) |
 | Title | `Heading` | `level`: page, title (a job's name, wraps), section |
-| How far a download is | `ProgressBar` | `label`, `tone`, `value` 0 to 1; without it, waiting |
-| A sentence about a job | `Notice` | `children`, `tone`: plain, soft, warning and error (both on coral); with a `title`, which puts it in a box: group (on a coloured card), or done, warning, plain (a result box on white) |
-| What holds everything up | `NoticeBar` | `icon`, `title`, `text`, `label` and `onClick` of its action, `disabled` |
-| A question or form over the window | `Dialog` | `title`, `size`: narrow 520, left out 560, large 600, wide 620 px; `onClose` (Escape), `locked`, `children`, `note` (left of the buttons), `actions` |
+| A sentence that wraps | `Paragraph` | `tone`: plain, soft |
+| What went wrong, inside a dialog | `DialogError` | the sentence |
 | A job's state as a square | `StateIcon` | `tone`; `icon`: list while waiting, close when over |
 | Filter over the list | `FilterCard` | `label`, `count`, `tone` (idle is the white card for All), `icon`, `on`, `onPick` |
 | A job in the list | `JobRow` | `name`, `tone`, `icon`, `text`, `strong`, `time`, `progress`, `selected`, `onPick` |
@@ -67,16 +57,17 @@ In `app/src/design/`.
 | State of the VPN lock | `StatusLine` | `tone`: connected, disconnected, off; `text` |
 | The list with nothing in it | `EmptyArea` | `label`, `title`, `hint`, `onClick` (a click anywhere) |
 | Over the window while a file is dragged onto it | `DropArea` | `title`, `name`, `inPlace` (fills its container, for the gallery) |
-| A line of text | `TextField` | `label`, `captioned` (the label shows above), `value`, `placeholder`, `onChange` (without it read-only), `onEnter`, `focused` |
-| One of a list to choose | `PickRow` | `icon`, `name`, `text` at the right (a long one wraps), `selected`, `tone` of the mark while selected: done, idle, else blue; `onPick` |
-| A file or a choice to tick | `TickRow` | `name`, `badge` (warning), `note` (neutral badge), `text` (a file's size), `on`, `onFlip`; without `text`, a sentence that wraps |
-| A number of a setting | `Stepper` | `label`, `value` as text, `invalid`, `disabled`, `onChange`, `onStep` (buttons and arrow keys), `onLeave` |
-| A setting that is on or off | `Switch` | `label`, `on`, `disabled`, `onFlip` |
+| One of a list to choose | `PickRow` | `icon`, `name`, `text`, `selected`, `tone` of the mark: done, idle, else blue; `onPick` |
+| A file or a choice to tick | `TickRow` | `name`, `badge` (warning), `note`, `text` (a file's size), `on`, `onFlip` |
+| A number of a setting | `Stepper` | `label`, `value` as text, `invalid`, `disabled`, `onChange`, `onStep`, `onLeave` |
+| A setting and its control | `SettingRow` | `label`, the control |
 | The card beside the tray icon | `Panel` | `title`, `aside` (a figure), `children`, `actions` (the main one first) |
 | A running download in little room | `TransferRow` | `name`, `time`, `progress` 0 to 1 |
 
-Not parts: `base.css` (page ground, font, focus ring; each part imports it), `class-names.ts`, `job-tone.ts`,
-`speed-curve-path.ts`.
+Not parts: `base.css` (the library's page plus Magnet's; each part imports it), `icon.tsx` (drawings that the library
+lacks), `class-names.ts`, `job-tone.ts`, `speed-curve-path.ts`.
 
 ## Do not
 - No generic AI look: no purple gradients, no glass blur, no emoji as icons.
+- No own part for what a library part does. A fault in a library part is fixed in the library.
+- No style on a `ds-` class, no margin for space (`Stack` and `Grid` have `gap`), no colour outside `tokens.css`.

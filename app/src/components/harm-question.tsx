@@ -40,7 +40,6 @@ export function HarmQuestion({ title, keep, label, disabled, onConfirm, onClose,
   return (
     <Dialog
       title={title}
-      size="narrow"
       onClose={onClose}
       locked={busy}
       answers={

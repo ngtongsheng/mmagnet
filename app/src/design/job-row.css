@@ -40,6 +40,9 @@
 }
 
 .ui-job-row-bar {
+  /* The bar of a paused or waiting job is the library's ink one: grey here, so that it does not outweigh a running one. */
+  --ink: var(--ink-soft);
+
   flex: none;
   width: 120px;
 }

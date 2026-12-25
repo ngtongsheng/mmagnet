@@ -25,9 +25,9 @@ that were skipped.
 |---|---|---|---|
 | 1 | With links enabled, click a magnet link in a browser and double-click a .torrent file | The file list opens in Magnet; nothing is queued before the download button | `src/links.rs`, `src/open.rs`, `src/registry.rs`, `src/desktop_app.rs`, `app/src-tauri/src/clicked.rs` |
 | 2 | Let a download finish and click its Windows notification | The notification shows, and the click opens Magnet on that download | `src/worker/notify.rs`, `app/src-tauri/src/clicked.rs` |
-| 3 | Close the window, click the tray icon, then Quit | The window hides, the panel shows what downloads; Quit ends the app and downloads go on | `app/src-tauri/src/tray.rs`, `app/src-tauri/src/lib.rs`, `app/src/tray/` |
+| 3 | Close the window, click the tray icon, then Quit | The window hides, the panel shows what downloads; Quit ends the app and downloads go on | `app/src-tauri/src/tray.rs`, `app/src-tauri/src/lib.rs`, `app/src/tray/`, `app/src/App.tsx`, `app/package.json` |
 | 4 | Lock to a real VPN's adapter, run the check, then disconnect the VPN | The check says hidden; jobs wait and say why, and continue when the VPN is back | `src/worker/vpn.rs`, `src/worker/route.rs`, `src/worker/names.rs`, `src/worker/leak_check.rs`, `vendor/` |
 | 5 | Finish a download of an allowed file with the real Defender, then open the file's Properties | It passes and reaches Downloads, and Windows says it came from another computer | `src/gate/` |
-| 6 | Set Windows to dark and look through the window and the tray panel | Every text and control is readable | `app/src/design/`, `app/src/components/`, `app/src/tray/` |
+| 6 | Set Windows to dark and look through the window and the tray panel | Every text and control is readable | `app/src/design/`, `app/src/components/`, `app/src/tray/`, `app/package.json` |
 | 7 | Drop one .torrent file from Explorer on the window | The file list opens; nothing is queued | `app/src-tauri/src/paste_drop.rs`, `app/src/use-paste.ts`, `app/src/design/drop-area.tsx` |
 | 8 | With keep-awake on, leave a moving download past the PC's sleep time | The PC stays awake while it moves and sleeps again after | `src/worker/awake.rs` |

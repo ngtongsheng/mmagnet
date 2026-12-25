@@ -555,3 +555,13 @@ Why: one queue and one gate mean one place that checks everything which reaches 
 
 Why: shared checks and settings are kept in one place, and a push covers Linux, which the developer's PC does not.
 Rejected: Windows on every push; a second screenshot script for the README; rewriting `install.ps1` in Bash.
+Replaced by: "Magnet is built from the design library", for the names of shared parts and tokens and the look.
+
+## 2026-12-25 · Magnet is built from the design library
+- The window's frame, the shared parts and the tokens come from `@ngtongsheng/design-system`, pinned to a commit.
+  Magnet keeps its colour map, its dark values and the parts that only it has.
+- A library part is used as it is. A fault in it is fixed in the library; what only Magnet needs is a part of its own.
+- The dark theme stays in Magnet: the library is light only.
+- The design check is the library's `check-design`.
+
+Why: one set of parts gives my apps one look, and a fix in a part reaches all of them.

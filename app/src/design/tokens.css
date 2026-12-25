@@ -16,7 +16,10 @@
   --track-off: light-dark(#c2ccc7, #4a5752);
   --scrim: light-dark(rgb(22 33 30 / 40%), rgb(0 0 0 / 55%));
 
-  /* A control that cannot act, and a step that has not started */
+  /* The words in an empty field: in dark the browser's own grey is too faint */
+  --ink-placeholder: light-dark(#757575, var(--ink-soft));
+
+  /* A control that cannot act */
   --opacity-off: 0.6;
 
   /* The chosen job. In the smallest window it leaves the names in the list room to be read. */
