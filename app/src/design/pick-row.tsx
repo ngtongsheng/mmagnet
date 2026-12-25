@@ -1,5 +1,6 @@
 // One of a list to choose from: a drawing, a name, and a few words at the right.
 
+import { classNames } from "./class-names.ts";
 import { Icon, type IconName } from "./icon.tsx";
 import "./base.css";
 import "./pick-row.css";
@@ -10,12 +11,19 @@ interface PickRowProps {
   name: string;
   text: string;
   selected: boolean;
+  /** The colour of the mark while selected: `done` for a connection that holds, `idle` for none; else downloading. */
+  tone?: "done" | "idle";
   onPick: () => void;
 }
 
-export function PickRow({ icon, name, text, selected, onPick }: PickRowProps) {
+export function PickRow({ icon, name, text, selected, tone, onPick }: PickRowProps) {
   return (
-    <button type="button" className="ui-pick-row" aria-current={selected} onClick={onPick}>
+    <button
+      type="button"
+      className={classNames("ui-pick-row", tone && `ui-pick-row-${tone}`)}
+      aria-current={selected}
+      onClick={onPick}
+    >
       <span className="ui-pick-row-mark">
         <Icon name={icon} size={16} />
       </span>

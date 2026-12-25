@@ -70,7 +70,8 @@ export function jobRow(job: Job) {
 
 /** Undefined for the tone's own drawing. */
 function jobIcon(job: Job): IconName | undefined {
-  if (job.state === "queued") return job.paused ? undefined : "list";
+  // Waiting for the VPN is drawn like a pause.
+  if (job.state === "queued") return job.paused || job.cause === "network-held" ? undefined : "list";
   return TONES[job.state] === "idle" ? "close" : undefined;
 }
 

@@ -16,6 +16,29 @@
   color: var(--ink-on-state);
 }
 
+.ui-notice-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-rows);
+  padding: 14px;
+  border-radius: var(--radius-group);
+  font-size: var(--text-label);
+}
+
+.ui-notice-box-done {
+  background: var(--state-done);
+  color: var(--ink-on-state);
+}
+
+.ui-notice-box-held {
+  background: var(--state-held);
+  color: var(--ink-on-state);
+}
+
+.ui-notice-box-plain {
+  background: var(--neutral);
+}
+
 .ui-notice-title {
   font-size: var(--text-name);
   font-weight: var(--weight-label);

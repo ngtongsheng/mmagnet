@@ -15,16 +15,23 @@ function VpnLine({ vpn }: { vpn: Vpn }) {
   return <StatusLine tone="disconnected" text={`VPN lock on${adapter} not connected`} />;
 }
 
-/** Without `vpn` while the worker has not answered yet, and without `onAdd` while there is no queue to add to. */
-export function AppHeader({ vpn, onAdd }: { vpn?: Vpn; onAdd?: () => void }) {
+interface AppHeaderProps {
+  /** Missing while the worker has not answered yet. */
+  vpn?: Vpn;
+  /** The actions are missing while there is no queue. */
+  onVpn?: () => void;
+  onSettings?: () => void;
+  onAdd?: () => void;
+}
+
+export function AppHeader({ vpn, onVpn, onSettings, onAdd }: AppHeaderProps) {
   return (
     <header className="app-header" data-tauri-drag-region="deep">
       <Heading level="page">Magnet</Heading>
       {vpn && <VpnLine vpn={vpn} />}
-      {/* The buttons without an action come with later features. */}
       <div className="app-header-tools">
-        <IconButton icon="shield" label="VPN lock" disabled />
-        <IconButton icon="settings" label="Settings" disabled />
+        <IconButton icon="shield" label="VPN lock" onClick={onVpn} disabled={!onVpn} />
+        <IconButton icon="settings" label="Settings" onClick={onSettings} disabled={!onSettings} />
       </div>
       <Button tone="black" onClick={onAdd} disabled={!onAdd}>
         Add

@@ -8,6 +8,9 @@ import { FilesDialog } from "./components/files-dialog.tsx";
 import { FilterCards } from "./components/filter-cards.tsx";
 import { JobList } from "./components/job-list.tsx";
 import { type Releasable, ReleaseDialog } from "./components/release-dialog.tsx";
+import { SettingsDialog } from "./components/settings-dialog.tsx";
+import { VpnBar } from "./components/vpn-bar.tsx";
+import { VpnDialog } from "./components/vpn-dialog.tsx";
 import { WorkerStopped } from "./components/worker-stopped.tsx";
 import { EmptyArea } from "./design/empty-area.tsx";
 import { Notice } from "./design/notice.tsx";
@@ -22,7 +25,9 @@ type Open =
   | { kind: "add" }
   | { kind: "files"; id: string; choice: JobChoice }
   | { kind: "delete"; job: Job }
-  | { kind: "release"; file: Releasable };
+  | { kind: "release"; file: Releasable }
+  | { kind: "vpn" }
+  | { kind: "settings" };
 
 export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   const { queue, speeds, error, starting, startAgain } = useQueue(speedsBefore);
@@ -34,6 +39,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   const [added, setAdded] = useState<string>();
   const close = () => setOpen(undefined);
   const add = () => setOpen({ kind: "add" });
+  const openVpn = () => setOpen({ kind: "vpn" });
   // What the last delete left alone.
   const [problems, setProblems] = useState<string[]>([]);
 
@@ -50,7 +56,12 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
 
   return (
     <main className="app">
-      <AppHeader vpn={queue?.vpn ?? undefined} onAdd={queue ? add : undefined} />
+      <AppHeader
+        vpn={queue?.vpn ?? undefined}
+        onVpn={queue ? openVpn : undefined}
+        onSettings={queue ? () => setOpen({ kind: "settings" }) : undefined}
+        onAdd={queue ? add : undefined}
+      />
       {error?.kind === "other" && (
         <div role="alert">
           <Notice>{error.message}</Notice>
@@ -68,6 +79,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
           />
         </div>
       )}
+      {queue?.vpn?.state === "held" && <VpnBar vpn={queue.vpn} onPick={openVpn} />}
       {error?.kind === "worker" && <WorkerStopped starting={starting} onStart={startAgain} />}
       {queue &&
         (queue.jobs.length === 0 ? (
@@ -125,6 +137,8 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
         />
       )}
       {open?.kind === "release" && <ReleaseDialog file={open.file} onClose={close} />}
+      {open?.kind === "vpn" && <VpnDialog onClose={close} />}
+      {open?.kind === "settings" && <SettingsDialog onClose={close} />}
     </main>
   );
 }

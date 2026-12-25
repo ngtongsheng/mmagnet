@@ -66,8 +66,10 @@
   --pad-window: 16px; /* left, right and bottom */
   --pad-window-top: 8px;
   --size-header: 44px;
+  --size-setting: 46px; /* a row of the settings */
   --width-panel: 380px;
   --gap-hair: 2px;
+  --gap-rows: 4px; /* between the rows of a list to choose from */
   --gap-text: 5px; /* between a title and the words under it */
   --gap-card: 16px; /* between the parts of a job's card */
   --gap-buttons: 6px;

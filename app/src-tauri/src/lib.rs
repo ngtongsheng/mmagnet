@@ -5,6 +5,8 @@ mod delivered_folder;
 mod file_choice;
 mod job_commands;
 pub mod queue_snapshot;
+mod settings_commands;
+mod vpn_commands;
 pub mod worker_link;
 
 pub fn run() -> tauri::Result<()> {
@@ -24,6 +26,11 @@ pub fn run() -> tauri::Result<()> {
             add_commands::add_job,
             file_choice::job_files,
             file_choice::select_files,
+            vpn_commands::vpn_choices,
+            vpn_commands::save_vpn_lock,
+            vpn_commands::check_leak,
+            settings_commands::read_settings,
+            settings_commands::save_settings,
         ])
         .run(tauri::generate_context!())
 }

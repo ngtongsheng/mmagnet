@@ -5,7 +5,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "../App.tsx";
-import { BOARDS, PREVIEW, SUGGESTIONS } from "./boards.ts";
+import { BOARDS, LEAK, PREVIEW, SETTINGS, SUGGESTIONS, VPN_CHOICES } from "./boards.ts";
 
 const name = new URLSearchParams(window.location.search).get("board") ?? "Main";
 const board = BOARDS[name];
@@ -22,6 +22,9 @@ let answers = 2;
 let failures = board.stopped ? 1 : 0;
 mockIPC((command) => {
   if (command === "list_suggestions") return SUGGESTIONS;
+  if (command === "vpn_choices") return VPN_CHOICES;
+  if (command === "check_leak") return LEAK;
+  if (command === "read_settings") return SETTINGS;
   // The list of a magnet link never arrives: that board shows the wait.
   if (command === "open_preview") return board.add === "loading" ? new Promise(() => {}) : PREVIEW;
   if (command !== "read_queue") return null;
@@ -118,8 +121,21 @@ function openAdd(state: NonNullable<typeof board.add>) {
   });
 }
 
-const { filter, job, ask, stopped, add } = board;
+/** Opens a dialog of the header. The VPN lock's board shows the answer of a check. */
+function openDialog(label: NonNullable<typeof board.dialog>) {
+  whenThere(row(board.queue.jobs[0]?.name ?? ""), () => {
+    document.querySelector<HTMLElement>(`button[aria-label="${label}"]`)?.click();
+    if (label === "Settings") return completeWhen(the('[role="switch"][aria-checked="true"]'));
+    whenThere(button("Check"), (check) => {
+      check.click();
+      completeWhen(button("Check again"));
+    });
+  });
+}
+
+const { filter, job, ask, stopped, add, dialog } = board;
 if (add) openAdd(add);
+else if (dialog) openDialog(dialog);
 else if (stopped) completeWhen(the("dialog[open]"));
 else if (filter) {
   whenThere(filterCard(filter), (card) => {

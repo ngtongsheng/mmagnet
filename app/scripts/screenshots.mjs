@@ -26,6 +26,11 @@ const BOARDS = [
   "Files",
   "Delete",
   "Release",
+  "Vpn",
+  "VpnDark",
+  "VpnDown",
+  "Settings",
+  "SettingsDark",
 ];
 const APP = fileURLToPath(new URL("..", import.meta.url));
 const WINDOW = { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false };

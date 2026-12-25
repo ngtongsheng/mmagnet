@@ -1,0 +1,5 @@
+.vpn-adapters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-rows);
+}

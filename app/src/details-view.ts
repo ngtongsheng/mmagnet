@@ -20,7 +20,8 @@ export const deliveredFiles = (job: Job): JobFile[] =>
   job.files.filter((file) => file.state === "clean" || file.state === "released");
 
 /** The worker's reasons are written to go after a colon. */
-const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? "" : "."}`;
+export const sentence = (text: string) =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? "" : "."}`;
 
 /** "3.8 of 6.1 GB", both in the unit of the whole. */
 function amountOf(doneBytes: number, totalBytes: number): string {

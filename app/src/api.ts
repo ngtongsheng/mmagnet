@@ -171,6 +171,76 @@ export const releaseFile = async (id: string, file: number): Promise<void> => {
   await invoke("release_file", { id, file });
 };
 
+export interface Adapter {
+  name: string;
+  connected: boolean;
+  /** Why a lock to a connected adapter would hold all downloads. */
+  problem: string | null;
+}
+
+export interface VpnChoices {
+  adapters: Adapter[];
+  /** The adapter of the lock. */
+  current: string | null;
+  /** All traffic is held, so there may be a lock even without a name. */
+  held: boolean;
+  /** Why the adapters could not be listed. */
+  problem: string | null;
+}
+
+/** What became of a Save. `stays`: the dialog keeps the sentence on screen. */
+export interface Outcome {
+  stays: boolean;
+  sentence: string;
+}
+
+/** What a leak check found; only `done`, a hidden address, is green. */
+export interface LeakAnswer {
+  tone: "done" | "held" | "plain";
+  title: string;
+  text: string;
+}
+
+export interface Settings {
+  uploadLimitKbps: number;
+  minUploadLimitKbps: number;
+  maxActive: number;
+  /** Whether magnet links and .torrent files are registered; null if that cannot be read. */
+  links: boolean | null;
+  /** What the user may have to do about the links. */
+  notes: string[];
+}
+
+/** Null leaves a setting as it is. */
+export interface SettingsChange {
+  uploadLimitKbps: number | null;
+  maxActive: number | null;
+  links: boolean | null;
+}
+
+export const vpnChoices = async (): Promise<VpnChoices> => parseVpnChoices(await invoke("vpn_choices"));
+
+/** Locks to the adapter of this name, or turns the lock off with null. */
+export const saveVpnLock = async (adapter: string | null): Promise<Outcome> => {
+  const outcome = record(await invoke("save_vpn_lock", { adapter }), "outcome");
+  return { stays: flag(outcome.stays, "stays"), sentence: text(outcome.sentence, "sentence") };
+};
+
+export const checkLeak = async (): Promise<LeakAnswer> => {
+  const answer = record(await invoke("check_leak"), "check");
+  return {
+    tone: oneOf(["done", "held", "plain"])(answer.tone, "tone"),
+    title: text(answer.title, "title"),
+    text: text(answer.text, "text"),
+  };
+};
+
+export const readSettings = async (): Promise<Settings> => parseSettings(await invoke("read_settings"));
+
+/** The answer has a sentence for each thing that did not go as asked or that the user may have to do. */
+export const saveSettings = async (change: SettingsChange): Promise<string[]> =>
+  list(await invoke("save_settings", { ...change }), "sentences", (sentence) => text(sentence, "sentence"));
+
 /** The sentence in what a command rejected with. */
 export const problemText = (reason: unknown): string => (reason instanceof Error ? reason.message : String(reason));
 
@@ -189,6 +259,34 @@ export function parsePreview(answer: unknown): Preview | null {
 export function parseJobChoice(answer: unknown): JobChoice {
   const { picked } = record(answer, "choice");
   return { ...parseOffer(answer), picked: list(picked, "picked", (index) => number(index, "picked")) };
+}
+
+export function parseVpnChoices(answer: unknown): VpnChoices {
+  const choices = record(answer, "choices");
+  return {
+    adapters: list(choices.adapters, "adapters", (value) => {
+      const adapter = record(value, "adapter");
+      return {
+        name: text(adapter.name, "name"),
+        connected: flag(adapter.connected, "connected"),
+        problem: optional(adapter.problem, "problem", text),
+      };
+    }),
+    current: optional(choices.current, "current", text),
+    held: flag(choices.held, "held"),
+    problem: optional(choices.problem, "problem", text),
+  };
+}
+
+export function parseSettings(answer: unknown): Settings {
+  const settings = record(answer, "settings");
+  return {
+    uploadLimitKbps: number(settings.uploadLimitKbps, "uploadLimitKbps"),
+    minUploadLimitKbps: number(settings.minUploadLimitKbps, "minUploadLimitKbps"),
+    maxActive: number(settings.maxActive, "maxActive"),
+    links: optional(settings.links, "links", flag),
+    notes: list(settings.notes, "notes", (note) => text(note, "note")),
+  };
 }
 
 function parseOffer(answer: unknown): Offer {

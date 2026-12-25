@@ -6,6 +6,8 @@ import { FilterCard } from "../design/filter-card.tsx";
 import { ICON_NAMES, Icon } from "../design/icon.tsx";
 import { IconButton } from "../design/icon-button.tsx";
 import { JOB_TONES, TONE_ICON } from "../design/job-tone.ts";
+import { Stepper } from "../design/stepper.tsx";
+import { Switch } from "../design/switch.tsx";
 import { State, States } from "./state.tsx";
 
 const press = () => {};
@@ -68,6 +70,45 @@ export function ButtonStates() {
         ))}
       </States>
     </>
+  );
+}
+
+export function SwitchStates() {
+  return (
+    <States ground="surface">
+      {[true, false].flatMap((on) =>
+        [false, true].map((disabled) => (
+          <State key={`${on} ${disabled}`} name={`${on ? "on" : "off"}${disabled ? ", disabled" : ""}`} width={510}>
+            <Switch label="Open magnet links and .torrent files" on={on} disabled={disabled} onFlip={press} />
+          </State>
+        )),
+      )}
+    </States>
+  );
+}
+
+export function StepperStates() {
+  return (
+    <States ground="surface">
+      {[
+        { name: "number", value: "3" },
+        { name: "with a unit", value: "100 KB/s" },
+        { name: "longest", value: "4294967295 KB/s" },
+        { name: "invalid", value: "15 KB/s", invalid: true },
+        { name: "disabled", value: "", disabled: true },
+      ].map(({ name, value, invalid, disabled }) => (
+        <State key={name} name={name} width={510}>
+          <Stepper
+            label="Upload limit"
+            value={value}
+            invalid={invalid}
+            disabled={disabled}
+            onChange={press}
+            onStep={press}
+          />
+        </State>
+      ))}
+    </States>
   );
 }
 

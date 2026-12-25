@@ -7,18 +7,24 @@ import "./notice.css";
 
 interface NoticeProps {
   title?: string;
-  /** `soft` is for what goes on as it should, `held` a warning on the held colour, without a title. */
-  tone?: "soft" | "held";
+  /**
+   * Without a title, `soft` is for what goes on as it should and `held` a warning on the held colour. With a title,
+   * `done`, `held` and `plain` make a result box in that colour, for a ground that is not a job's card.
+   */
+  tone?: "soft" | "held" | "done" | "plain";
   children: string;
 }
 
 export function Notice({ title, tone, children }: NoticeProps) {
-  const sentence = <p className={classNames("ui-notice", tone && `ui-notice-${tone}`)}>{children}</p>;
-  if (title === undefined) return sentence;
-  return (
-    <Card tone="wash">
+  if (title === undefined) {
+    return <p className={classNames("ui-notice", tone && `ui-notice-${tone}`)}>{children}</p>;
+  }
+  const content = (
+    <>
       <strong className="ui-notice-title">{title}</strong>
-      {sentence}
-    </Card>
+      <p className="ui-notice">{children}</p>
+    </>
   );
+  if (tone === undefined || tone === "soft") return <Card tone="wash">{content}</Card>;
+  return <div className={`ui-notice-box ui-notice-box-${tone}`}>{content}</div>;
 }

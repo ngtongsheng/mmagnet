@@ -1,6 +1,6 @@
 // What the mocked backend holds for each board: the jobs and values on the design pictures.
 
-import type { Job, JobFile, Preview, Queue, Suggestion } from "../api.ts";
+import type { Job, JobFile, LeakAnswer, Preview, Queue, Settings, Suggestion, VpnChoices } from "../api.ts";
 
 export interface Board {
   queue: Queue;
@@ -17,6 +17,8 @@ export interface Board {
   speeds?: number[];
   /** Which state of the Add dialog to open: itself, the wait for a magnet link's files, or the choice of files. */
   add?: "start" | "loading" | "files";
+  /** The header's dialog to open. */
+  dialog?: "VPN lock" | "Settings";
 }
 
 function job(id: number, name: string, changes: Partial<Job>): Job {
@@ -127,7 +129,47 @@ export const PREVIEW: Preview = {
   freeBytes: 412e9,
 };
 
+export const VPN_CHOICES: VpnChoices = {
+  adapters: [
+    { name: "WireGuard", connected: true, problem: null },
+    { name: "Ethernet", connected: true, problem: null },
+    { name: "OpenVPN TAP", connected: false, problem: null },
+  ],
+  current: "WireGuard",
+  held: false,
+  problem: null,
+};
+
+export const LEAK: LeakAnswer = {
+  tone: "done",
+  title: "Your address is hidden",
+  text: "[CHECK SERVICE] sees 203.0.113.24, not 198.51.100.7.",
+};
+
+export const SETTINGS: Settings = {
+  uploadLimitKbps: 100,
+  minUploadLimitKbps: 16,
+  maxActive: 3,
+  links: true,
+  notes: [],
+};
+
+/** The downloads wait for an adapter that is gone. */
+const HELD_JOBS: Job[] = JOBS.map((job) => {
+  const waiting = "Waiting for WireGuard. Nothing is sent over the normal connection.";
+  const held: Partial<Job> = { state: "queued", cause: "network-held", waiting, peers: null, progress: null };
+  if (job.progress) return { ...job, ...held, reached: job.progress };
+  return job.cause === "no-slot" ? { ...job, ...held } : job;
+});
+
 export const BOARDS: Record<string, Board> = {
+  Vpn: { queue: QUEUE, speeds: SPEEDS, dialog: "VPN lock" },
+  VpnDark: { queue: QUEUE, dark: true, speeds: SPEEDS, dialog: "VPN lock" },
+  VpnDown: {
+    queue: { jobs: HELD_JOBS, vpn: { adapter: "WireGuard", state: "held", reason: "not connected" } },
+  },
+  Settings: { queue: QUEUE, speeds: SPEEDS, dialog: "Settings" },
+  SettingsDark: { queue: QUEUE, dark: true, speeds: SPEEDS, dialog: "Settings" },
   Main: { queue: QUEUE, speeds: SPEEDS },
   MainDark: { queue: QUEUE, dark: true, speeds: SPEEDS },
   Checking: { queue: QUEUE, job: "debian-13.2.0-amd64-DVD-1.iso" },

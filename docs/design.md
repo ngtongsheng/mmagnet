@@ -33,8 +33,8 @@ Use `var(--name)` outside `app/src/design/`. `light-dark()` holds both themes in
 | Keyboard focus | `--focus-ring` |
 | Type | `--font-app`; `--text-label` 14, `--text-name` 15, `--text-title` 22, `--text-drop` 28, `--text-count` 32, `--text-display` 36 px; `--weight-text` 500, `--weight-action` 600, `--weight-label` 700, `--weight-title` 800 |
 | Corners | `--radius-bar` 4, `--radius-mark` 9, `--radius-graph` 10, `--radius-row` 12, `--radius-group` 14, `--radius-filter` 16, `--radius-card` 20 px, `--radius-pill` |
-| Window layout | `--pad-window` 16, `--pad-window-top` 8, `--size-header` 44, `--width-panel` 380 px |
-| Spacing | `--gap-hair` 2, `--gap-text` 5, `--gap-buttons` 6, `--gap-tight` 8, `--gap-wide` 12, `--gap-header` 14, `--gap-card` 16 px |
+| Window layout | `--pad-window` 16, `--pad-window-top` 8, `--size-header` 44, `--size-setting` 46, `--width-panel` 380 px |
+| Spacing | `--gap-hair` 2, `--gap-rows` 4, `--gap-text` 5, `--gap-buttons` 6, `--gap-tight` 8, `--gap-wide` 12, `--gap-header` 14, `--gap-card` 16 px |
 | Other | `--opacity-off`, `--motion-slide` (0 ms under reduced motion) |
 
 The sizes of a part stay in its CSS; they become a token when a second file needs them.
@@ -55,7 +55,7 @@ One file per part, its CSS in a file of the same name.
 | Box that stacks content | `Card` | `tone`: surface (white), wash (box on a coloured card), divided (under a line on a coloured card), a job tone (the job's card) |
 | Title | `Heading` | `level`: page, title (a job's name, wraps), section |
 | How far a download is | `ProgressBar` | `label`, `tone`, `value` 0 to 1; without it, waiting |
-| A sentence about a job | `Notice` | `children`; `title` puts it in a box; `tone`: soft, held (a warning on coral) |
+| A sentence about a job | `Notice` | `children`; `title` puts it in a box; `tone`: soft, held (a warning on coral); with a title, done, held, plain: a result box on white |
 | What holds everything up | `NoticeBar` | `icon`, `title`, `text`, `label` and `onPick` of its action, `disabled` |
 | A question or form over the window | `Dialog` | `title`, `size`: small 520, medium 560, large 600, xlarge 620 px; `onClose` (Escape), `locked`, `children`, `note` (left of the buttons), `actions` |
 | A job's state as a square | `StateIcon` | `tone`; `icon`: list while waiting, close when over |
@@ -68,8 +68,10 @@ One file per part, its CSS in a file of the same name.
 | State of the VPN lock | `StatusLine` | `tone`: connected, disconnected, off; `text` |
 | The list with nothing in it | `EmptyArea` | `label`, `title`, `hint`, `onPick` (a click anywhere) |
 | A line of text | `TextField` | `label`, `value`, `placeholder`, `onChange` (without it read-only), `onEnter`, `focused` |
-| One of a list to choose | `PickRow` | `icon`, `name`, `text` at the right, `selected`, `onPick` |
+| One of a list to choose | `PickRow` | `icon`, `name`, `text` at the right (a long one wraps), `selected`, `tone` of the mark while selected: done, idle, else blue; `onPick` |
 | A file or a choice to tick | `TickRow` | `name`, `badge`, `size` as text, `on`, `onFlip`; without `size`, a sentence that wraps |
+| A number of a setting | `Stepper` | `label`, `value` as text, `invalid`, `disabled`, `onChange`, `onStep` (buttons and arrow keys), `onLeave` |
+| A setting that is on or off | `Switch` | `label`, `on`, `disabled`, `onFlip` |
 
 Not parts: `base.css` (page ground, font, focus ring; each part imports it), `class-names.ts`, `job-tone.ts`,
 `speed-curve-path.ts`.

@@ -11,7 +11,14 @@ import {
   NoticeStates,
   StatusLineStates,
 } from "./boxes.tsx";
-import { ButtonStates, FilterCardStates, IconButtonStates, IconStates } from "./controls.tsx";
+import {
+  ButtonStates,
+  FilterCardStates,
+  IconButtonStates,
+  IconStates,
+  StepperStates,
+  SwitchStates,
+} from "./controls.tsx";
 import { DialogStates } from "./dialog.tsx";
 import { PickRowStates, TextFieldStates, TickRowStates } from "./fields.tsx";
 import { CheckpointStates, JobRowStates, ProgressBarStates, SpeedCurveStates, StateIconStates } from "./jobs.tsx";
@@ -38,4 +45,6 @@ export const PARTS = {
   TextField: TextFieldStates,
   PickRow: PickRowStates,
   TickRow: TickRowStates,
+  Stepper: StepperStates,
+  Switch: SwitchStates,
 } satisfies Record<string, ComponentType>;

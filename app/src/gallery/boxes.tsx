@@ -69,6 +69,15 @@ export function NoticeStates() {
           <Notice tone="held">No virus scan has vouched for it.</Notice>
         </Card>
       </State>
+      {(["done", "held", "plain"] as const).map((tone) => (
+        <State key={`box ${tone}`} name={`result box, ${tone}`} width={470}>
+          <Card tone="surface">
+            <Notice title="Your address is hidden" tone={tone}>
+              check.example sees 203.0.113.24, not 198.51.100.7.
+            </Notice>
+          </Card>
+        </State>
+      ))}
       {JOB_TONES.map((tone) => (
         <State key={tone} name={tone} width={340}>
           <Card tone={tone}>

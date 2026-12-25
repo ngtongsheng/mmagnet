@@ -7,6 +7,10 @@ const PATHS = {
   minimise: "M6 12h12",
   maximise: "M7 7h10v10H7z",
   close: "M7 7l10 10M17 7L7 17",
+  // Dialogs
+  minus: "M6 12h12",
+  plus: "M12 5v14M5 12h14",
+  plug: "M9 4v5M15 4v5M7 9h10v3a5 5 0 01-10 0zM12 17v3",
   // Job states
   list: "M4 7h16M4 12h16M4 17h16",
   download: "M12 4v11M7 11l5 5 5-5M5 20h14",
