@@ -15,7 +15,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@ngtongsheng/design-system": "github:ngtongsheng/design-system#bc67348ee8e68ca3c3d4eee14e165e15e7a4f2b5",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

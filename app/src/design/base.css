@@ -1,25 +1,13 @@
-/* What every screen starts from. Each part imports it. */
+/* What every screen starts from: the library's page, then Magnet's own. Each part imports it. */
 
-@import "@fontsource-variable/bricolage-grotesque";
+@import "@ngtongsheng/design-system/base.css";
 @import "./tokens.css";
 
 body {
-  margin: 0;
-  background: var(--page);
-  color: var(--ink);
-  font-family: var(--font-app);
-  font-size: var(--text-label);
   font-variant-numeric: tabular-nums;
-}
-
-button {
-  color: inherit;
-  font: inherit;
-  cursor: default;
 }
 
 /* A coloured card sets --ring, so that the ring stays visible on it in both themes. */
 :focus-visible {
-  outline: 2px solid var(--ring, var(--focus-ring));
-  outline-offset: 2px;
+  outline-color: var(--ring, var(--ink));
 }

@@ -1,6 +1,9 @@
 /* The panel's window is see-through, so that only the card with its round corners shows. */
+:root {
+  background: transparent;
+}
+
 body {
   overflow: hidden;
-  background: transparent;
   user-select: none;
 }

@@ -1,3 +1,5 @@
+import { AppShell, Stack, type WindowActions } from "@ngtongsheng/design-system";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
 import { type Click, type Drag, followClicks, followDrag, type Job, type JobChoice, selectFiles } from "./api.ts";
 import { AddDialog } from "./components/add-dialog.tsx";
@@ -22,6 +24,12 @@ import type { SpeedHistory } from "./speed-history.ts";
 import { usePaste } from "./use-paste.ts";
 import { useQueue } from "./use-queue.ts";
 import "./components/app.css";
+
+const windowActions: WindowActions = {
+  minimise: () => getCurrentWindow().minimize(),
+  maximise: () => getCurrentWindow().toggleMaximize(),
+  close: () => getCurrentWindow().close(),
+};
 
 /** The dialog of a choice or question that is open over the window. */
 type Open =
@@ -87,100 +95,107 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   }
 
   return (
-    <main className="app">
-      <AppHeader
-        vpn={queue?.vpn ?? undefined}
-        onVpn={queue ? openVpn : undefined}
-        onSettings={queue ? () => setOpen({ kind: "settings" }) : undefined}
-        onAdd={queue ? add : undefined}
-      />
-      {error?.kind === "other" && (
-        <div role="alert">
-          <Notice tone="plain">{error.message}</Notice>
-        </div>
-      )}
-      {queue && <FilterCards jobs={queue.jobs} filter={filter} onPick={setFilter} />}
-      {problems.length > 0 && (
-        <div role="alert">
-          <NoticeBar
-            icon="hand"
-            title="Deleted, but not everything."
-            text={problems.join("; ")}
-            label="Close"
-            onClick={() => setProblems([])}
-          />
-        </div>
-      )}
-      {queue?.vpn?.state === "held" && <VpnBar vpn={queue.vpn} onPick={openVpn} />}
-      {error?.kind === "worker" && <WorkerStopped starting={starting} onStart={startAgain} />}
-      {queue &&
-        (queue.jobs.length === 0 ? (
-          <EmptyArea
-            label="Add a download"
-            title="Paste a link or drop a file"
-            hint="Files are checked before they reach your Downloads folder."
-            onClick={add}
-          />
-        ) : (
-          <div className="app-body">
-            <JobList jobs={shown} chosenId={job?.id} onPick={setChosenId} />
-            {job && (
-              <Details
-                key={job.id}
-                job={job}
-                speeds={speeds.get(job.id)?.map((sample) => sample.bytesPerSecond) ?? []}
-                onFiles={(id, choice) => setOpen({ kind: "files", id, choice })}
-                onDelete={(job) => setOpen({ kind: "delete", job })}
-                onRelease={(file) => setOpen({ kind: "release", file })}
-                onDeleteFile={(file) => setOpen({ kind: "delete-file", file })}
-              />
-            )}
+    <AppShell
+      name="Magnet"
+      windowActions={windowActions}
+      tools={
+        <AppHeader
+          vpn={queue?.vpn ?? undefined}
+          onVpn={queue ? openVpn : undefined}
+          onSettings={queue ? () => setOpen({ kind: "settings" }) : undefined}
+          onAdd={queue ? add : undefined}
+        />
+      }
+    >
+      <Stack gap={8} className="app">
+        {error?.kind === "other" && (
+          <div role="alert">
+            <Notice tone="plain">{error.message}</Notice>
           </div>
-        ))}
-      {(open?.kind === "add" || open?.kind === "clicked") && (
-        <AddDialog
-          // A new click starts a new dialog.
-          key={open.kind === "clicked" ? open.click.number : "add"}
-          clicked={open.kind === "clicked" ? open.click : undefined}
-          link={open.kind === "clicked" ? open.link : undefined}
-          onClose={close}
-          onPasted={pasted}
-          onAdded={(id) => {
-            setAdded(id);
-            close();
-          }}
-        />
-      )}
-      {open?.kind === "files" && (
-        <FilesDialog
-          offer={open.choice}
-          picked={open.choice.picked}
-          label={() => "Save"}
-          onConfirm={async (files) => {
-            await selectFiles(open.id, files);
-            close();
-          }}
-          onClose={close}
-        />
-      )}
-      {open?.kind === "delete" && (
-        <DeleteDialog
-          // As it is now; the dialog stays if the queue drops it before the answer is here.
-          job={queue?.jobs.find(({ id }) => id === open.job.id) ?? open.job}
-          onDeleted={(left) => {
-            setProblems(left);
-            close();
-          }}
-          onClose={close}
-        />
-      )}
-      {open?.kind === "release" && <ReleaseDialog file={open.file} onClose={close} />}
-      {open?.kind === "delete-file" && <DeleteFileDialog file={open.file} onClose={close} />}
-      {open?.kind === "vpn" && <VpnDialog onClose={close} />}
-      {open?.kind === "settings" && <SettingsDialog onClose={close} />}
-      {drag && takesAdd(open) && (
-        <DropArea title={drag.file === null ? "Drop one .torrent file" : "Drop to choose files"} name={drag.file} />
-      )}
-    </main>
+        )}
+        {queue && <FilterCards jobs={queue.jobs} filter={filter} onPick={setFilter} />}
+        {problems.length > 0 && (
+          <div role="alert">
+            <NoticeBar
+              icon="hand"
+              title="Deleted, but not everything."
+              text={problems.join("; ")}
+              label="Close"
+              onClick={() => setProblems([])}
+            />
+          </div>
+        )}
+        {queue?.vpn?.state === "held" && <VpnBar vpn={queue.vpn} onPick={openVpn} />}
+        {error?.kind === "worker" && <WorkerStopped starting={starting} onStart={startAgain} />}
+        {queue &&
+          (queue.jobs.length === 0 ? (
+            <EmptyArea
+              label="Add a download"
+              title="Paste a link or drop a file"
+              hint="Files are checked before they reach your Downloads folder."
+              onClick={add}
+            />
+          ) : (
+            <Stack direction="row" gap={8} className="app-body">
+              <JobList jobs={shown} chosenId={job?.id} onPick={setChosenId} />
+              {job && (
+                <Details
+                  key={job.id}
+                  job={job}
+                  speeds={speeds.get(job.id)?.map((sample) => sample.bytesPerSecond) ?? []}
+                  onFiles={(id, choice) => setOpen({ kind: "files", id, choice })}
+                  onDelete={(job) => setOpen({ kind: "delete", job })}
+                  onRelease={(file) => setOpen({ kind: "release", file })}
+                  onDeleteFile={(file) => setOpen({ kind: "delete-file", file })}
+                />
+              )}
+            </Stack>
+          ))}
+        {(open?.kind === "add" || open?.kind === "clicked") && (
+          <AddDialog
+            // A new click starts a new dialog.
+            key={open.kind === "clicked" ? open.click.number : "add"}
+            clicked={open.kind === "clicked" ? open.click : undefined}
+            link={open.kind === "clicked" ? open.link : undefined}
+            onClose={close}
+            onPasted={pasted}
+            onAdded={(id) => {
+              setAdded(id);
+              close();
+            }}
+          />
+        )}
+        {open?.kind === "files" && (
+          <FilesDialog
+            offer={open.choice}
+            picked={open.choice.picked}
+            label={() => "Save"}
+            onConfirm={async (files) => {
+              await selectFiles(open.id, files);
+              close();
+            }}
+            onClose={close}
+          />
+        )}
+        {open?.kind === "delete" && (
+          <DeleteDialog
+            // As it is now; the dialog stays if the queue drops it before the answer is here.
+            job={queue?.jobs.find(({ id }) => id === open.job.id) ?? open.job}
+            onDeleted={(left) => {
+              setProblems(left);
+              close();
+            }}
+            onClose={close}
+          />
+        )}
+        {open?.kind === "release" && <ReleaseDialog file={open.file} onClose={close} />}
+        {open?.kind === "delete-file" && <DeleteFileDialog file={open.file} onClose={close} />}
+        {open?.kind === "vpn" && <VpnDialog onClose={close} />}
+        {open?.kind === "settings" && <SettingsDialog onClose={close} />}
+        {drag && takesAdd(open) && (
+          <DropArea title={drag.file === null ? "Drop one .torrent file" : "Drop to choose files"} name={drag.file} />
+        )}
+      </Stack>
+    </AppShell>
   );
 }

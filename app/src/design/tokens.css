@@ -1,87 +1,62 @@
-/* Every colour, font and shared size of the app. light-dark() keeps one list for both themes. */
+/* Magnet's own values, over the tokens of @ngtongsheng/design-system. light-dark() keeps one list for both themes. */
 
 :root {
   color-scheme: light dark;
 
-  /* Grounds and text */
+  /* The library is light only: its neutrals, with Magnet's dark values */
   --page: light-dark(#f1f3f1, #111715);
   --surface: light-dark(#ffffff, #1b2320);
   --ink: light-dark(#16211e, #eef3f0);
   --ink-soft: light-dark(#4a5854, #a3b2ac);
-  --ink-inverse: light-dark(#ffffff, #16211e); /* text on an --ink ground */
-  --neutral: light-dark(#e6ebe8, #28322e); /* chosen row, quiet icon */
-  --track: light-dark(#dfe5e1, #34403b); /* bar, paused panel */
-  --focus-ring: light-dark(#16211e, #eef3f0);
+  --ink-disabled: light-dark(#8b9691, #6f7c77);
+  --ink-pressed: light-dark(#000000, #ffffff);
+  --on-ink: light-dark(#ffffff, #16211e);
+  --neutral: light-dark(#e6ebe8, #28322e);
+  --track: light-dark(#dfe5e1, #34403b);
+  --track-off: light-dark(#c2ccc7, #4a5752);
+  --scrim: light-dark(rgb(22 33 30 / 40%), rgb(0 0 0 / 55%));
 
-  /* Job states, the same in both themes */
-  --status-downloading: #a9c6f5;
-  --status-checking: #ffcb52;
-  --status-held: #f3b0a2;
-  --status-done: #93d3bd;
-  --ink-on-state: #16211e;
-  --ink-on-action: #ffffff; /* text on an --ink-on-state ground */
-  --wash-group: rgb(255 255 255 / 45%);
   /* On the idle ground the dark theme's light text needs a much thinner wash. */
   --wash-idle: light-dark(rgb(255 255 255 / 45%), rgb(255 255 255 / 8%));
   --curve-fill: rgb(22 33 30 / 20%);
   --divider: rgb(22 33 30 / 22%); /* a line on a coloured card */
 
-  /* Over the window behind a dialog, and under the dialog */
-  --scrim: light-dark(rgb(22 33 30 / 40%), rgb(0 0 0 / 55%));
-  --shadow-dialog: rgb(0 0 0 / 30%);
-
-  --danger: #b3341a; /* the button that may do harm, a VPN lock that is not connected */
-
-  /* VPN lock */
-  --connected: #1c9a6b;
-
-  /* Type */
-  --font-app: "Bricolage Grotesque Variable", system-ui, sans-serif;
-  --text-label: 14px;
-  --text-name: 15px;
-  --text-title: 22px;
-  --text-drop: 28px;
-  --text-count: 32px;
-  --text-display: 36px;
-  --weight-text: 500;
-  --weight-action: 600;
-  --weight-label: 700;
-  --weight-title: 800;
-
   /* A control that cannot act, and a step that has not started */
   --opacity-off: 0.6;
 
-  /* Corners */
-  --radius-bar: 4px;
-  --radius-mark: 9px;
-  --radius-graph: 10px;
-  --radius-row: 12px;
-  --radius-group: 14px;
-  --radius-filter: 16px;
-  --radius-card: 20px;
-  --radius-pill: 999px;
+  /* The chosen job. In the smallest window it leaves the names in the list room to be read. */
+  --width-panel: min(380px, 35vw);
 
-  /* Window layout */
-  --pad-window: 16px; /* left, right and bottom */
-  --pad-window-top: 8px;
-  --size-header: 44px;
-  --size-setting: 46px; /* a row of the settings */
-  --width-panel: 380px;
-  --gap-hair: 2px;
-  --gap-rows: 4px; /* between the rows of a list to choose from */
-  --gap-text: 5px; /* between a title and the words under it */
-  --gap-card: 16px; /* between the parts of a job's card */
-  --gap-buttons: 6px;
-  --gap-tight: 8px;
-  --gap-wide: 12px;
-  --gap-header: 14px;
-
-  /* Motion */
-  --motion-slide: 220ms; /* a progress fill moving to a new value */
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --motion-slide: 0ms;
-  }
+  /* Old names, until the last part that uses them has moved to the library's */
+  --ink-inverse: var(--on-ink);
+  --status-downloading: var(--blue);
+  --status-checking: var(--yellow);
+  --status-held: var(--coral);
+  --status-done: var(--green);
+  --ink-on-state: var(--on-hue);
+  --ink-on-action: #ffffff; /* not --on-ink: the old parts keep the dark theme on a state colour */
+  --wash-group: rgb(255 255 255 / 45%);
+  --shadow-dialog: rgb(0 0 0 / 30%);
+  --connected: var(--green-mark);
+  --text-label: var(--text-body);
+  --text-name: var(--text-body);
+  --text-drop: var(--text-title);
+  --text-count: var(--text-display);
+  --weight-text: var(--weight-body);
+  --weight-action: var(--weight-label);
+  --radius-mark: var(--radius-control);
+  --radius-graph: var(--radius-control);
+  --radius-row: var(--radius-control);
+  --radius-filter: var(--radius-group);
+  --pad-window: var(--space-16);
+  --pad-window-top: var(--space-8);
+  --size-setting: var(--size-control);
+  --gap-hair: var(--space-8);
+  --gap-rows: var(--space-8);
+  --gap-text: var(--space-8);
+  --gap-card: var(--space-16);
+  --gap-buttons: var(--space-8);
+  --gap-tight: var(--space-8);
+  --gap-wide: var(--space-8);
+  --gap-header: var(--space-16);
 }
