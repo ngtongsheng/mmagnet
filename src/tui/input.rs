@@ -66,6 +66,8 @@ pub enum Action {
     ChangeFiles,
     AskRelease,
     AskDeleteFile,
+    /// Shows the SHA-256 of the selected held file.
+    HashFile,
     AskDelete,
     /// Pauses the job, or resumes a paused one.
     TogglePause,
@@ -228,6 +230,7 @@ fn perform(app: &mut App, action: Action) -> Option<Request> {
         Action::ChangeFiles => return app.change_files(),
         Action::AskRelease => app.ask_release(),
         Action::AskDeleteFile => app.ask_delete_file(),
+        Action::HashFile => return app.hash_file(),
         Action::AskDelete => app.ask_delete(),
         Action::TogglePause => return app.toggle_pause(),
         Action::FocusNext => app.move_focus(true),
@@ -305,6 +308,7 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('f')) => Action::ChangeFiles,
         (Screen::Job { .. }, KeyCode::Char('r')) => Action::AskRelease,
         (Screen::Job { .. }, KeyCode::Char('x')) => Action::AskDeleteFile,
+        (Screen::Job { .. }, KeyCode::Char('h')) => Action::HashFile,
         // A held key must not pause and resume over and over.
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('p')) if pressed => Action::TogglePause,
 

@@ -259,6 +259,13 @@ export const releaseFile = async (id: string, file: number): Promise<void> => {
   await invoke("release_file", { id, file });
 };
 
+/** The SHA-256 of the held file with this `index`. */
+export const hashHeldFile = async (id: string, file: number): Promise<string> => {
+  const hash: unknown = await invoke("hash_held_file", { id, file });
+  if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) throw new Error("The answer is not a SHA-256.");
+  return hash;
+};
+
 /** Deletes the held file with this `index` for good. */
 export const deleteHeldFile = async (id: string, file: number): Promise<void> => {
   await invoke("delete_held_file", { id, file });

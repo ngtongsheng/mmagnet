@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use mmagnet::worker::ipc::{JobStatus, Request, Source};
+use mmagnet::worker::ipc::{JobStatus, Request, Response, Source};
 use mmagnet::{pasted, suggestions};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
@@ -116,6 +116,28 @@ impl App {
         }
     }
 
+    /// The .torrent file of a link goes on like one that was read; dropped if nobody waits for it.
+    pub(super) fn fetched(&mut self, url: &str, reply: Result<Response, String>) {
+        let Screen::Loading { source, .. } = &mut self.screen else {
+            return;
+        };
+        if !matches!(source, Source::Magnet(asked) if asked == url) {
+            return;
+        }
+        let problem = match reply {
+            Ok(Response::Torrent(torrent)) => {
+                *source = Source::Torrent(torrent);
+                let source = source.clone();
+                self.follow_up = Some(Request::Preview { source });
+                return;
+            }
+            Ok(_) => "the background worker gave an unexpected answer".to_owned(),
+            Err(problem) => problem,
+        };
+        self.notice = Some(problem);
+        self.back();
+    }
+
     /// Asks for the file list of what was typed, or else of the selected file.
     pub fn submit(&mut self) -> Option<Request> {
         let Screen::Add(dialog) = &self.screen else {
@@ -140,6 +162,16 @@ impl App {
 
     fn preview(&mut self, path: &Path) -> Option<Request> {
         let typed = self.typed()?.to_owned();
+        if let Some(url) = path.to_str().filter(|text| pasted::torrent_link(text)) {
+            let url = url.to_owned();
+            // The link stands for the torrent until the worker has fetched it.
+            self.screen = Screen::Loading {
+                typed,
+                source: Source::Magnet(url.clone()),
+                origin: None,
+            };
+            return Some(Request::FetchTorrent { url });
+        }
         match Source::read(path) {
             Ok(source) => {
                 self.screen = Screen::Loading {

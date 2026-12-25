@@ -11,18 +11,21 @@ import { Heading } from "../design/heading.tsx";
 import { Notice } from "../design/notice.tsx";
 import { deliveredFiles, releaseWarning } from "../details-view.ts";
 import { formatSize } from "../job-view.ts";
+import { CopyHash } from "./copy-hash.tsx";
 import type { Deletable } from "./delete-file-dialog.tsx";
 import type { Releasable } from "./release-dialog.tsx";
 
 interface HeldActionsProps {
+  jobId: string;
+  index: number;
   reason: NonNullable<CheckBlock["held"]>;
   onDelete: () => void;
   /** Left out where the file may not be released. */
   onRelease?: () => void;
 }
 
-/** What a held file offers. Copying its hash comes later. A file that is gone offers nothing. */
-function HeldActions({ reason, onDelete, onRelease }: HeldActionsProps) {
+/** What a held file offers. A file that is gone offers nothing. */
+function HeldActions({ jobId, index, reason, onDelete, onRelease }: HeldActionsProps) {
   if (reason === "missing") return null;
   return (
     <div className="details-actions">
@@ -34,9 +37,7 @@ function HeldActions({ reason, onDelete, onRelease }: HeldActionsProps) {
           Release anyway
         </Button>
       )}
-      <Button tone="white" disabled>
-        Copy SHA-256
-      </Button>
+      <CopyHash key={`${jobId}-${index}`} jobId={jobId} index={index} />
     </div>
   );
 }
@@ -78,6 +79,8 @@ export function DetailsChecks({ job, title, onRelease, onDeleteFile }: DetailsCh
     const warning = releaseWarning({ name: file, reason: held });
     return (
       <HeldActions
+        jobId={job.id}
+        index={index}
         reason={held}
         onDelete={() => onDeleteFile(subject)}
         onRelease={warning === undefined ? undefined : () => onRelease({ ...subject, warning })}

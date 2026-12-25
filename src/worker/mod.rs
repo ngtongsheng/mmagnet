@@ -3,6 +3,7 @@
 
 mod awake;
 mod delete;
+mod held_hash;
 mod http;
 pub mod ipc;
 mod leak_check;
@@ -17,6 +18,7 @@ pub mod spawn;
 mod stall;
 mod sweep;
 mod torrent;
+mod torrent_link;
 mod vpn;
 
 use std::collections::HashMap;
@@ -191,6 +193,7 @@ async fn open<S: Scanner + 'static>(
         torrents: Torrents::new(&config, options.network, access),
         vpn,
         leak_service: leak_check::Service::ipify(),
+        links: torrent_link::Rules::public(),
         scanner: options.scanner,
         scan_patience: options.scan_patience,
         trash: options.trash,
@@ -311,6 +314,7 @@ struct Worker<S> {
     notices: Notices,
     /// Tests put in a local server.
     leak_service: leak_check::Service,
+    links: torrent_link::Rules,
     /// Lock order: `transfers` before `queue` and before the locks in `vpn` and `torrents`.
     queue: Mutex<Queue>,
     transfers: Mutex<HashMap<String, Transfer>>,
@@ -472,6 +476,8 @@ impl<S: Scanner + 'static> Worker<S> {
                 self.set_vpn_lock(adapter).await.map(Response::Network)
             }
             Request::LeakCheck => Ok(Response::LeakCheck(self.check_leak().await)),
+            Request::FetchTorrent { url } => self.fetch_torrent(&url).await.map(Response::Torrent),
+            Request::HashHeld { id, file } => self.hash_held(id, file).await.map(Response::Hash),
         }
     }
 

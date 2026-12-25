@@ -74,6 +74,15 @@ pub(super) fn draw(
     if app.deletable().is_some() {
         buttons.push(delete_button());
     }
+    // Last, so that the others keep their places.
+    if app.held_file().is_some() {
+        buttons.push(Button {
+            label: "SHA-256",
+            key: KeyCode::Char('h'),
+            danger: false,
+            action: Action::HashFile,
+        });
+    }
 
     let speed_rows = u16::from(status.progress.is_some());
     let problem = status.waiting.as_ref().or(job.detail.as_ref());

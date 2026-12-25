@@ -170,6 +170,15 @@ pub enum Request {
     },
     /// Asks a public service which address it sees. Only the user's request may lead to this.
     LeakCheck,
+    /// The bytes of the .torrent file that an https link names. Adds nothing.
+    FetchTorrent {
+        url: String,
+    },
+    /// The SHA-256 of a held file.
+    HashHeld {
+        id: String,
+        file: usize,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -205,6 +214,9 @@ pub enum Response {
     DownloadOptionsSet,
     Network(NetworkStatus),
     LeakCheck(LeakReport),
+    Torrent(Vec<u8>),
+    /// 64 hex characters.
+    Hash(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -476,12 +488,44 @@ fn current_user_only(options: ListenerOptions<'_>) -> io::Result<ListenerOptions
     Ok(options.mode(0o600).try_overwrite(true))
 }
 
+/// What `Invalid` as the answer to a newer request means.
+pub const OLDER_WORKER: &str = "the running worker is an older version";
+
 /// A connection to the worker. Any number of requests can follow each other on it.
 pub struct Client {
     stream: BufReader<Stream>,
 }
 
 impl Client {
+    /// Has the worker fetch the .torrent file that a link names.
+    pub fn fetch_torrent(&mut self, url: &str) -> Result<Vec<u8>, String> {
+        let url = url.to_owned();
+        match self.newer(&Request::FetchTorrent { url })? {
+            Response::Torrent(torrent) => Ok(torrent),
+            _ => Err("the worker gave an unexpected answer".to_owned()),
+        }
+    }
+
+    pub fn hash_held(&mut self, id: &str, file: usize) -> Result<String, String> {
+        let id = id.to_owned();
+        match self.newer(&Request::HashHeld { id, file })? {
+            Response::Hash(hash) => Ok(hash),
+            _ => Err("the worker gave an unexpected answer".to_owned()),
+        }
+    }
+
+    /// Asks what an older worker does not know.
+    fn newer(&mut self, request: &Request) -> Result<Response, String> {
+        match self.request(request) {
+            Ok(Ok(response)) => Ok(response),
+            Ok(Err(failure)) if failure.kind == FailureKind::Invalid => {
+                Err(OLDER_WORKER.to_owned())
+            }
+            Ok(Err(failure)) => Err(failure.message),
+            Err(e) => Err(format!("cannot reach the worker: {e}")),
+        }
+    }
+
     /// Connects to a worker that is already running.
     pub fn connect(config: &Config) -> io::Result<Self> {
         let stream = ConnectOptions::new()

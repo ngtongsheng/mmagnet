@@ -13,6 +13,8 @@ publish = false
 
 [dependencies]
 anyhow = "1"
+# SHA-256 of a held file. The engine uses it already.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 clap = { version = "4", features = ["derive"] }
 dirs = "7"
 fs4 = "1.1.1"

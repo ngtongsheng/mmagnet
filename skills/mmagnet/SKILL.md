@@ -37,7 +37,8 @@ Drive it with the CLI and `--json`. Put `--json` after the subcommand.
 - Never run `open`: it is what Windows runs when the user clicks a link or a .torrent file.
 
 ## Workflow
-1. Preview: `mmagnet ls <source> --json`. The source is a magnet link or a .torrent path. A magnet link waits up
+1. Preview: `mmagnet ls <source> --json`. The source is a magnet link, a .torrent path or an https link to a .torrent file
+   (fetched by the worker). A magnet link waits up
    to 60 s for the file list. Output: `{"name", "info_hash", "files": [{"index", "path", "size", "allowlisted",
    "junk"}]}`.
    `junk` is null, or why the file is likely junk: `sample`, `promo`, `link`, `info`, `read-me`, `tiny-video`.
@@ -94,6 +95,8 @@ With `--json` the output is one JSON document. Errors look like `{"error": {"cod
 - `mmagnet delete <job id> --file <n> --json`: deletes one held file of a `held` job for good; `<n>` is its `index` in
   `status <job id>`. Not together with `--downloads` or `--torrent`. Output: `{"deleted": "<job id>", "file": <n>}`.
   After the last held file the job is `done` if it delivered files; otherwise it is gone from the list.
+- `mmagnet hash <job id> --file <n> --json`: the SHA-256 of one held file, as
+  `{"id": "<job id>", "file": <n>, "sha256": "..."}`. Read-only. A file that is not held gives exit 4.
 - `mmagnet sweep --json`: checks downloads another install left in quarantine and waits for the result. Output:
   `{"jobs": [...], "problems": [...]}`. Run it only when the user asks.
 - `mmagnet autostart status --json`: `{"enabled": true|false}`. Read-only.

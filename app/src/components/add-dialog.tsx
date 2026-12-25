@@ -27,6 +27,8 @@ import "./add-dialog.css";
 
 /** A magnet link or an info hash. Only their lists take a while: peers have to send them. */
 const MAGNET = /^[\s"]*(magnet:|([0-9a-f]{40}|[a-z2-7]{32})[\s"]*$)/i;
+/** A link to a .torrent file, which the worker fetches. */
+const LINK = /^[\s"]*https:\/\//i;
 
 interface AddDialogProps {
   clicked?: Click;
@@ -61,7 +63,7 @@ export function AddDialog({ clicked, onClose, onAdded, onPasted }: AddDialogProp
   const open = async (choice: Choice) => {
     setBusy(true);
     setError(undefined);
-    if ("typed" in choice && MAGNET.test(choice.typed)) setWaitingSince(Date.now());
+    if ("typed" in choice && (MAGNET.test(choice.typed) || LINK.test(choice.typed))) setWaitingSince(Date.now());
     try {
       // Null: the file dialog was closed.
       const answer = await openPreview(choice);
@@ -170,6 +172,7 @@ function Loading({ typed, magnet, since, onClose }: LoadingProps) {
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.floor((now - since) / 1000);
+  const link = LINK.test(typed);
 
   return (
     <Dialog
@@ -182,12 +185,14 @@ function Loading({ typed, magnet, since, onClose }: LoadingProps) {
         </Button>
       }
     >
-      {typed && <TextField label="Magnet link" value={typed} />}
+      {typed && <TextField label={link ? "Link" : "Magnet link"} value={typed} />}
       <ProgressBar label="Waiting for the file list" tone="downloading" />
       <Notice tone="soft">
-        {magnet
-          ? `Asking peers for the list, ${seconds} ${seconds === 1 ? "second" : "seconds"} so far. Nothing is downloaded yet.`
-          : "Reading the .torrent file. Nothing is downloaded yet."}
+        {link
+          ? "Fetching the .torrent file. Nothing is downloaded yet."
+          : magnet
+            ? `Asking peers for the list, ${seconds} ${seconds === 1 ? "second" : "seconds"} so far. Nothing is downloaded yet.`
+            : "Reading the .torrent file. Nothing is downloaded yet."}
       </Notice>
     </Dialog>
   );

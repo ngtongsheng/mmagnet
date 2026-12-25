@@ -27,7 +27,22 @@ pub fn link(text: &str) -> Option<String> {
     Some(format!("{SCHEME}?xt=urn:btih:{hash}"))
 }
 
-/// What to hand to `Source::read` for a paste: a magnet link, or the full path of a .torrent file.
+/// Whether the text is an https link to a .torrent file. The worker fetches it: no client opens a connection.
+pub fn torrent_link(text: &str) -> bool {
+    const HTTPS: &str = "https://";
+    let Some((scheme, rest)) = text.split_at_checked(HTTPS.len()) else {
+        return false;
+    };
+    let before_query = rest.split(['?', '#']).next().unwrap_or_default();
+    scheme.eq_ignore_ascii_case(HTTPS)
+        && !text.contains(|c: char| c.is_whitespace() || c.is_control())
+        && before_query
+            .split_once('/')
+            .is_some_and(|(_, path)| path.to_ascii_lowercase().ends_with(".torrent"))
+}
+
+/// What a paste names: a magnet link, a link to a .torrent file, or the full path of one. All but the link to a file
+/// are for `Source::read`.
 pub fn read(text: &str) -> Result<PathBuf, &'static str> {
     // Explorer's "Copy as path" puts quotes around it.
     let text = text.trim().trim_matches('"').trim();
@@ -42,6 +57,9 @@ pub fn read(text: &str) -> Result<PathBuf, &'static str> {
         } else {
             Err(REFUSED)
         };
+    }
+    if torrent_link(text) {
+        return Ok(PathBuf::from(text));
     }
     let path = PathBuf::from(text);
     let torrent = path

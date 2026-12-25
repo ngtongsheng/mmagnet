@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use mmagnet::config::{Config, ConfigError};
+use mmagnet::pasted;
 use mmagnet::settings::{Saved, SettingsChange, WorkerUpdate};
 use mmagnet::text::printable;
 use mmagnet::worker::ipc::{
@@ -41,12 +42,12 @@ struct Cli {
 enum Command {
     /// List the files of a torrent, without downloading them
     Ls {
-        /// A magnet link, an info hash or the path of a .torrent file
+        /// A magnet link, an info hash, an https link to a .torrent file or the path of one
         source: PathBuf,
     },
     /// Put a torrent in the queue and print its job id
     Add {
-        /// A magnet link, an info hash or the path of a .torrent file
+        /// A magnet link, an info hash, an https link to a .torrent file or the path of one
         source: PathBuf,
         /// File numbers as `ls` shows them; without it, every allowlisted file, likely junk included
         #[arg(long, value_delimiter = ',', value_name = "NUMBERS")]
@@ -54,6 +55,13 @@ enum Command {
     },
     /// Show all jobs, or one job and its files
     Status { id: Option<String> },
+    /// Print the SHA-256 of a held file
+    Hash {
+        id: String,
+        /// The held file's number as `status <ID>` shows it
+        #[arg(long, value_name = "NUMBER")]
+        file: usize,
+    },
     /// Stop a job; its data stays in quarantine until `clean`
     Cancel { id: String },
     /// Pause a queued or running download; it keeps its data and waits until `resume`
@@ -299,11 +307,12 @@ fn worker() -> ExitCode {
 fn execute(command: Command) -> Result<Output, CliError> {
     match command {
         Command::Ls { source } => {
-            let source = read_source(&source)?;
-            preview(&mut connect()?, source).map(Output::Preview)
+            let (source, _, mut client) = read_source(&source)?;
+            preview(&mut client, source).map(Output::Preview)
         }
         Command::Add { source, files } => add(&source, files),
         Command::Status { id } => status(id),
+        Command::Hash { id, file } => hash(id, file),
         Command::Cancel { id } => {
             let request = Request::Cancel { id: id.clone() };
             match ask(&mut connect()?, &request)? {
@@ -338,9 +347,32 @@ fn execute(command: Command) -> Result<Output, CliError> {
     }
 }
 
-/// The client reads the .torrent file itself, so the worker does not depend on the path.
-fn read_source(source: &Path) -> Result<Source, CliError> {
-    Source::read(source).map_err(|e| CliError::new(ErrorCode::Usage, e))
+/// What was typed, the file it was read from and the worker. The client reads a .torrent file itself,
+/// so the worker does not depend on the path; a link to one is fetched by the worker.
+fn read_source(typed: &Path) -> Result<(Source, Option<PathBuf>, Client), CliError> {
+    if let Some(url) = typed.to_str().filter(|text| pasted::torrent_link(text)) {
+        let url = url.to_owned();
+        let mut client = connect()?;
+        let request = Request::FetchTorrent { url };
+        return match ask(&mut client, &request).map_err(older_worker)? {
+            Response::Torrent(torrent) => Ok((Source::Torrent(torrent), None, client)),
+            other => Err(unexpected(&other)),
+        };
+    }
+    let source = Source::read(typed).map_err(|e| CliError::new(ErrorCode::Usage, e))?;
+    let origin = source.origin(typed);
+    Ok((source, origin, connect()?))
+}
+
+fn hash(id: String, file: usize) -> Result<Output, CliError> {
+    let request = Request::HashHeld {
+        id: id.clone(),
+        file,
+    };
+    match ask(&mut connect()?, &request).map_err(older_worker)? {
+        Response::Hash(sha256) => Ok(Output::Hash { id, file, sha256 }),
+        other => Err(unexpected(&other)),
+    }
 }
 
 fn load_config() -> Result<Config, CliError> {
@@ -380,9 +412,7 @@ fn preview(client: &mut Client, source: Source) -> Result<Preview, CliError> {
 }
 
 fn add(typed: &Path, files: Option<Vec<usize>>) -> Result<Output, CliError> {
-    let source = read_source(typed)?;
-    let origin = source.origin(typed);
-    let mut client = connect()?;
+    let (source, origin, mut client) = read_source(typed)?;
     // The worker takes any file, for the TUI's sake, so the allowlist is enforced here. A magnet
     // link's file list has to arrive first.
     if let Some(files) = &files {

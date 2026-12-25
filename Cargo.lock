@@ -3499,6 +3499,7 @@ name = "mmagnet"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "aws-lc-rs",
  "clap",
  "dirs",
  "fs4",

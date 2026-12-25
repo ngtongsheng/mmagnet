@@ -26,7 +26,7 @@ use mmagnet::config::{Config, ConfigError, downloads_dir};
 use mmagnet::settings::{
     AdapterChoice, Saved, SavedLock, SettingsChange, adapter_choices, save_vpn_lock,
 };
-use mmagnet::worker::ipc::{Request, Response};
+use mmagnet::worker::ipc::{FailureKind, OLDER_WORKER, Request, Response};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event};
 use ratatui::crossterm::execute;
@@ -105,6 +105,9 @@ fn event_loop(
                 Answer::Worker(request, reply) => {
                     listed_at = None;
                     app.receive(&request, reply);
+                    if let Some(request) = app.follow_up.take() {
+                        send(config, request, &answers);
+                    }
                 }
                 Answer::Settings(saved) => {
                     listed_at = None;
@@ -175,7 +178,15 @@ fn send(config: &Config, request: Request, answers: &Sender<Answer>) {
                 let reply = mmagnet::worker::connect(&config)
                     .and_then(|mut client| client.request(&request))
                     .map_err(|e| format!("no background worker: {e}"))
-                    .and_then(|reply| reply.map_err(|failure| failure.message));
+                    .and_then(|reply| {
+                        reply.map_err(|failure| match (&request, failure.kind) {
+                            (
+                                Request::FetchTorrent { .. } | Request::HashHeld { .. },
+                                FailureKind::Invalid,
+                            ) => OLDER_WORKER.to_owned(),
+                            _ => failure.message,
+                        })
+                    });
                 Answer::Worker(request, reply)
             }
         };

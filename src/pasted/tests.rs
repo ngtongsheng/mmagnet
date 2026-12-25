@@ -64,3 +64,23 @@ fn hostile_text_is_refused_without_quoting_it() {
         assert_eq!(read(text), Err(REFUSED), "{text:?}");
     }
 }
+
+#[test]
+fn an_https_link_to_a_torrent_file_is_taken() {
+    for link in [
+        "https://example.org/a.torrent",
+        "HTTPS://example.org/dir/A.Torrent?key=1#x",
+    ] {
+        assert!(torrent_link(link), "{link}");
+        assert_eq!(read(link), Ok(PathBuf::from(link)));
+    }
+    for text in [
+        "http://example.org/a.torrent",
+        "https://example.torrent",
+        "https://example.org/a.iso?b=.torrent",
+        "https://example.org/a.torrent https://example.org/b.torrent",
+    ] {
+        assert!(!torrent_link(text), "{text}");
+        assert_eq!(read(text), Err(REFUSED), "{text}");
+    }
+}

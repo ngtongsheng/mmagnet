@@ -81,6 +81,19 @@ pub async fn delete_held_file(id: String, file: usize) -> Result<(), String> {
     .await
 }
 
+/// The SHA-256 of a held file, as 64 hex characters.
+#[tauri::command]
+pub async fn hash_held_file(id: String, file: usize) -> Result<String, String> {
+    run("Cannot compute the SHA-256", move || {
+        let request = Request::HashHeld { id, file };
+        let Response::Hash(hash) = send(&load()?, &request)? else {
+            return Err(UNEXPECTED.to_owned());
+        };
+        Ok(hash)
+    })
+    .await
+}
+
 fn queued_job(config: &Config, id: &str) -> Result<Job, String> {
     let Response::Jobs(jobs) = send(config, &Request::List)? else {
         return Err(UNEXPECTED.to_owned());

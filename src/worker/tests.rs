@@ -15,6 +15,7 @@ use queue::tests::{ALL_STATES, plant};
 
 mod addresses;
 mod delete;
+mod held_hash;
 mod hostile;
 mod leak_check;
 mod limits;
@@ -25,6 +26,7 @@ mod route;
 mod selection;
 mod stall;
 mod sweep;
+mod torrent_link;
 mod vpn;
 mod web_seeds;
 

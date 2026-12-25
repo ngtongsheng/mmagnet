@@ -34,6 +34,14 @@ pub struct FinishedJob<'a> {
 }
 
 impl<'a> FinishedJob<'a> {
+    /// Where a file lies, under the rules of a release.
+    pub(crate) fn held_path(&self, index: usize) -> io::Result<PathBuf> {
+        let path = self
+            .file_path(index)
+            .map_err(|e| io::Error::other(e.to_string()))?;
+        release::quarantined_file(self, path)
+    }
+
     /// Checks the whole job again, because it may have been read back from disk.
     fn file_path(&self, index: usize) -> Result<&'a [String], JobError> {
         let safe = check_paths(self.torrent_name, self.entries).map_err(JobError::Unsafe)?;

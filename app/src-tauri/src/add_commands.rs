@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use mmagnet::config::{Config, downloads_dir};
+use mmagnet::pasted;
 use mmagnet::suggestions;
 use mmagnet::text::printable;
 use mmagnet::worker::ipc::{Request, Response, Source};
@@ -117,7 +118,7 @@ pub async fn open_preview(
         let Some(target) = chosen(&config, choice, &window)? else {
             return Ok(None);
         };
-        let (source, origin) = source_of(target)?;
+        let (source, origin) = source_of(&config, target)?;
         let request = Request::Preview {
             source: source.clone(),
         };
@@ -219,9 +220,18 @@ fn chosen(
 }
 
 /// The torrent of a target, and the file it was read from. A copied file has none.
-fn source_of(target: Target) -> Result<(Source, Option<PathBuf>), String> {
+/// A link to one is fetched by the worker and has no file either.
+fn source_of(config: &Config, target: Target) -> Result<(Source, Option<PathBuf>), String> {
     match target {
         Target::Path(path) => {
+            if let Some(url) = path.to_str().filter(|text| pasted::torrent_link(text)) {
+                let url = url.to_owned();
+                let request = Request::FetchTorrent { url };
+                let Response::Torrent(torrent) = send(config, &request)? else {
+                    return Err(UNEXPECTED.to_owned());
+                };
+                return Ok((Source::Torrent(torrent), None));
+            }
             let source = read_source(&path)?;
             let origin = source.origin(&path);
             Ok((source, origin))

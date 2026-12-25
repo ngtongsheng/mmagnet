@@ -55,6 +55,11 @@ pub enum Output {
     Cleaned {
         ids: Vec<String>,
     },
+    Hash {
+        id: String,
+        file: usize,
+        sha256: String,
+    },
     Swept {
         jobs: Vec<JobStatus>,
         problems: Vec<String>,
@@ -169,6 +174,7 @@ fn document(output: &Output) -> serde_json::Result<Value> {
         } => json!({ "deleted": id, "trashed": trashed, "problems": problems }),
         Output::FileDeleted { id, file } => json!({ "deleted": id, "file": file }),
         Output::Cleaned { ids } => json!({ "cleaned": ids }),
+        Output::Hash { id, file, sha256 } => json!({ "id": id, "file": file, "sha256": sha256 }),
         Output::Swept { jobs, problems } => {
             json!({ "jobs": serde_json::to_value(jobs)?, "problems": problems })
         }
@@ -235,6 +241,7 @@ fn human(output: &Output) -> String {
         }
         Output::Cleaned { ids } if ids.is_empty() => "nothing to clean\n".to_owned(),
         Output::Cleaned { ids } => format!("cleaned: {}\n", ids.join(", ")),
+        Output::Hash { sha256, .. } => format!("{}\n", printable(sha256)),
         Output::Swept { jobs, problems } => summary(jobs, problems),
         Output::Settings {
             upload_limit_kbps,

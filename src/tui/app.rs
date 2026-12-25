@@ -101,6 +101,8 @@ pub struct App {
     pub settings_wanted: bool,
     /// The VPN lock was opened: the caller reads the adapters and calls `show_adapters`.
     pub vpn_wanted: bool,
+    /// What an answer led to: the caller sends it.
+    pub follow_up: Option<Request>,
     /// Settings was saved: the caller writes it and calls `settings_saved`.
     pub settings_to_save: Option<SettingsChange>,
     /// What the worker said last about the VPN lock. None before it was asked.
@@ -156,6 +158,16 @@ impl App {
         Some(match job.paused {
             None => Request::Pause { id },
             Some(_) => Request::Resume { id },
+        })
+    }
+
+    /// Asks for the SHA-256 of the selected held file.
+    pub fn hash_file(&mut self) -> Option<Request> {
+        let held = self.held_file()?;
+        self.notice = Some("computing the SHA-256".to_owned());
+        Some(Request::HashHeld {
+            id: held.id,
+            file: held.file.index,
         })
     }
 
@@ -372,6 +384,10 @@ impl App {
             (Request::Network, _) => self.network = Some(Network::Unknown),
             (Request::LeakCheck, reply) => self.leak_checked(reply),
             (Request::Preview { source }, reply) => self.previewed(source, reply),
+            (Request::FetchTorrent { url }, reply) => self.fetched(url, reply),
+            (Request::HashHeld { .. }, Ok(Response::Hash(hash))) => {
+                self.notice = Some(format!("SHA-256 {hash}"));
+            }
             (Request::Files { id }, reply) => self.opened(id, reply),
             (Request::Select { id, .. }, Ok(Response::Selected)) => {
                 self.notice = Some(format!("changed the files of job {id}"));
