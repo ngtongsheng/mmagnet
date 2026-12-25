@@ -72,6 +72,15 @@ pub async fn release_file(id: String, file: usize) -> Result<(), String> {
     .await
 }
 
+/// Deletes a held file for good. `file` is its index; its job stays while it has other held files.
+#[tauri::command]
+pub async fn delete_held_file(id: String, file: usize) -> Result<(), String> {
+    run("Cannot delete", move || {
+        send(&load()?, &Request::DeleteHeld { id, file }).map(drop)
+    })
+    .await
+}
+
 fn queued_job(config: &Config, id: &str) -> Result<Job, String> {
     let Response::Jobs(jobs) = send(config, &Request::List)? else {
         return Err(UNEXPECTED.to_owned());

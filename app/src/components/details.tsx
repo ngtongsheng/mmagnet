@@ -8,6 +8,7 @@ import { Heading } from "../design/heading.tsx";
 import { Notice } from "../design/notice.tsx";
 import { SpeedCurve } from "../design/speed-curve.tsx";
 import { jobDetails } from "../details-view.ts";
+import type { Deletable } from "./delete-file-dialog.tsx";
 import { DetailsActions } from "./details-actions.tsx";
 import { DetailsChecks } from "./details-checks.tsx";
 import type { Releasable } from "./release-dialog.tsx";
@@ -21,9 +22,10 @@ interface DetailsProps {
   onFiles: (id: string, choice: JobChoice) => void;
   onDelete: (job: Job) => void;
   onRelease: (file: Releasable) => void;
+  onDeleteFile: (file: Deletable) => void;
 }
 
-export function Details({ job, speeds, onFiles, onDelete, onRelease }: DetailsProps) {
+export function Details({ job, speeds, onFiles, onDelete, onRelease, onDeleteFile }: DetailsProps) {
   const view = jobDetails(job);
   return (
     <Card tone={view.tone}>
@@ -34,7 +36,7 @@ export function Details({ job, speeds, onFiles, onDelete, onRelease }: DetailsPr
       <div className="details-body">
         {view.figure && <Figure {...view.figure} />}
         {view.curve && <SpeedCurve samples={speeds} />}
-        <DetailsChecks job={job} title={view.checksTitle} onRelease={onRelease} />
+        <DetailsChecks job={job} title={view.checksTitle} onRelease={onRelease} onDeleteFile={onDeleteFile} />
         {view.status && <Notice title={view.status.title}>{view.status.sentence}</Notice>}
         {view.problem && <Notice>{view.problem}</Notice>}
       </div>

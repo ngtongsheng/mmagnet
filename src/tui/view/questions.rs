@@ -54,6 +54,34 @@ pub fn release(file: &JobFile) -> Modal {
     )
 }
 
+pub fn delete_file(file: &JobFile) -> Modal {
+    let passages = vec![
+        Passage {
+            text: format!("File: {}", file.path.join("/")),
+            style: Style::new().bold(),
+            rows: 4,
+        },
+        Passage {
+            text: "It is removed from quarantine for good.".to_owned(),
+            style: Style::new().fg(theme::DIM),
+            rows: 1,
+        },
+    ];
+    let delete = Button {
+        label: "Delete",
+        key: KeyCode::Char('y'),
+        danger: true,
+        action: Action::Confirm,
+    };
+    Modal::new(
+        "Delete this file?",
+        passages,
+        Vec::new(),
+        "Keep held",
+        vec![delete],
+    )
+}
+
 pub fn delete(status: &JobStatus) -> Modal {
     let job = &status.job;
     let count = |counted: fn(&FileState) -> bool| {

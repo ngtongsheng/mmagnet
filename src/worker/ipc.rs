@@ -138,6 +138,12 @@ pub enum Request {
         #[serde(default)]
         torrent: bool,
     },
+    /// Deletes a held file for good. Its job stays while it has other held files; after the last
+    /// one it is done if it delivered files, and is deleted otherwise. Answered with `Deleted`.
+    DeleteHeld {
+        id: String,
+        file: usize,
+    },
     /// Deletes all ended jobs and what is left of them in quarantine.
     Clean,
     /// Takes in what another install left ready in the quarantine, and rescans files whose scan
@@ -624,6 +630,13 @@ mod tests {
                     torrent: true,
                 },
                 r#"{"op":"delete","id":"1","downloads":false,"torrent":true}"#,
+            ),
+            (
+                Request::DeleteHeld {
+                    id: "1".to_owned(),
+                    file: 0,
+                },
+                r#"{"op":"delete-held","id":"1","file":0}"#,
             ),
             (
                 Request::Preview {

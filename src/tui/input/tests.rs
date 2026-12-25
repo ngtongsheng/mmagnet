@@ -218,6 +218,37 @@ fn other_keys_leave_the_question_open() {
 }
 
 #[test]
+fn delete_file_asks_about_the_selected_held_file_also_a_threat() {
+    let files = vec![held(3, "virus.exe", HeldReason::Threat, "x")];
+    let mut app = listing(vec![job("1", "Show", JobState::Held, files)]);
+    press(&mut app, KeyCode::Enter);
+    let delete = || {
+        Some(Request::DeleteHeld {
+            id: "1".to_owned(),
+            file: 3,
+        })
+    };
+
+    press(&mut app, KeyCode::Char('x'));
+    assert!(app.asking());
+    assert_eq!(press(&mut app, KeyCode::Enter), None);
+    assert!(!app.asking());
+
+    press(&mut app, KeyCode::Char('x'));
+    assert_eq!(press(&mut app, KeyCode::Char('y')), delete());
+    click(&mut app, "Delete file x");
+    assert_eq!(click(&mut app, "Delete y"), delete());
+}
+
+#[test]
+fn a_file_that_is_not_held_is_not_offered_for_deletion() {
+    let mut app = delivered();
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('x'));
+    assert!(!app.asking());
+}
+
+#[test]
 fn the_buttons_of_a_question_can_be_clicked() {
     assert_eq!(click(&mut asking(), "Release y"), Some(release()));
     let mut app = asking();

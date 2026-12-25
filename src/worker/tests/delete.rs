@@ -4,6 +4,8 @@ use super::*;
 use crate::handoff;
 use crate::handoff::tests::{download, link_folder};
 
+mod held;
+
 const ID: &str = "0a1b2c3d";
 
 fn deleted(trashed: &[&Path]) -> Reply {

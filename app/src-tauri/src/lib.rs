@@ -28,6 +28,7 @@ pub fn run() -> tauri::Result<()> {
         job_commands::open_folder,
         job_commands::delete_job,
         job_commands::release_file,
+        job_commands::delete_held_file,
         clicked::newest_click,
         clicked::job_to_show,
         tray::open_main,

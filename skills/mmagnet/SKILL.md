@@ -1,6 +1,6 @@
 ---
 name: mmagnet
-description: Download torrents through the mmagnet CLI, where every file passes a quarantine gate before it reaches the user's Downloads folder. Use only when the user gives a magnet link or .torrent file and asks to download it, asks for the status of a job, asks to delete a job, asks to check downloads left by another install, asks to see or change the upload limit or the number of active downloads, asks to pause or resume a download, asks to see, set, remove or check the VPN lock, or asks whether magnet links and .torrent files open in mmagnet or to change that. Never releases, moves or opens held or quarantined files.
+description: Download torrents through the mmagnet CLI, where every file passes a quarantine gate before it reaches the user's Downloads folder. Use only when the user gives a magnet link or .torrent file and asks to download it, asks for the status of a job, asks to delete a job or one held file, asks to check downloads left by another install, asks to see or change the upload limit or the number of active downloads, asks to pause or resume a download, asks to see, set, remove or check the VPN lock, or asks whether magnet links and .torrent files open in mmagnet or to change that. Never releases, moves or opens held or quarantined files.
 ---
 
 # mmagnet for agents
@@ -30,6 +30,8 @@ Drive it with the CLI and `--json`. Put `--json` after the subcommand.
 - Run `delete` only for a job the user asked to delete. Add `--downloads` only if the user asked to remove the
   downloaded files too, and `--torrent` only if the user asked to remove the .torrent file too. Say beforehand that
   the job's held files are lost for good.
+- Run `delete <job id> --file <n>` only for a held file the user asked to delete, and say beforehand that it is lost
+  for good.
 - Run `autostart enable` or `autostart disable` only when the user asks for that change.
 - Reading `links status` is free. Run `links enable` and `links disable` only when the user asks for that change.
 - Never run `open`: it is what Windows runs when the user clicks a link or a .torrent file.
@@ -58,7 +60,8 @@ Each file has `state.state` = `held` and a `reason`:
 - `not-allowlisted`, `type-mismatch`, `unscanned`, `not-moved`: a person can release it in the TUI.
 - `threat`, `missing`: never releasable. Say so; do not suggest another way to get the file.
 
-Tell the user what the reason means in one sentence and that the TUI is the only way to release a file.
+Tell the user what the reason means in one sentence and that the TUI is the only way to release a file. Any held
+file, a `threat` too, can be deleted on the user's request: `delete --file`, below.
 
 ## Exit codes and errors
 With `--json` the output is one JSON document. Errors look like `{"error": {"code", "message"}}`.
@@ -66,11 +69,11 @@ With `--json` the output is one JSON document. Errors look like `{"error": {"cod
 | Exit | Code | Meaning |
 |---|---|---|
 | 0 | | Done (job states say what passed) |
-| 1 | `failed` | Job or command failed: disk full, magnet link with no answer in 5 min, worker error, invalid `config.toml`, `pause` or `resume` of a job that is being checked or has ended. Also `vpn check` with another verdict than `hidden`, which prints its report, not an error |
+| 1 | `failed` | Job or command failed: disk full, magnet link with no answer in 5 min, worker error, invalid `config.toml`, `pause` or `resume` of a job that is being checked or has ended, `delete --file` of a job that is not `held`. Also `vpn check` with another verdict than `hidden`, which prints its report, not an error |
 | 2 | `usage` | Bad arguments, unreadable .torrent, file number not in the torrent, setting not accepted |
 | 3 | `no-such-job` | No job with that id |
-| 4 | `refused` | Not allowlisted, an action only the TUI may do, or a torrent or link that breaks a safety rule (the message names it) |
-| 5 | `worker-unavailable` | No background worker could be reached, it did not take a saved setting, or it is an older version that cannot pause or resume |
+| 4 | `refused` | Not allowlisted, an action only the TUI may do, `delete --file` of a file that is not held, or a torrent or link that breaks a safety rule (the message names it) |
+| 5 | `worker-unavailable` | No background worker could be reached, it did not take a saved setting, or it is an older version that does not know the command (`pause`, `resume`, `delete --file`) |
 
 ## Other commands
 - `mmagnet status --json`: all jobs, `{"jobs": [...]}`.
@@ -85,6 +88,9 @@ With `--json` the output is one JSON document. Errors look like `{"error": {"cod
   each entry in `problems`, a file or folder that was left alone. With `--torrent`, a .torrent file named in neither
   list was not moved: there was none (a magnet link, or a job added by an older version) or it was already gone. A job
   that is being checked cannot be deleted (exit 1); try again shortly.
+- `mmagnet delete <job id> --file <n> --json`: deletes one held file of a `held` job for good; `<n>` is its `index` in
+  `status <job id>`. Not together with `--downloads` or `--torrent`. Output: `{"deleted": "<job id>", "file": <n>}`.
+  After the last held file the job is `done` if it delivered files; otherwise it is gone from the list.
 - `mmagnet sweep --json`: checks downloads another install left in quarantine and waits for the result. Output:
   `{"jobs": [...], "problems": [...]}`. Run it only when the user asks.
 - `mmagnet autostart status --json`: `{"enabled": true|false}`. Read-only.

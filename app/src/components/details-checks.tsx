@@ -11,20 +11,22 @@ import { Heading } from "../design/heading.tsx";
 import { Notice } from "../design/notice.tsx";
 import { deliveredFiles, releaseWarning } from "../details-view.ts";
 import { formatSize } from "../job-view.ts";
+import type { Deletable } from "./delete-file-dialog.tsx";
 import type { Releasable } from "./release-dialog.tsx";
 
 interface HeldActionsProps {
   reason: NonNullable<CheckBlock["held"]>;
+  onDelete: () => void;
   /** Left out where the file may not be released. */
   onRelease?: () => void;
 }
 
-/** What a held file offers. Deleting it and copying its hash come later. A file that is gone offers nothing. */
-function HeldActions({ reason, onRelease }: HeldActionsProps) {
+/** What a held file offers. Copying its hash comes later. A file that is gone offers nothing. */
+function HeldActions({ reason, onDelete, onRelease }: HeldActionsProps) {
   if (reason === "missing") return null;
   return (
     <div className="details-actions">
-      <Button tone="black" disabled>
+      <Button tone="black" onClick={onDelete}>
         Delete file
       </Button>
       {onRelease && (
@@ -64,14 +66,23 @@ interface DetailsChecksProps {
   title: string;
   /** Opens the question before a release. */
   onRelease: (file: Releasable) => void;
+  /** Opens the question before a held file is deleted. */
+  onDeleteFile: (file: Deletable) => void;
 }
 
-export function DetailsChecks({ job, title, onRelease }: DetailsChecksProps) {
-  /** What the question about a held block needs, where there is a question to ask. */
-  const release = ({ held, index, file }: CheckBlock) => {
-    if (held === undefined || index === undefined || file === undefined) return undefined;
+export function DetailsChecks({ job, title, onRelease, onDeleteFile }: DetailsChecksProps) {
+  /** The buttons under a held file's block; their questions need to know the file. */
+  const heldActions = ({ held, index, file }: CheckBlock) => {
+    if (held === undefined || index === undefined || file === undefined) return null;
+    const subject = { jobId: job.id, index, name: file };
     const warning = releaseWarning({ name: file, reason: held });
-    return warning === undefined ? undefined : () => onRelease({ jobId: job.id, index, name: file, warning });
+    return (
+      <HeldActions
+        reason={held}
+        onDelete={() => onDeleteFile(subject)}
+        onRelease={warning === undefined ? undefined : () => onRelease({ ...subject, warning })}
+      />
+    );
   };
   return (
     <>
@@ -88,7 +99,7 @@ export function DetailsChecks({ job, title, onRelease }: DetailsChecksProps) {
           <Checkpoint steps={block.steps} />
           {block.sentence && <Notice>{block.sentence}</Notice>}
           {block.detail && <Notice>{block.detail}</Notice>}
-          {block.held && <HeldActions reason={block.held} onRelease={release(block)} />}
+          {heldActions(block)}
         </Fragment>
       ))}
       {(job.state === "done" || job.state === "held") && <Delivered job={job} />}

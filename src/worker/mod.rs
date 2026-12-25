@@ -425,6 +425,7 @@ impl<S: Scanner + 'static> Worker<S> {
                 downloads,
                 torrent,
             } => self.delete(id, downloads, torrent).await,
+            Request::DeleteHeld { id, file } => self.delete_held(id, file).await,
             Request::Clean => self.clean().await.map(Response::Cleaned),
             Request::Sweep => self.sweep().await.map(Response::Swept),
             Request::SetLimits {
@@ -1038,11 +1039,25 @@ impl<S: Scanner + 'static> Worker<S> {
     fn contents(&self, id: &str) -> Result<(String, Vec<TorrentEntry>), Ending> {
         let job = lock(&self.queue).get(id).map_err(Ending::failed)?.clone();
         if job.imported {
-            let entries = job.files.into_iter().map(|file| TorrentEntry {
-                path: file.path,
-                kind: EntryKind::File,
-            });
-            return Ok((job.name.unwrap_or_default(), entries.collect()));
+            // `index` is a file's place in this list, also after an earlier one was deleted.
+            let places = job
+                .files
+                .iter()
+                .map(|file| file.index + 1)
+                .max()
+                .unwrap_or(0);
+            let deleted = TorrentEntry {
+                path: vec!["deleted".to_owned()],
+                kind: EntryKind::Padding,
+            };
+            let mut entries = vec![deleted; places];
+            for file in job.files {
+                entries[file.index] = TorrentEntry {
+                    path: file.path,
+                    kind: EntryKind::File,
+                };
+            }
+            return Ok((job.name.unwrap_or_default(), entries));
         }
         let torrent = self
             .saved_torrent(id)?

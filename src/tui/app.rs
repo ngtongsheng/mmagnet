@@ -58,7 +58,8 @@ pub struct Dialog {
 
 #[derive(Debug)]
 pub enum Question {
-    Release(Release),
+    Release(HeldFile),
+    DeleteFile(HeldFile),
     Delete(Delete),
     /// Whether to turn the VPN lock off.
     Unlock,
@@ -74,7 +75,7 @@ pub struct Delete {
 
 /// The held file the user is asked about.
 #[derive(Debug, Clone)]
-pub struct Release {
+pub struct HeldFile {
     pub id: String,
     pub row: usize,
     pub file: JobFile,
@@ -151,19 +152,25 @@ impl App {
         })
     }
 
-    /// The file that `release` would ask about. A threat or a missing file is never offered.
-    pub fn releasable(&self) -> Option<Release> {
+    /// The selected held file of a held job, which `delete file` would ask about.
+    pub fn held_file(&self) -> Option<HeldFile> {
         let Screen::Job { id, row } = &self.screen else {
             return None;
         };
         let job = &self.job(id)?.job;
         let file = job.files.get(*row)?;
-        let releasable = job.state == JobState::Held
-            && matches!(&file.state, FileState::Held { reason, .. } if reason.releasable());
-        releasable.then(|| Release {
+        let held = job.state == JobState::Held && matches!(file.state, FileState::Held { .. });
+        held.then(|| HeldFile {
             id: id.clone(),
             row: *row,
             file: file.clone(),
+        })
+    }
+
+    /// The file that `release` would ask about. A threat or a missing file is never offered.
+    pub fn releasable(&self) -> Option<HeldFile> {
+        self.held_file().filter(|held| {
+            matches!(&held.file.state, FileState::Held { reason, .. } if reason.releasable())
         })
     }
 
@@ -283,6 +290,15 @@ impl App {
         }
     }
 
+    pub fn ask_delete_file(&mut self) {
+        if let Some(held) = self.held_file() {
+            self.dialog = Some(Dialog {
+                modal: questions::delete_file(&held.file),
+                question: Question::DeleteFile(held),
+            });
+        }
+    }
+
     pub fn ask_delete(&mut self) {
         if let Some(status) = self.deletable() {
             self.dialog = Some(Dialog {
@@ -304,6 +320,10 @@ impl App {
             Question::Release(release) => Request::Release {
                 id: release.id,
                 file: release.file.index,
+            },
+            Question::DeleteFile(held) => Request::DeleteHeld {
+                id: held.id,
+                file: held.file.index,
             },
             Question::Delete(delete) => Request::Delete {
                 id: delete.id,
@@ -359,6 +379,9 @@ impl App {
             }
             (Request::Delete { id, .. }, Ok(Response::Deleted { trashed, problems })) => {
                 self.notice = Some(deletion(id, &trashed, &problems));
+            }
+            (Request::DeleteHeld { id, .. }, Ok(Response::Deleted { .. })) => {
+                self.notice = Some(format!("deleted a held file of job {id}"));
             }
             (_, Ok(Response::Released { path })) => {
                 self.notice = Some(format!("released to {}", path.display()));
@@ -419,10 +442,12 @@ impl App {
         self.selected = self.selected.min(self.jobs.len().saturating_sub(1));
 
         let applies = match self.dialog.as_ref().map(|dialog| &dialog.question) {
-            Some(Question::Release(release)) => self.job(&release.id).is_some_and(|status| {
-                status.job.state == JobState::Held
-                    && status.job.files.get(release.row) == Some(&release.file)
-            }),
+            Some(Question::Release(held) | Question::DeleteFile(held)) => {
+                self.job(&held.id).is_some_and(|status| {
+                    status.job.state == JobState::Held
+                        && status.job.files.get(held.row) == Some(&held.file)
+                })
+            }
             Some(Question::Delete(delete)) => self.job(&delete.id).is_some_and(|status| {
                 status.job.state == delete.state && status.job.files == delete.files
             }),

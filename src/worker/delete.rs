@@ -1,5 +1,5 @@
 //! Deletes one job, on request together with the files it delivered to the output folder and the
-//! .torrent file it was added from.
+//! .torrent file it was added from. Or deletes one held file of a job.
 
 use std::fmt::Display;
 use std::fs::{self, File};
@@ -9,9 +9,10 @@ use std::sync::Arc;
 
 use super::ipc::{Failure, FailureKind, MAX_TORRENT_BYTES, Response};
 use super::queue::{FileState, Job, JobFile, JobState, QueueError};
-use super::{Worker, lock, remove_empty_folders};
+use super::{Worker, leftovers_message, lock, remove_empty_folders, remove_folder};
 use crate::gate::refuse_reparse_point;
 use crate::gate::scanner::Scanner;
+use crate::safety::paths::{EntryKind, TorrentEntry, check_paths};
 
 /// Never deletes permanently: a file that the Recycle Bin cannot take stays where it is.
 #[cfg(windows)]
@@ -55,6 +56,63 @@ impl<S: Scanner + 'static> Worker<S> {
             .map_err(failed)?
     }
 
+    pub(super) async fn delete_held(
+        self: &Arc<Self>,
+        id: String,
+        file: usize,
+    ) -> Result<Response, Failure> {
+        let _exclusive = self.user_changes.lock().await;
+        let worker = self.clone();
+        tokio::task::spawn_blocking(move || worker.delete_held_blocking(&id, file))
+            .await
+            .map_err(failed)?
+    }
+
+    fn delete_held_blocking(&self, id: &str, file: usize) -> Result<Response, Failure> {
+        let job = lock(&self.queue).get(id)?.clone();
+        let is_held = |f: &&JobFile| matches!(f.state, FileState::Held { .. });
+        let mut held = job.files.iter().filter(is_held);
+        // Never `Invalid`: clients take that for a worker that does not know the request.
+        let refused = |problem: String| Failure::new(FailureKind::Refused, problem);
+        let Some(deleted) = held.find(|f| f.index == file) else {
+            return Err(refused(format!("job {id} holds no file {file}")));
+        };
+        if job.state != JobState::Held {
+            return Err(failed(format!("job {id} is {}, not held", job.state)));
+        }
+        // The queue was read back from disk, so the path is checked again.
+        let entry = TorrentEntry {
+            path: deleted.path.clone(),
+            kind: EntryKind::File,
+        };
+        check_paths(job.name.as_deref().unwrap_or_default(), &[entry])
+            .map_err(|rejection| refused(rejection.to_string()))?;
+        remove_quarantined(&self.job_dir(id), &deleted.path)
+            .map_err(|e| failed(format!("file {file} of job {id} was not deleted: {e}")))?;
+
+        let last = job.files.iter().filter(is_held).count() == 1;
+        if last && !job.files.iter().any(|f| delivered_path(f).is_some()) {
+            self.remove_job(id).map_err(|e| not_fully_deleted(id, e))?;
+        } else {
+            let leftovers = if last {
+                remove_folder(&self.job_dir(id)).err()
+            } else {
+                None
+            };
+            lock(&self.queue).change(id, |job| {
+                job.files.retain(|f| f.index != file);
+                if last {
+                    job.state = JobState::Done;
+                    job.detail = leftovers.map(leftovers_message);
+                }
+            })?;
+        }
+        Ok(Response::Deleted {
+            trashed: Vec::new(),
+            problems: Vec::new(),
+        })
+    }
+
     /// Returns once nothing works on the job any more.
     async fn stop(&self, id: &str) -> Result<(), Failure> {
         {
@@ -89,10 +147,7 @@ impl<S: Scanner + 'static> Worker<S> {
         if downloads {
             self.trash_downloads(&job, &mut trashed)?;
         }
-        self.remove_job(id).map_err(|e| match e {
-            QueueError::Save(e) => failed(format!("job {id} was not fully deleted: {e}")),
-            e => e.into(),
-        })?;
+        self.remove_job(id).map_err(|e| not_fully_deleted(id, e))?;
         Ok(Response::Deleted {
             trashed: trashed.files,
             problems: trashed.problems,
@@ -207,6 +262,33 @@ impl<S: Scanner + 'static> Worker<S> {
             .iter()
             .find(|job| job.id != id && job.files.iter().any(|f| delivered_path(f) == Some(path)))
             .map(|job| job.id.clone())
+    }
+}
+
+fn not_fully_deleted(id: &str, error: QueueError) -> Failure {
+    match error {
+        QueueError::Save(e) => failed(format!("job {id} was not fully deleted: {e}")),
+        e => e.into(),
+    }
+}
+
+/// Removes a file of a job's quarantine folder for good. Neither it nor a folder on the way, from
+/// the job's own on, may be a link. A missing file counts as removed.
+fn remove_quarantined(job_dir: &Path, path: &[String]) -> io::Result<()> {
+    let mut current = job_dir.to_owned();
+    let mut below = ["files"].into_iter().chain(path.iter().map(String::as_str));
+    loop {
+        let metadata = match refuse_reparse_point(&current) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            checked => checked?,
+        };
+        let Some(name) = below.next() else {
+            if !metadata.is_file() {
+                return Err(io::Error::other("it is not a regular file"));
+            }
+            return fs::remove_file(&current);
+        };
+        current.push(name);
     }
 }
 

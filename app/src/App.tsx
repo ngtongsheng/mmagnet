@@ -3,6 +3,7 @@ import { type Click, followClicks, type Job, type JobChoice, selectFiles } from 
 import { AddDialog } from "./components/add-dialog.tsx";
 import { AppHeader } from "./components/app-header.tsx";
 import { DeleteDialog } from "./components/delete-dialog.tsx";
+import { type Deletable, DeleteFileDialog } from "./components/delete-file-dialog.tsx";
 import { Details } from "./components/details.tsx";
 import { FilesDialog } from "./components/files-dialog.tsx";
 import { FilterCards } from "./components/filter-cards.tsx";
@@ -27,6 +28,7 @@ type Open =
   | { kind: "files"; id: string; choice: JobChoice }
   | { kind: "delete"; job: Job }
   | { kind: "release"; file: Releasable }
+  | { kind: "delete-file"; file: Deletable }
   | { kind: "vpn" }
   | { kind: "settings" };
 
@@ -112,6 +114,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
                 onFiles={(id, choice) => setOpen({ kind: "files", id, choice })}
                 onDelete={(job) => setOpen({ kind: "delete", job })}
                 onRelease={(file) => setOpen({ kind: "release", file })}
+                onDeleteFile={(file) => setOpen({ kind: "delete-file", file })}
               />
             )}
           </div>
@@ -152,6 +155,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
         />
       )}
       {open?.kind === "release" && <ReleaseDialog file={open.file} onClose={close} />}
+      {open?.kind === "delete-file" && <DeleteFileDialog file={open.file} onClose={close} />}
       {open?.kind === "vpn" && <VpnDialog onClose={close} />}
       {open?.kind === "settings" && <SettingsDialog onClose={close} />}
     </main>

@@ -57,6 +57,14 @@ pub(super) fn draw(
             action: Action::AskRelease,
         });
     }
+    if app.held_file().is_some() {
+        buttons.push(Button {
+            label: "Delete file",
+            key: KeyCode::Char('x'),
+            danger: true,
+            action: Action::AskDeleteFile,
+        });
+    }
     if let Some(status) = app.pausable() {
         buttons.push(pause_button(status));
     }

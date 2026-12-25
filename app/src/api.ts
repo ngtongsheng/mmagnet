@@ -225,6 +225,11 @@ export const releaseFile = async (id: string, file: number): Promise<void> => {
   await invoke("release_file", { id, file });
 };
 
+/** Deletes the held file with this `index` for good. */
+export const deleteHeldFile = async (id: string, file: number): Promise<void> => {
+  await invoke("delete_held_file", { id, file });
+};
+
 export interface Adapter {
   name: string;
   connected: boolean;

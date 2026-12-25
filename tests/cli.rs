@@ -634,6 +634,25 @@ mod with_a_worker {
         assert_eq!(home.json(&["status"]), (0, json!({ "jobs": [] })));
     }
 
+    #[test]
+    fn delete_of_one_held_file_takes_the_job_with_its_last_one() {
+        let home = Home::new();
+        let id = "0a1b2c3d";
+        hand_over(&home, id, "setup.exe", "MZ", 2);
+        assert_eq!(home.json(&["sweep"]).0, 0);
+
+        assert_eq!(
+            home.error(&["delete", id, "--file", "1"]),
+            (4, "refused".to_owned())
+        );
+        assert_eq!(
+            home.json(&["delete", id, "--file", "0"]),
+            (0, json!({ "deleted": id, "file": 0 }))
+        );
+        assert!(!home.0.path().join("quarantine").join(id).exists());
+        assert_eq!(home.json(&["status"]), (0, json!({ "jobs": [] })));
+    }
+
     /// The file is replaced before each delete, so it never reaches the real Recycle Bin.
     #[test]
     fn delete_looks_at_the_torrent_file_only_when_asked() {

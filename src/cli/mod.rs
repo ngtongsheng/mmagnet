@@ -64,9 +64,13 @@ enum Command {
     ///
     /// An active job is stopped first. A job that is being checked cannot be deleted. Files
     /// already in the output folder stay there, unless `--downloads` is given, and the .torrent file
-    /// stays where it is, unless `--torrent` is given.
+    /// stays where it is, unless `--torrent` is given. With `--file`, only that held file is
+    /// deleted; after the last one, a job that delivered no files is deleted too.
     Delete {
         id: String,
+        /// Delete only this held file, by its number as `status <ID>` shows it
+        #[arg(long, value_name = "NUMBER", conflicts_with_all = ["downloads", "torrent"])]
+        file: Option<usize>,
         /// Also move the files the job delivered to the Recycle Bin
         #[arg(long)]
         downloads: bool,
@@ -306,6 +310,12 @@ fn execute(command: Command) -> Result<Output, CliError> {
         Command::Resume { id } => resume(id),
         Command::Delete {
             id,
+            file: Some(file),
+            ..
+        } => delete_file(id, file),
+        Command::Delete {
+            id,
+            file: None,
             downloads,
             torrent,
         } => delete(id, downloads, torrent),
@@ -449,15 +459,15 @@ fn resume(id: String) -> Result<Output, CliError> {
     }
 }
 
-/// For `pause` and `resume`: they are valid requests, so only a worker that does not know them calls
-/// them that.
+/// For requests that an older worker may not know: they are valid, so only such a worker calls them
+/// invalid.
 fn older_worker(error: CliError) -> CliError {
     if error.code != ErrorCode::Usage {
         return error;
     }
     CliError::new(
         ErrorCode::WorkerUnavailable,
-        "the running worker is an older version that cannot pause or resume; it has to restart first",
+        "the running worker is an older version that cannot do this; it has to restart first",
     )
 }
 
@@ -474,6 +484,25 @@ fn delete(id: String, downloads: bool, torrent: bool) -> Result<Output, CliError
             trashed,
             problems,
         }),
+        other => Err(unexpected(&other)),
+    }
+}
+
+fn delete_file(id: String, file: usize) -> Result<Output, CliError> {
+    let request = Request::DeleteHeld {
+        id: id.clone(),
+        file,
+    };
+    file_deleted(id, file, ask(&mut connect()?, &request))
+}
+
+fn file_deleted(
+    id: String,
+    file: usize,
+    answer: Result<Response, CliError>,
+) -> Result<Output, CliError> {
+    match answer.map_err(older_worker)? {
+        Response::Deleted { .. } => Ok(Output::FileDeleted { id, file }),
         other => Err(unexpected(&other)),
     }
 }
@@ -622,7 +651,7 @@ mod tests {
     }
 
     #[test]
-    fn a_worker_that_does_not_know_pause_is_exit_5() {
+    fn a_worker_that_does_not_know_a_request_is_exit_5() {
         let error = |kind| {
             older_worker(CliError::from(Failure {
                 kind,
@@ -636,6 +665,35 @@ mod tests {
             let other = error(kind);
             assert_eq!((other.code.exit_code(), &*other.message), (exit, "why"));
         }
+    }
+
+    #[test]
+    fn delete_takes_one_file_without_the_options_for_the_whole_job() {
+        let parse =
+            |args: &[&str]| Cli::try_parse_from([&["mmagnet", "delete", "1"], args].concat());
+        let command = parse(&["--file", "2"]).expect("parses").command;
+        assert!(matches!(
+            command,
+            Some(Command::Delete { file: Some(2), .. })
+        ));
+        for other in ["--downloads", "--torrent"] {
+            assert!(parse(&["--file", "2", other]).is_err(), "{other}");
+        }
+    }
+
+    #[test]
+    fn delete_of_a_file_tells_an_older_worker_apart() {
+        let answer = |kind| {
+            let failure = Failure {
+                kind,
+                message: "why".to_owned(),
+            };
+            file_deleted("1".to_owned(), 2, Err(failure.into()))
+                .err()
+                .expect("fails")
+        };
+        assert_eq!(answer(FailureKind::Invalid).code.exit_code(), 5);
+        assert_eq!(answer(FailureKind::Refused).code.exit_code(), 4);
     }
 
     #[test]

@@ -47,6 +47,10 @@ pub enum Output {
         trashed: Vec<PathBuf>,
         problems: Vec<String>,
     },
+    FileDeleted {
+        id: String,
+        file: usize,
+    },
     Cleaned {
         ids: Vec<String>,
     },
@@ -160,6 +164,7 @@ fn document(output: &Output) -> serde_json::Result<Value> {
             trashed,
             problems,
         } => json!({ "deleted": id, "trashed": trashed, "problems": problems }),
+        Output::FileDeleted { id, file } => json!({ "deleted": id, "file": file }),
         Output::Cleaned { ids } => json!({ "cleaned": ids }),
         Output::Swept { jobs, problems } => {
             json!({ "jobs": serde_json::to_value(jobs)?, "problems": problems })
@@ -207,6 +212,9 @@ fn human(output: &Output) -> String {
             trashed,
             problems,
         } => deletion(id, trashed, problems),
+        Output::FileDeleted { id, file } => {
+            format!("deleted file {file} of job {}\n", printable(id))
+        }
         Output::Cleaned { ids } if ids.is_empty() => "nothing to clean\n".to_owned(),
         Output::Cleaned { ids } => format!("cleaned: {}\n", ids.join(", ")),
         Output::Swept { jobs, problems } => summary(jobs, problems),

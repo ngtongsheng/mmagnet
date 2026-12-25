@@ -62,6 +62,7 @@ pub enum Action {
     Apply,
     ChangeFiles,
     AskRelease,
+    AskDeleteFile,
     AskDelete,
     /// Pauses the job, or resumes a paused one.
     TogglePause,
@@ -194,6 +195,7 @@ fn perform(app: &mut App, action: Action) -> Option<Request> {
         Action::Apply => return app.apply(),
         Action::ChangeFiles => return app.change_files(),
         Action::AskRelease => app.ask_release(),
+        Action::AskDeleteFile => app.ask_delete_file(),
         Action::AskDelete => app.ask_delete(),
         Action::TogglePause => return app.toggle_pause(),
         Action::FocusNext => app.move_focus(true),
@@ -270,6 +272,7 @@ fn key_action(app: &App, key: KeyEvent) -> Option<Action> {
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('d')) => Action::AskDelete,
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('f')) => Action::ChangeFiles,
         (Screen::Job { .. }, KeyCode::Char('r')) => Action::AskRelease,
+        (Screen::Job { .. }, KeyCode::Char('x')) => Action::AskDeleteFile,
         // A held key must not pause and resume over and over.
         (Screen::Queue | Screen::Job { .. }, KeyCode::Char('p')) if pressed => Action::TogglePause,
 

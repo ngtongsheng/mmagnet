@@ -237,6 +237,29 @@ fn the_warning_stays_while_a_notice_shows() {
 }
 
 #[test]
+fn delete_file_question_names_the_file_and_says_it_is_for_good() {
+    let files = vec![held(0, "a.exe", HeldReason::NotAllowlisted, "x")];
+    let mut app = listing(vec![job("1", "Show", JobState::Held, files)]);
+    app.open_job();
+    // The smallest window drops the keys from the buttons, not a button.
+    shows(
+        &sized(&app, 60, 20),
+        &["Release     Delete file     Delete"],
+    );
+    app.ask_delete_file();
+    shows(
+        &sized(&app, 60, 20),
+        &[
+            "Delete this file?",
+            "File: a.exe",
+            "It is removed from quarantine for good.",
+            "Keep held Esc",
+            "Delete y",
+        ],
+    );
+}
+
+#[test]
 fn a_window_that_is_too_small_takes_no_answer() {
     let files = vec![held(0, "a.exe", HeldReason::NotAllowlisted, "x")];
     let mut app = listing(vec![job("1", "Show", JobState::Held, files)]);
@@ -379,7 +402,7 @@ fn job_view_gives_each_file_its_verdict_and_reason() {
             "You can release it.",
             "File: Sh[31mow",
             "Why: looks like pebin",
-            "Back Esc     Release r     Delete d",
+            "Back Esc     Release r     Delete file x     Delete d",
         ],
     );
 }
