@@ -1,0 +1,17 @@
+.ui-heading {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ui-heading-page,
+.ui-heading-title {
+  font-size: var(--text-title);
+  font-weight: var(--weight-title);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.ui-heading-section {
+  font-size: var(--text-name);
+  font-weight: var(--weight-label);
+}

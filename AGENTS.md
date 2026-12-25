@@ -23,10 +23,13 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `src/registry.rs` | per-user registry changes and hidden PowerShell, for `autostart`, `links` and notifications |
 | `src/main.rs` | the `rsmagnet` binary; `rsmagnet worker` runs the background worker |
 | `app/src/` | the page of the desktop app: `api.ts` (commands, and a check of every answer), `use-queue.ts` (asks once a second) |
+| `app/src/design/` | tokens and the parts every screen is made of; rules in `docs/design.md` |
+| `app/src/gallery/` | every part in every state, light and dark (`app/gallery.html`, dev only) |
+| `app/scripts/check-design.mjs` | fails on colours, fonts, sizes, raw controls and copies of parts outside `design/` |
 | `app/src-tauri/` | the window: `queue_snapshot.rs` (what the page gets of the queue), `worker_link.rs` (one kept connection to the worker). With the argument `worker` its program runs the background worker |
 | `vendor/` | patched copy of five rqbit crates; origin, patches and update steps in `vendor/PATCHES.md` |
 | `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs. On Windows it ends with `check-app.sh` |
-| `scripts/check-app.sh` | the same for the app, and Biome, TypeScript, Vitest and the page's build; needs Node 24 and pnpm |
+| `scripts/check-app.sh` | the same for the app, and Biome, the design check, TypeScript, Vitest and the page's build; needs Node 24 and pnpm |
 | `scripts/benchmark.ps1` | speed, memory and CPU time against an unpacked, never installed qBittorrent, loopback only; its rsmagnet side is `tests/speed.rs` |
 | `scripts/benchmark-swarm.ps1` | download time against qBittorrent on real, legal torrents; its rsmagnet side is `tests/speed/swarm.rs` |
 | `scripts/benchmark-common.ps1` | what both benchmark scripts share: fetching, running and removing qBittorrent |
@@ -37,6 +40,8 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `LICENSE-MIT`, `LICENSE-APACHE` | licence texts: MIT OR Apache-2.0 |
 
 ## App
+- Read `docs/design.md` before any change in `app/`. A new look goes into `app/src/design/` and the gallery first.
+- `pnpm --dir app gallery` shows the parts; `pnpm --dir app check:design` checks that screens use them.
 - `pnpm --dir app tauri dev` opens the window, `pnpm --dir app tauri build` makes `target/release/rsmagnet-app.exe`.
 - Both use the real queue. Set `RSMAGNET_HOME` to a temporary folder to get a queue and a worker of its own.
 - Plain `cargo` commands mean the root crate; add `-p rsmagnet-app` for the window. It embeds `app/dist`, so build the page first.

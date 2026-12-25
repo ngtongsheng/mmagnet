@@ -1,0 +1,27 @@
+.ui-progress {
+  --progress-fill: var(--ink);
+
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 8px;
+  overflow: hidden;
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-bar);
+  background: var(--track);
+}
+
+.ui-progress-idle {
+  --progress-fill: var(--ink-soft);
+}
+
+.ui-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.ui-progress::-webkit-progress-value {
+  border-radius: var(--radius-bar);
+  background: var(--progress-fill);
+  transition: inline-size var(--motion-slide) ease-out;
+}

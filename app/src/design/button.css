@@ -1,0 +1,28 @@
+.ui-button {
+  flex: none;
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-weight: var(--weight-action);
+  white-space: nowrap;
+}
+
+.ui-button-black {
+  background: var(--action, var(--ink));
+  color: var(--action-ink, var(--ink-inverse));
+}
+
+.ui-button-white {
+  background: var(--tone-wash, var(--surface));
+}
+
+/* Its ground follows the theme, so its text does too, also on a coloured card. */
+.ui-button-quiet {
+  background: var(--neutral);
+  color: var(--ink);
+}
+
+.ui-button:disabled {
+  opacity: var(--opacity-off);
+}

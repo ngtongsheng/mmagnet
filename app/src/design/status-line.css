@@ -1,0 +1,28 @@
+.ui-status-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ui-status-line-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-soft);
+}
+
+.ui-status-line-connected .ui-status-line-dot {
+  background: var(--connected);
+}
+
+.ui-status-line-disconnected .ui-status-line-dot {
+  background: var(--disconnected);
+}
+
+.ui-status-line-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

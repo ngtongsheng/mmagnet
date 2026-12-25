@@ -1,0 +1,28 @@
+.ui-file-list.ui-card-wash {
+  padding: 6px 14px;
+}
+
+.ui-file-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-file-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-wide);
+  min-height: 36px;
+}
+
+.ui-file-list-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ui-file-list-size {
+  white-space: nowrap;
+}

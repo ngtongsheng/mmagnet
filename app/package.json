@@ -5,13 +5,16 @@
   "packageManager": "pnpm@12.16.1",
   "scripts": {
     "dev": "vite",
+    "gallery": "vite --port 5293 --strictPort --open /gallery.html",
     "build": "tsc -b && vite build",
     "check": "biome check .",
+    "check:design": "node scripts/check-design.mjs",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

@@ -1,0 +1,21 @@
+.ui-icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+
+.ui-icon-button-small {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-mark);
+}
+
+.ui-icon-button:disabled {
+  opacity: var(--opacity-off);
+}

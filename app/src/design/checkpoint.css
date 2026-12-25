@@ -1,0 +1,46 @@
+.ui-checkpoint.ui-card-wash {
+  padding: 8px 14px;
+}
+
+.ui-checkpoint ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-checkpoint li {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 38px;
+}
+
+.ui-checkpoint-mark {
+  display: grid;
+  box-sizing: border-box;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px dashed var(--action, var(--ink));
+  border-radius: var(--radius-pill);
+}
+
+.ui-checkpoint-open {
+  opacity: var(--opacity-off);
+}
+
+.ui-checkpoint-running,
+.ui-checkpoint-failed {
+  font-weight: var(--weight-label);
+}
+
+.ui-checkpoint-running .ui-checkpoint-mark {
+  border-style: solid;
+}
+
+.ui-checkpoint-passed .ui-checkpoint-mark {
+  border: 0;
+  background: var(--action, var(--ink));
+  color: var(--action-ink, var(--ink-inverse));
+}

@@ -1,0 +1,30 @@
+.ui-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ui-card-surface {
+  gap: var(--gap-hair);
+  padding: 10px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.ui-card-wash {
+  gap: 5px;
+  padding: 14px;
+  border-radius: var(--radius-group);
+  background: var(--tone-wash, var(--surface-wash));
+}
+
+.ui-card-job {
+  --ring: var(--action);
+
+  gap: 16px;
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--tone-ground);
+  color: var(--tone-ink);
+}

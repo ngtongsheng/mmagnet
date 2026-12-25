@@ -1,0 +1,56 @@
+.ui-job-row {
+  display: grid;
+  flex: none;
+  grid-template-columns: 30px minmax(0, 1fr) 130px 150px 56px;
+  gap: var(--gap-header);
+  align-items: center;
+  width: 100%;
+  height: 54px;
+  padding: 0 14px 0 10px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  text-align: left;
+}
+
+/* Inside the row, so that the list's scroll box does not cut the ring off. */
+.ui-job-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.ui-job-row[aria-current="true"] {
+  --state-icon-idle: var(--surface);
+
+  background: var(--neutral);
+}
+
+.ui-job-row-name,
+.ui-job-row-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ui-job-row-name {
+  font-size: var(--text-name);
+  font-weight: var(--weight-text);
+}
+
+.ui-job-row[aria-current="true"] .ui-job-row-name {
+  font-weight: var(--weight-label);
+}
+
+.ui-job-row-text,
+.ui-job-row-time {
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+.ui-job-row-time {
+  white-space: nowrap;
+}
+
+.ui-job-row-strong {
+  color: var(--ink);
+  font-weight: var(--weight-label);
+}

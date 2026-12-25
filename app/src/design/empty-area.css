@@ -1,0 +1,30 @@
+.ui-empty-area.ui-card-surface {
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-header);
+  text-align: center;
+}
+
+.ui-empty-area-mark {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius-card);
+  background: var(--state-downloading);
+  color: var(--ink-on-state);
+}
+
+.ui-empty-area h2 {
+  margin: 0;
+  font-size: var(--text-drop);
+  font-weight: var(--weight-title);
+  letter-spacing: -0.02em;
+}
+
+.ui-empty-area p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-name);
+}

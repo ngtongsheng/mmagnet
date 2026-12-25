@@ -1,0 +1,87 @@
+/* The gallery's own layout. Parts get nothing from here. */
+
+.gallery-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-tight);
+  padding: 16px 16px 0;
+}
+
+.gallery-nav a {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.gallery-nav a[aria-current="page"] {
+  background: var(--ink);
+  color: var(--ink-inverse);
+}
+
+.gallery-main {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px;
+}
+
+/* A theme's own ground: color-scheme on the box picks its side of every token. */
+.gallery-theme {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--page);
+  color: var(--ink);
+}
+
+.gallery-theme > h1 {
+  margin: 0;
+  font-size: var(--text-name);
+}
+
+.gallery-states {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.gallery-ground-surface {
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.gallery-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-tight);
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+/* For parts that take their container's width. */
+.gallery-state-stretch {
+  align-items: stretch;
+}
+
+.gallery-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-tight);
+}
+
+/* A part that fills the height of its column, as the empty list does. */
+.gallery-tall {
+  display: flex;
+  flex-direction: column;
+  height: 360px;
+}

@@ -1,0 +1,10 @@
+.ui-notice {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ui-notice-title {
+  font-size: var(--text-name);
+  font-weight: var(--weight-label);
+}

@@ -1,0 +1,16 @@
+.ui-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.ui-figure-value {
+  font-size: var(--text-display);
+  font-weight: var(--weight-title);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.ui-figure-unit {
+  font-size: var(--text-name);
+}
