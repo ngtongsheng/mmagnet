@@ -6,8 +6,3 @@
 body {
   font-variant-numeric: tabular-nums;
 }
-
-/* A coloured card sets --ring, so that the ring stays visible on it in both themes. */
-:focus-visible {
-  outline-color: var(--ring, var(--ink));
-}

@@ -1,35 +1,29 @@
-/* What a part with a job tone paints with. Text on a state colour keeps its ink in both themes. */
+/* What a part with a job tone paints with. A state colour is the same in both themes, and so is the ink on it. */
 
 .ui-tone-downloading,
 .ui-tone-checking,
 .ui-tone-held,
 .ui-tone-done {
-  --tone-ink: var(--ink-on-state);
-  --tone-wash: var(--wash-group);
-  --action: var(--ink-on-state);
-  --action-ink: var(--on-ink);
+  --tone-ink: var(--on-hue);
 }
 
 .ui-tone-downloading {
-  --tone-ground: var(--status-downloading);
+  --tone-ground: var(--blue);
 }
 
 .ui-tone-checking {
-  --tone-ground: var(--status-checking);
+  --tone-ground: var(--yellow);
 }
 
 .ui-tone-held {
-  --tone-ground: var(--status-held);
+  --tone-ground: var(--coral);
 }
 
 .ui-tone-done {
-  --tone-ground: var(--status-done);
+  --tone-ground: var(--green);
 }
 
 .ui-tone-idle {
   --tone-ground: var(--track);
   --tone-ink: var(--ink);
-  --tone-wash: var(--wash-idle);
-  --action: var(--ink);
-  --action-ink: var(--ink-inverse);
 }

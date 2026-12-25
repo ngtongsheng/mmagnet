@@ -1,7 +1,7 @@
 // The VPN lock: "Off" and the adapters to choose from, Save, and the check of what outsiders see. Nothing is saved
 // before Save, and nobody is asked before Check.
 
-import { Button, Card, Dialog } from "@ngtongsheng/design-system";
+import { Button, Card, Dialog, Stack } from "@ngtongsheng/design-system";
 import { useEffect, useState } from "react";
 import {
   type Adapter,
@@ -14,10 +14,9 @@ import {
 } from "../api.ts";
 import { DialogError } from "../design/dialog-error.tsx";
 import { plug, shield } from "../design/icon.tsx";
-import { Notice } from "../design/notice.tsx";
+import { Paragraph } from "../design/paragraph.tsx";
 import { PickRow } from "../design/pick-row.tsx";
 import { HarmQuestion } from "./harm-question.tsx";
-import "./vpn-dialog.css";
 
 /** A check that could not tell stays white. */
 const REPORT_HUES = { done: "green", held: "coral", plain: undefined } as const;
@@ -94,7 +93,7 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
         onConfirm={() => save(null)}
         onClose={() => setAsking(false)}
       >
-        <Notice tone="plain">Downloads would go on over the normal connection and show your address.</Notice>
+        <Paragraph tone="plain">Downloads would go on over the normal connection and show your address.</Paragraph>
       </HarmQuestion>
     );
   }
@@ -120,8 +119,8 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <Notice tone="plain">All traffic goes through one adapter, or none does.</Notice>
-      <div className="vpn-adapters">
+      <Paragraph tone="plain">All traffic goes through one adapter, or none does.</Paragraph>
+      <Stack gap={8}>
         <PickRow
           icon="close"
           name="Off, use the normal connection"
@@ -141,13 +140,13 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
             onPick={() => setChosen(adapter.name)}
           />
         ))}
-      </div>
-      {checking && <Notice tone="soft">Asking, this can take 10 s.</Notice>}
+      </Stack>
+      {checking && <Paragraph tone="soft">Asking, this can take 10 s.</Paragraph>}
       {/* A report is about the saved lock, so it is not shown beside another choice. */}
       {report && unchanged && (
         <div role="status">
           <Card hue={REPORT_HUES[report.tone]} title={report.title}>
-            <Notice tone="plain">{report.text}</Notice>
+            <Paragraph tone="plain">{report.text}</Paragraph>
           </Card>
         </div>
       )}

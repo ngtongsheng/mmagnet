@@ -1,14 +1,12 @@
 // The checks of the job's files, and the files that are in Downloads.
 
-import { Button } from "@ngtongsheng/design-system";
-import { Fragment } from "react";
+import { Button, Stack } from "@ngtongsheng/design-system";
 import type { Job } from "../api.ts";
 import { type CheckBlock, checkBlocks } from "../checkpoint.ts";
-import { Card } from "../design/card.tsx";
 import { Checkpoint } from "../design/checkpoint.tsx";
 import { FileList } from "../design/file-list.tsx";
 import { Heading } from "../design/heading.tsx";
-import { Notice } from "../design/notice.tsx";
+import { Paragraph } from "../design/paragraph.tsx";
 import { deliveredFiles, releaseWarning } from "../details-view.ts";
 import { formatSize } from "../job-view.ts";
 import { CopyHash } from "./copy-hash.tsx";
@@ -19,20 +17,22 @@ interface HeldActionsProps {
   jobId: string;
   index: number;
   reason: NonNullable<CheckBlock["held"]>;
+  /** The tone of the buttons after the first: what shows on the job's card. */
+  secondary: "white" | "quiet";
   onDelete: () => void;
   /** Left out where the file may not be released. */
   onRelease?: () => void;
 }
 
 /** What a held file offers. A file that is gone offers nothing. */
-function HeldActions({ jobId, index, reason, onDelete, onRelease }: HeldActionsProps) {
+function HeldActions({ jobId, index, reason, secondary, onDelete, onRelease }: HeldActionsProps) {
   if (reason === "missing") return null;
   return (
-    <div className="details-actions">
+    <Stack direction="row" gap={8} wrap>
       <Button size="small" label="Delete file" onClick={onDelete} />
-      {onRelease && <Button size="small" tone="white" label="Release anyway" onClick={onRelease} />}
-      <CopyHash key={`${jobId}-${index}`} jobId={jobId} index={index} />
-    </div>
+      {onRelease && <Button size="small" tone={secondary} label="Release anyway" onClick={onRelease} />}
+      <CopyHash key={`${jobId}-${index}`} jobId={jobId} index={index} tone={secondary} />
+    </Stack>
   );
 }
 
@@ -42,30 +42,31 @@ function Delivered({ job }: { job: Job }) {
   const list = <FileList files={files} />;
   if (job.state !== "held") {
     return (
-      <>
+      <Stack gap={8}>
         <Heading level="section">Files</Heading>
         {list}
-      </>
+      </Stack>
     );
   }
   return (
-    <Card tone="divided">
+    <Stack gap={8}>
       <Heading level="section">In Downloads</Heading>
       {list}
-    </Card>
+    </Stack>
   );
 }
 
 interface DetailsChecksProps {
   job: Job;
   title: string;
+  secondary: HeldActionsProps["secondary"];
   /** Opens the question before a release. */
   onRelease: (file: Releasable) => void;
   /** Opens the question before a held file is deleted. */
   onDeleteFile: (file: Deletable) => void;
 }
 
-export function DetailsChecks({ job, title, onRelease, onDeleteFile }: DetailsChecksProps) {
+export function DetailsChecks({ job, title, secondary, onRelease, onDeleteFile }: DetailsChecksProps) {
   /** The buttons under a held file's block; their questions need to know the file. */
   const heldActions = ({ held, index, file }: CheckBlock) => {
     if (held === undefined || index === undefined || file === undefined) return null;
@@ -76,6 +77,7 @@ export function DetailsChecks({ job, title, onRelease, onDeleteFile }: DetailsCh
         jobId={job.id}
         index={index}
         reason={held}
+        secondary={secondary}
         onDelete={() => onDeleteFile(subject)}
         onRelease={warning === undefined ? undefined : () => onRelease({ ...subject, warning })}
       />
@@ -84,20 +86,20 @@ export function DetailsChecks({ job, title, onRelease, onDeleteFile }: DetailsCh
   return (
     <>
       {checkBlocks(job).map((block) => (
-        <Fragment key={block.file ?? "job"}>
+        <Stack gap={8} key={block.file ?? "job"}>
           {block.held ? (
             <Heading level="section">{block.file ?? ""}</Heading>
           ) : (
             <>
               <Heading level="section">{title}</Heading>
-              {block.file && <Notice tone="plain">{block.file}</Notice>}
+              {block.file && <Paragraph tone="plain">{block.file}</Paragraph>}
             </>
           )}
           <Checkpoint steps={block.steps} />
-          {block.sentence && <Notice tone="plain">{block.sentence}</Notice>}
-          {block.detail && <Notice tone="plain">{block.detail}</Notice>}
+          {block.sentence && <Paragraph tone="plain">{block.sentence}</Paragraph>}
+          {block.detail && <Paragraph tone="plain">{block.detail}</Paragraph>}
           {heldActions(block)}
-        </Fragment>
+        </Stack>
       ))}
       {(job.state === "done" || job.state === "held") && <Delivered job={job} />}
     </>

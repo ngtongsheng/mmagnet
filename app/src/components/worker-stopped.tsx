@@ -1,10 +1,9 @@
 // No background worker answers and none could be started: a dialog, and once that is closed, a bar. It is mounted while
 // that lasts, so the next time starts with the dialog again.
 
-import { Button, Dialog } from "@ngtongsheng/design-system";
+import { Button, Dialog, Notice } from "@ngtongsheng/design-system";
 import { useState } from "react";
-import { Notice } from "../design/notice.tsx";
-import { NoticeBar } from "../design/notice-bar.tsx";
+import { Paragraph } from "../design/paragraph.tsx";
 
 interface WorkerStoppedProps {
   /** A start is being tried. */
@@ -18,16 +17,9 @@ export function WorkerStopped({ starting, onStart }: WorkerStoppedProps) {
 
   if (closed) {
     return (
-      <div role="alert">
-        <NoticeBar
-          icon="pause"
-          title="The background worker stopped."
-          text="Downloads are on hold."
-          label="Start again"
-          onClick={onStart}
-          disabled={starting}
-        />
-      </div>
+      <Notice tone="failed" text="The background worker stopped. Downloads are on hold.">
+        <Button size="small" tone="white" label="Start again" onClick={onStart} disabled={starting} />
+      </Notice>
     );
   }
   return (
@@ -41,7 +33,7 @@ export function WorkerStopped({ starting, onStart }: WorkerStoppedProps) {
         </>
       }
     >
-      <Notice tone="plain">Downloads are on hold. Your queue and data are safe.</Notice>
+      <Paragraph tone="plain">Downloads are on hold. Your queue and data are safe.</Paragraph>
     </Dialog>
   );
 }

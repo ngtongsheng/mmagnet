@@ -1,22 +1,10 @@
-.ui-file-list.ui-card-group {
-  padding: 6px 14px;
-}
-
-.ui-file-list ul {
-  margin: 0;
+.ui-file-list {
   padding: 0;
   list-style: none;
 }
 
-.ui-file-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-wide);
-  min-height: 36px;
-}
-
 .ui-file-list-name {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;

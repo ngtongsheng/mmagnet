@@ -1,14 +1,11 @@
+/* As wide as the others where there is room, and never narrower than its words. */
 .ui-filter-card {
-  display: flex;
   flex: 1;
-  align-items: center;
-  gap: var(--gap-wide);
-  min-width: 0;
   /* Not `height`: in a column `flex: 1` would take its place. */
   min-height: 72px;
   padding: 0 16px;
   border: 0;
-  border-radius: var(--radius-filter);
+  border-radius: var(--radius-group);
   background: var(--tone-ground);
   color: var(--tone-ink);
   text-align: left;
@@ -26,11 +23,11 @@
 
 .ui-filter-card[aria-pressed="true"] {
   background: var(--ink);
-  color: var(--ink-inverse);
+  color: var(--on-ink);
 }
 
 .ui-filter-card-count {
-  font-size: var(--text-count);
+  font-size: var(--text-display);
   font-weight: var(--weight-title);
   letter-spacing: -0.02em;
 }
@@ -38,11 +35,8 @@
 /* Takes the room left, so that the drawing stands at the right edge. */
 .ui-filter-card-label {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: var(--text-name);
-  font-weight: var(--weight-action);
-  text-overflow: ellipsis;
+  font-size: var(--text-body);
+  font-weight: var(--weight-label);
 }
 
 .ui-filter-card svg {

@@ -5,7 +5,7 @@ import { Button, Dialog, Stack, Switch } from "@ngtongsheng/design-system";
 import { useCallback, useEffect, useState } from "react";
 import { problemText, readSettings, type Settings, saveSettings } from "../api.ts";
 import { DialogError } from "../design/dialog-error.tsx";
-import { Notice } from "../design/notice.tsx";
+import { Paragraph } from "../design/paragraph.tsx";
 import { SettingRow } from "../design/setting-row.tsx";
 import { Stepper } from "../design/stepper.tsx";
 import {
@@ -135,9 +135,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         </SettingRow>
       </Stack>
       {[...invalid, ...sentences].map((sentence) => (
-        <Notice key={sentence} tone="soft">
+        <Paragraph key={sentence} tone="soft">
           {sentence}
-        </Notice>
+        </Paragraph>
       ))}
       {error && <DialogError>{error}</DialogError>}
     </Dialog>

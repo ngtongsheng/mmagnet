@@ -1,17 +1,14 @@
-// Boxes, and what only stands in them.
+// What fills a card or a screen.
 
-import { Button } from "@ngtongsheng/design-system";
-import { Card } from "../design/card.tsx";
+import { Button, Card } from "@ngtongsheng/design-system";
 import { DropArea } from "../design/drop-area.tsx";
 import { EmptyArea } from "../design/empty-area.tsx";
 import { Figure } from "../design/figure.tsx";
 import { FileList } from "../design/file-list.tsx";
 import { Heading } from "../design/heading.tsx";
-import { shield } from "../design/icon.tsx";
-import { JOB_TONES } from "../design/job-tone.ts";
-import { Notice } from "../design/notice.tsx";
-import { NoticeBar } from "../design/notice-bar.tsx";
+import { JOB_TONES, TONE_HUE } from "../design/job-tone.ts";
 import { Panel } from "../design/panel.tsx";
+import { Paragraph } from "../design/paragraph.tsx";
 import { StatusLine } from "../design/status-line.tsx";
 import { State, States } from "./state.tsx";
 
@@ -23,37 +20,14 @@ export function PanelStates() {
     <States>
       <State name="with a figure">
         <Panel title="Magnet" aside="13.5 MB/s" actions={actions}>
-          <Notice tone="soft">and 2 more</Notice>
+          <Paragraph tone="soft">and 2 more</Paragraph>
         </Panel>
       </State>
       <State name="without">
         <Panel title="Magnet" actions={actions}>
-          <Notice tone="soft">Nothing is downloading</Notice>
+          <Paragraph tone="soft">Nothing is downloading</Paragraph>
         </Panel>
       </State>
-    </States>
-  );
-}
-
-export function CardStates() {
-  return (
-    <States>
-      <State name="surface" width={340}>
-        <Card tone="surface">A row of the list</Card>
-      </State>
-      {JOB_TONES.map((tone) => (
-        <State key={tone} name={`${tone}, with a group box and a divided part`} width={340}>
-          <Card tone={tone}>
-            <Heading level="title">Tears of Steel</Heading>
-            <Card tone="group">A box on the coloured card</Card>
-            <Card tone="divided">A part under a line</Card>
-            <div className="gallery-row">
-              <Button size="small" label="Open folder" />
-              <Button size="small" tone="white" label="Delete" />
-            </div>
-          </Card>
-        </State>
-      ))}
     </States>
   );
 }
@@ -77,41 +51,20 @@ export function HeadingStates() {
   );
 }
 
-export function NoticeStates() {
+export function ParagraphStates() {
   return (
-    <States>
-      <State name="soft, on white" width={340}>
-        <Card tone="surface">
-          <Notice tone="soft">Asking peers for the list, 12 seconds so far. Nothing is downloaded yet.</Notice>
-        </Card>
+    <States ground="surface">
+      <State name="soft" width={340}>
+        <Paragraph tone="soft">Asking peers for the list, 12 seconds so far. Nothing is downloaded yet.</Paragraph>
+      </State>
+      <State name="plain, a long name" width={340}>
+        <Paragraph tone="plain">{`${LONG} is not a video.`}</Paragraph>
       </State>
       {JOB_TONES.map((tone) => (
         <State key={tone} name={tone} width={340}>
-          <Card tone={tone}>
-            <Notice tone="plain">Paused by you. Its data stays in quarantine.</Notice>
-            <Notice title="No peer has the rest" tone="group">
-              3 peers are connected, but none has the missing 1.4 GB. It goes on by itself when one appears.
-            </Notice>
+          <Card hue={TONE_HUE[tone]}>
+            <Paragraph tone="plain">Paused by you. Its data stays in quarantine.</Paragraph>
           </Card>
-        </State>
-      ))}
-    </States>
-  );
-}
-
-export function NoticeBarStates() {
-  return (
-    <States>
-      {[false, true].map((disabled) => (
-        <State key={String(disabled)} name={disabled ? "action off" : "with its action"} width={700}>
-          <NoticeBar
-            icon={shield}
-            title="WireGuard is not connected."
-            text="Downloads wait and go on by themselves."
-            label="VPN lock"
-            onClick={() => {}}
-            disabled={disabled}
-          />
         </State>
       ))}
     </States>
@@ -132,7 +85,7 @@ export function FigureStates() {
       <States>
         {JOB_TONES.map((tone) => (
           <State key={tone} name={tone} width={180}>
-            <Card tone={tone}>
+            <Card hue={TONE_HUE[tone]}>
               <Figure text="0" unit="MB/s" />
             </Card>
           </State>
@@ -153,7 +106,7 @@ export function FileListStates() {
     <States>
       {JOB_TONES.map((tone) => (
         <State key={tone} name={`${tone}, one long name`} width={340}>
-          <Card tone={tone}>
+          <Card hue={TONE_HUE[tone]}>
             <FileList files={FILES} />
           </Card>
         </State>

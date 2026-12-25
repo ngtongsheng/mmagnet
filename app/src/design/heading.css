@@ -8,10 +8,10 @@
   font-size: var(--text-title);
   font-weight: var(--weight-title);
   letter-spacing: -0.02em;
-  line-height: 1.2;
+  line-height: var(--leading-heading);
 }
 
 .ui-heading-section {
-  font-size: var(--text-name);
+  font-size: var(--text-body);
   font-weight: var(--weight-label);
 }

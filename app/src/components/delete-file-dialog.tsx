@@ -1,7 +1,7 @@
 // Whether to delete one held file. Its job stays while it has other held files.
 
 import { deleteHeldFile } from "../api.ts";
-import { Notice } from "../design/notice.tsx";
+import { Paragraph } from "../design/paragraph.tsx";
 import { HarmQuestion } from "./harm-question.tsx";
 
 /** The held file the question is about. */
@@ -24,7 +24,7 @@ export function DeleteFileDialog({ file, onClose }: { file: Deletable; onClose: 
       }}
       onClose={onClose}
     >
-      <Notice tone="plain">It is removed from quarantine for good.</Notice>
+      <Paragraph tone="plain">It is removed from quarantine for good.</Paragraph>
     </HarmQuestion>
   );
 }

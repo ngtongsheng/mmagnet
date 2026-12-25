@@ -1,6 +1,6 @@
 // Over the whole window while a file is dragged onto it. It is in the top layer, so it also covers an open dialog.
 
-import { Icon } from "@ngtongsheng/design-system";
+import { Icon, Stack } from "@ngtongsheng/design-system";
 import { useLayoutEffect, useRef } from "react";
 import "./base.css";
 import "./drop-area.css";
@@ -22,9 +22,11 @@ export function DropArea({ title, name, inPlace }: DropAreaProps) {
 
   return (
     <div ref={area} className="ui-drop-area" popover={inPlace ? undefined : "manual"} role="status">
-      <Icon name="download" size={64} />
-      <span className="ui-drop-area-title">{title}</span>
-      {name && <span className="ui-drop-area-name">{name}</span>}
+      <Stack gap={16} align="center">
+        <Icon name="download" size={64} />
+        <span className="ui-drop-area-title">{title}</span>
+        {name && <span className="ui-drop-area-name">{name}</span>}
+      </Stack>
     </div>
   );
 }

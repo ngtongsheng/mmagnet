@@ -1,6 +1,6 @@
 /* The tray's panel stands in the lower right corner, over where the taskbar is. */
 .preview-panel {
   position: fixed;
-  right: var(--pad-window);
-  bottom: calc(var(--pad-window) * 4);
+  right: var(--space-16);
+  bottom: calc(var(--space-16) * 4);
 }

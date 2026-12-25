@@ -3,7 +3,7 @@
 import { Button, TextField } from "@ngtongsheng/design-system";
 import { useEffect, useState } from "react";
 import { hashHeldFile, problemText } from "../api.ts";
-import { Notice } from "../design/notice.tsx";
+import { Paragraph } from "../design/paragraph.tsx";
 
 type Hashing =
   | { step: "idle" | "computing" | "copied" }
@@ -11,7 +11,13 @@ type Hashing =
   | { step: "shown"; hash: string }
   | { step: "failed"; problem: string };
 
-export function CopyHash({ jobId, index }: { jobId: string; index: number }) {
+interface CopyHashProps {
+  jobId: string;
+  index: number;
+  tone: "white" | "quiet";
+}
+
+export function CopyHash({ jobId, index, tone }: CopyHashProps) {
   const [hashing, setHashing] = useState<Hashing>({ step: "idle" });
 
   useEffect(() => {
@@ -37,7 +43,7 @@ export function CopyHash({ jobId, index }: { jobId: string; index: number }) {
     <>
       <Button
         size="small"
-        tone="white"
+        tone={tone}
         label={hashing.step === "copied" ? "Copied" : "Copy SHA-256"}
         onClick={copy}
         disabled={hashing.step === "computing"}
@@ -47,7 +53,7 @@ export function CopyHash({ jobId, index }: { jobId: string; index: number }) {
       )}
       {hashing.step === "failed" && (
         <div role="alert">
-          <Notice tone="plain">{hashing.problem}</Notice>
+          <Paragraph tone="plain">{hashing.problem}</Paragraph>
         </div>
       )}
     </>

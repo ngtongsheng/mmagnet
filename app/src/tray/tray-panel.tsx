@@ -14,8 +14,8 @@ import {
   readQueue,
   runJobCommand,
 } from "../api.ts";
-import { Notice } from "../design/notice.tsx";
 import { Panel } from "../design/panel.tsx";
+import { Paragraph } from "../design/paragraph.tsx";
 import { TransferRow } from "../design/transfer-row.tsx";
 import { followQueue } from "../use-queue.ts";
 import { pausable, trayView } from "./tray-view.ts";
@@ -90,13 +90,13 @@ export function TrayPanel() {
     >
       {problem && (
         <div role="alert">
-          <Notice tone="plain">{problem}</Notice>
+          <Paragraph tone="plain">{problem}</Paragraph>
         </div>
       )}
       {view?.rows.map(({ id, ...row }) => (
         <TransferRow key={id} {...row} />
       ))}
-      {view?.note && <Notice tone="soft">{view.note}</Notice>}
+      {view?.note && <Paragraph tone="soft">{view.note}</Paragraph>}
     </Panel>
   );
 }

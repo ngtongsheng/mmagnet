@@ -2,7 +2,7 @@
 
 import { Card } from "@ngtongsheng/design-system";
 import { releaseFile } from "../api.ts";
-import { Notice } from "../design/notice.tsx";
+import { Paragraph } from "../design/paragraph.tsx";
 import { HarmQuestion } from "./harm-question.tsx";
 
 /** The held file the question is about. */
@@ -27,9 +27,9 @@ export function ReleaseDialog({ file, onClose }: { file: Releasable; onClose: ()
       onClose={onClose}
     >
       <Card hue="coral">
-        <Notice tone="plain">{file.warning}</Notice>
+        <Paragraph tone="plain">{file.warning}</Paragraph>
       </Card>
-      <Notice tone="soft">It moves to Downloads, marked as from the web.</Notice>
+      <Paragraph tone="soft">It moves to Downloads, marked as from the web.</Paragraph>
     </HarmQuestion>
   );
 }

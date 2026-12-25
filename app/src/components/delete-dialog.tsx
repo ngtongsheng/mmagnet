@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { type AlsoRemove, deleteJob, type Job } from "../api.ts";
-import { Notice } from "../design/notice.tsx";
+import { Paragraph } from "../design/paragraph.tsx";
 import { TickRow } from "../design/tick-row.tsx";
 import { heldLoss, type RemoveBox, removeBoxes } from "../details-view.ts";
 import { jobRow } from "../job-view.ts";
@@ -35,8 +35,8 @@ export function DeleteDialog({ job, onDeleted, onClose }: DeleteDialogProps) {
       }
       onClose={onClose}
     >
-      <Notice tone="plain">It leaves the list and its quarantine data is removed for good.</Notice>
-      {held && <Notice tone="plain">{held}</Notice>}
+      <Paragraph tone="plain">It leaves the list and its quarantine data is removed for good.</Paragraph>
+      {held && <Paragraph tone="plain">{held}</Paragraph>}
       {boxes.length > 0 && (
         <div>
           {boxes.map((box) => (

@@ -1,9 +1,9 @@
 // A job in the list, and what the panel shows about it.
 
-import { Card } from "../design/card.tsx";
+import { Card, Stack } from "@ngtongsheng/design-system";
 import { Checkpoint, type CheckpointStep } from "../design/checkpoint.tsx";
 import { JobRow } from "../design/job-row.tsx";
-import { JOB_TONES, type JobTone } from "../design/job-tone.ts";
+import { JOB_TONES, type JobTone, TONE_HUE } from "../design/job-tone.ts";
 import { SpeedCurve } from "../design/speed-curve.tsx";
 import { StateIcon } from "../design/state-icon.tsx";
 import { TransferRow } from "../design/transfer-row.tsx";
@@ -82,10 +82,12 @@ export function JobRowStates() {
   return (
     <>
       {[false, true].map((selected) => (
-        <Card key={String(selected)} tone="surface">
-          {ROWS.map((row) => (
-            <JobRow key={row.name} {...row} selected={selected} onPick={press} />
-          ))}
+        <Card key={String(selected)}>
+          <Stack gap={8}>
+            {ROWS.map((row) => (
+              <JobRow key={row.name} {...row} selected={selected} onPick={press} />
+            ))}
+          </Stack>
         </Card>
       ))}
     </>
@@ -104,14 +106,14 @@ export function SpeedCurveStates() {
     <States>
       {JOB_TONES.map((tone) => (
         <State key={tone} name={tone} width={340}>
-          <Card tone={tone}>
+          <Card hue={TONE_HUE[tone]}>
             <SpeedCurve samples={CURVES.rising} />
           </Card>
         </State>
       ))}
       {Object.entries(CURVES).map(([name, samples]) => (
         <State key={name} name={name} width={340}>
-          <Card tone="downloading">
+          <Card hue="blue">
             <SpeedCurve samples={samples} />
           </Card>
         </State>
@@ -150,7 +152,7 @@ export function CheckpointStates() {
     <States>
       {CHECKS.map((check) => (
         <State key={check.name} name={check.name} width={340}>
-          <Card tone={check.tone}>
+          <Card hue={TONE_HUE[check.tone]}>
             <Checkpoint steps={check.steps} />
           </Card>
         </State>

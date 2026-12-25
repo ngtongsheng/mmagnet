@@ -8,7 +8,7 @@
     "gallery": "vite --port 5293 --strictPort --open /gallery.html",
     "build": "tsc -b && vite build",
     "check": "biome check .",
-    "check:design": "node scripts/check-design.mjs",
+    "check:design": "check-design src",
     "screenshots": "node scripts/screenshots.mjs",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",

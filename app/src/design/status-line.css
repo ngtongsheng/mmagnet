@@ -1,10 +1,3 @@
-.ui-status-line {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
 .ui-status-line-dot {
   flex: none;
   width: 9px;
@@ -14,7 +7,7 @@
 }
 
 .ui-status-line-connected .ui-status-line-dot {
-  background: var(--connected);
+  background: var(--green-mark);
 }
 
 .ui-status-line-disconnected .ui-status-line-dot {

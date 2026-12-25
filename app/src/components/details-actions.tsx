@@ -1,20 +1,22 @@
 // The buttons at the bottom of the panel. A command that fails says why above them.
 
-import { Button } from "@ngtongsheng/design-system";
+import { Button, Stack } from "@ngtongsheng/design-system";
 import { useEffect, useRef, useState } from "react";
 import { type JobChoice, jobFiles, problemText, runJobCommand } from "../api.ts";
-import { Notice } from "../design/notice.tsx";
+import { Paragraph } from "../design/paragraph.tsx";
 import type { JobAction } from "../details-view.ts";
 
 interface DetailsActionsProps {
   jobId: string;
   actions: JobAction[];
+  /** The tone of the buttons after the first: what shows on the job's card. */
+  secondary: "white" | "quiet";
   onFiles: (id: string, choice: JobChoice) => void;
   /** Opens the question before a delete. */
   onDelete: () => void;
 }
 
-export function DetailsActions({ jobId, actions, onFiles, onDelete }: DetailsActionsProps) {
+export function DetailsActions({ jobId, actions, secondary, onFiles, onDelete }: DetailsActionsProps) {
   const [running, setRunning] = useState<JobAction["command"]>();
   const [error, setError] = useState<string>();
   // Another job may be chosen before the file list arrives; then no dialog opens.
@@ -44,26 +46,26 @@ export function DetailsActions({ jobId, actions, onFiles, onDelete }: DetailsAct
   };
 
   return (
-    <>
+    <Stack gap={8}>
       {error && (
         <div role="alert">
-          <Notice tone="plain">{error}</Notice>
+          <Paragraph tone="plain">{error}</Paragraph>
         </div>
       )}
-      <div className="details-actions">
+      <Stack direction="row" gap={8} wrap>
         {actions.map(({ label, command }, at) => (
           <Button
             key={label}
             label={label}
             size="small"
-            tone={command && at === 0 ? "black" : "white"}
+            tone={command && at === 0 ? "black" : secondary}
             // Busy, not disabled: the button keeps the focus, so a dialog that its command opens can give it back.
             busy={running !== undefined && running === command}
             disabled={!command || (running !== undefined && running !== command)}
             onClick={command && (() => run(command))}
           />
         ))}
-      </div>
-    </>
+      </Stack>
+    </Stack>
   );
 }

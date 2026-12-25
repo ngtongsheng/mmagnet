@@ -1,12 +1,9 @@
 .ui-empty-area {
-  display: flex;
+  display: grid;
   flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--gap-header);
+  place-content: center;
   min-height: 0;
-  padding: 10px;
+  padding: 16px;
   border: 0;
   border-radius: var(--radius-card);
   background: var(--surface);
@@ -24,17 +21,17 @@
   width: 72px;
   height: 72px;
   border-radius: var(--radius-card);
-  background: var(--status-downloading);
-  color: var(--ink-on-state);
+  background: var(--blue);
+  color: var(--on-hue);
 }
 
 .ui-empty-area-title {
-  font-size: var(--text-drop);
+  font-size: var(--text-title);
   font-weight: var(--weight-title);
   letter-spacing: -0.02em;
 }
 
 .ui-empty-area-hint {
   color: var(--ink-soft);
-  font-size: var(--text-name);
+  font-size: var(--text-body);
 }

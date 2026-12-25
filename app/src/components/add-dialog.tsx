@@ -1,7 +1,7 @@
 // Add: a magnet link or a .torrent file, the wait for its file list, and then the choice of files. A click outside the app
 // starts at the wait, or here with the reason if it was refused. Closing it drops whatever answer is still to come.
 
-import { Button, Dialog, ProgressBar, TextField } from "@ngtongsheng/design-system";
+import { Button, Dialog, ProgressBar, Stack, TextField } from "@ngtongsheng/design-system";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ageText } from "../age-text.ts";
 import {
@@ -17,7 +17,7 @@ import {
 } from "../api.ts";
 import { DialogError } from "../design/dialog-error.tsx";
 import { Heading } from "../design/heading.tsx";
-import { Notice } from "../design/notice.tsx";
+import { Paragraph } from "../design/paragraph.tsx";
 import { PickRow } from "../design/pick-row.tsx";
 import { downloadLabel } from "../file-choice.ts";
 import { onEnter } from "../on-enter.ts";
@@ -25,7 +25,6 @@ import { usePaste } from "../use-paste.ts";
 import { webLink } from "../web-link.ts";
 import { FilesDialog } from "./files-dialog.tsx";
 import { WebDialog } from "./web-dialog.tsx";
-import "./add-dialog.css";
 
 /** A magnet link or an info hash. Only their lists take a while: peers have to send them. */
 const MAGNET = /^[\s"]*(magnet:|([0-9a-f]{40}|[a-z2-7]{32})[\s"]*$)/i;
@@ -179,7 +178,7 @@ function AddForm(props: AddFormProps) {
         onKeyDown={onEnter(() => onNext?.())}
       />
       {suggestions.length > 0 && (
-        <div className="add-suggestions">
+        <Stack gap={8}>
           <Heading level="section">In your Downloads folder</Heading>
           {suggestions.map(({ name, age }) => (
             <PickRow
@@ -191,7 +190,7 @@ function AddForm(props: AddFormProps) {
               onPick={() => onChoose(name)}
             />
           ))}
-        </div>
+        </Stack>
       )}
       {error && <DialogError>{error}</DialogError>}
     </Dialog>
@@ -233,7 +232,7 @@ function Loading({ typed, web, magnet, since, onClose }: LoadingProps) {
         />
       )}
       <ProgressBar label={web ? "Waiting for the site" : "Waiting for the file list"} />
-      <Notice tone="soft">
+      <Paragraph tone="soft">
         {web
           ? "Asking the site for the name and size. Nothing is downloaded yet."
           : link
@@ -241,7 +240,7 @@ function Loading({ typed, web, magnet, since, onClose }: LoadingProps) {
             : magnet
               ? `Asking peers for the list, ${seconds} ${seconds === 1 ? "second" : "seconds"} so far. Nothing is downloaded yet.`
               : "Reading the .torrent file. Nothing is downloaded yet."}
-      </Notice>
+      </Paragraph>
     </Dialog>
   );
 }

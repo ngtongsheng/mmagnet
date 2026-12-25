@@ -1,24 +1,21 @@
 .ui-drop-area {
-  display: flex;
+  display: grid;
   flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--gap-header);
-  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
   margin: 0;
-  padding: 10px;
-  border: 3px dashed var(--ink-on-state);
+  padding: 16px;
+  border: 3px dashed var(--on-hue);
   border-radius: var(--radius-card);
-  background: var(--status-downloading);
-  color: var(--ink-on-state);
+  background: var(--blue);
+  color: var(--on-hue);
   text-align: center;
 }
 
 /* A popover starts as a centred box as large as what is in it. */
 .ui-drop-area[popover] {
   position: fixed;
-  inset: var(--pad-window-top);
+  inset: var(--space-8);
   width: auto;
   height: auto;
 }
@@ -32,5 +29,5 @@
 .ui-drop-area-name {
   max-width: 100%;
   overflow-wrap: anywhere;
-  font-size: var(--text-name);
+  font-size: var(--text-body);
 }

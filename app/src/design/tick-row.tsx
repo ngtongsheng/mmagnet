@@ -21,22 +21,26 @@ interface TickRowProps {
 export function TickRow({ name, badge, note, text, on, onFlip }: TickRowProps) {
   return (
     <label className={classNames("ui-tick-row", text === undefined && "ui-tick-row-words")}>
-      <span className="ui-tick-row-box">
-        <input type="checkbox" checked={on} onChange={onFlip} />
-        {on && <Icon name="tick" size={14} />}
-      </span>
-      <span className="ui-tick-row-name" title={name}>
-        {name}
-      </span>
-      {text !== undefined && (
-        <>
-          <Stack as="span" direction="row" gap={8}>
-            {note && <Badge tone="ready">{note}</Badge>}
-            {badge && <Badge tone="failed">{badge}</Badge>}
-          </Stack>
-          <span className="ui-tick-row-text">{text}</span>
-        </>
-      )}
+      <Stack as="span" direction="row" gap={8} align="center">
+        <span className="ui-tick-row-box">
+          <input type="checkbox" checked={on} onChange={onFlip} />
+          {on && <Icon name="tick" size={14} />}
+        </span>
+        <span className="ui-tick-row-name" title={name}>
+          {name}
+        </span>
+        {text !== undefined && (
+          <>
+            {(note || badge) && (
+              <Stack as="span" direction="row" gap={8}>
+                {note && <Badge tone="ready">{note}</Badge>}
+                {badge && <Badge tone="failed">{badge}</Badge>}
+              </Stack>
+            )}
+            <span className="ui-tick-row-text">{text}</span>
+          </>
+        )}
+      </Stack>
     </label>
   );
 }

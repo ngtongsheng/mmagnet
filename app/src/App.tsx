@@ -1,4 +1,4 @@
-import { AppShell, Stack, type WindowActions } from "@ngtongsheng/design-system";
+import { AppShell, Button, Card, Stack, type WindowActions } from "@ngtongsheng/design-system";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
 import { type Click, type Drag, followClicks, followDrag, type Job, type JobChoice, selectFiles } from "./api.ts";
@@ -17,9 +17,7 @@ import { VpnDialog } from "./components/vpn-dialog.tsx";
 import { WorkerStopped } from "./components/worker-stopped.tsx";
 import { DropArea } from "./design/drop-area.tsx";
 import { EmptyArea } from "./design/empty-area.tsx";
-import { hand } from "./design/icon.tsx";
-import { Notice } from "./design/notice.tsx";
-import { NoticeBar } from "./design/notice-bar.tsx";
+import { Paragraph } from "./design/paragraph.tsx";
 import { chosenJob, type Filter, inFilter, shownJob } from "./job-view.ts";
 import type { SpeedHistory } from "./speed-history.ts";
 import { usePaste } from "./use-paste.ts";
@@ -111,19 +109,18 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
       <Stack gap={8} className="app">
         {error?.kind === "other" && (
           <div role="alert">
-            <Notice tone="plain">{error.message}</Notice>
+            <Paragraph tone="plain">{error.message}</Paragraph>
           </div>
         )}
         {queue && <FilterCards jobs={queue.jobs} filter={filter} onPick={setFilter} />}
         {problems.length > 0 && (
           <div role="alert">
-            <NoticeBar
-              icon={hand}
-              title="Deleted, but not everything."
-              text={problems.join("; ")}
-              label="Close"
-              onClick={() => setProblems([])}
-            />
+            <Card hue="coral" title="Deleted, but not everything.">
+              <Paragraph tone="plain">{problems.join("; ")}</Paragraph>
+              <Stack direction="row" gap={8}>
+                <Button size="small" tone="white" label="Close" onClick={() => setProblems([])} />
+              </Stack>
+            </Card>
           </div>
         )}
         {queue?.vpn?.state === "held" && <VpnBar vpn={queue.vpn} onPick={openVpn} />}

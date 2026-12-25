@@ -1,7 +1,6 @@
 // The checks a file passes before it leaves quarantine, each with its mark and a word.
 
-import { Icon } from "@ngtongsheng/design-system";
-import { Card } from "./card.tsx";
+import { Block, Icon, Stack } from "@ngtongsheng/design-system";
 import "./base.css";
 import "./checkpoint.css";
 
@@ -20,19 +19,21 @@ const MARKS = { open: null, running: null, passed: "tick", failed: "close" } as 
 
 export function Checkpoint({ steps }: CheckpointProps) {
   return (
-    <Card tone="group" className="ui-checkpoint">
-      <ul>
+    <Block>
+      <Stack as="ul" gap={8} className="ui-checkpoint">
         {steps.map(({ name, state, word }) => {
           const mark = MARKS[state];
           return (
             <li key={name} className={`ui-checkpoint-${state}`}>
-              <span className="ui-checkpoint-mark">{mark && <Icon name={mark} size={14} />}</span>
-              <span>{name}</span>
-              <span>{word}</span>
+              <Stack as="span" direction="row" gap={8} align="center">
+                <span className="ui-checkpoint-mark">{mark && <Icon name={mark} size={14} />}</span>
+                <span className="ui-checkpoint-name">{name}</span>
+                <span>{word}</span>
+              </Stack>
             </li>
           );
         })}
-      </ul>
-    </Card>
+      </Stack>
+    </Block>
   );
 }

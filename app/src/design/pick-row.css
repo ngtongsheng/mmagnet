@@ -1,14 +1,10 @@
 .ui-pick-row {
-  display: grid;
   flex: none;
-  grid-template-columns: 30px minmax(0, 1fr) auto;
-  gap: var(--gap-wide);
-  align-items: center;
   width: 100%;
   min-height: 48px;
-  padding: 4px 12px 4px 8px;
+  padding: 8px;
   border: 0;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-control);
   background: transparent;
   text-align: left;
 }
@@ -24,10 +20,11 @@
 
 .ui-pick-row-mark {
   display: grid;
+  flex: none;
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: var(--radius-mark);
+  border-radius: var(--radius-control);
   background: var(--neutral);
 }
 
@@ -37,12 +34,12 @@
 }
 
 .ui-pick-row[aria-current="true"] .ui-pick-row-mark {
-  background: var(--status-downloading);
-  color: var(--ink-on-state);
+  background: var(--blue);
+  color: var(--on-hue);
 }
 
 .ui-pick-row-done[aria-current="true"] .ui-pick-row-mark {
-  background: var(--status-done);
+  background: var(--green);
 }
 
 /* The mark stands out of the chosen row's ground. */
@@ -52,11 +49,13 @@
 }
 
 .ui-pick-row-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: var(--text-name);
-  font-weight: var(--weight-text);
+  font-size: var(--text-body);
+  font-weight: var(--weight-body);
 }
 
 .ui-pick-row[aria-current="true"] .ui-pick-row-name {
@@ -65,6 +64,7 @@
 
 /* A few words stay on one line; a reason wraps. */
 .ui-pick-row-text {
+  min-width: 0;
   max-width: 300px;
   color: var(--ink-soft);
   text-align: right;

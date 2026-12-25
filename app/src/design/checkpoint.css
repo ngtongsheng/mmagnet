@@ -1,29 +1,22 @@
-.ui-checkpoint.ui-card-group {
-  padding: 8px 14px;
-}
-
-.ui-checkpoint ul {
-  margin: 0;
+.ui-checkpoint {
   padding: 0;
   list-style: none;
 }
 
-.ui-checkpoint li {
-  display: grid;
-  grid-template-columns: 24px 1fr auto;
-  gap: 10px;
-  align-items: center;
-  min-height: 38px;
-}
-
 .ui-checkpoint-mark {
   display: grid;
-  box-sizing: border-box;
+  flex: none;
   place-items: center;
   width: 22px;
   height: 22px;
-  border: 2px dashed var(--action, var(--ink));
+  border: 2px dashed var(--ink);
   border-radius: var(--radius-pill);
+}
+
+/* Takes the room left, so that the word stands at the right edge. */
+.ui-checkpoint-name {
+  flex: 1;
+  min-width: 0;
 }
 
 .ui-checkpoint-open {
@@ -41,6 +34,6 @@
 
 .ui-checkpoint-passed .ui-checkpoint-mark {
   border: 0;
-  background: var(--action, var(--ink));
-  color: var(--action-ink, var(--ink-inverse));
+  background: var(--ink);
+  color: var(--on-ink);
 }

@@ -1,17 +1,21 @@
 /* Layout of the panel only. Its looks are the parts'. */
 
-.details-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-text);
+/* The card is as high as its place, and wide as the panel is. */
+.details {
+  display: grid;
+  flex: none;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  width: var(--width-panel);
+}
+
+.details-content {
+  flex: 1;
+  min-height: 0;
 }
 
 /* Takes the room between the name and the buttons, and scrolls when it has more to say. */
 .details-body {
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  gap: var(--gap-card);
   min-height: 0;
   overflow-y: auto;
   /* In the text's own colour: the card keeps its ground in both themes, the system's scrollbar would not. */
@@ -22,10 +26,4 @@
 /* Nothing is squeezed to make it fit. */
 .details-body > * {
   flex: none;
-}
-
-.details-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap-tight);
 }

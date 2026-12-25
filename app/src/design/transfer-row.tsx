@@ -1,6 +1,6 @@
 // A running download in little room: its name, the time left and the bar.
 
-import { ProgressBar } from "@ngtongsheng/design-system";
+import { ProgressBar, Stack } from "@ngtongsheng/design-system";
 import "./base.css";
 import "./transfer-row.css";
 
@@ -15,12 +15,14 @@ interface TransferRowProps {
 
 export function TransferRow({ name, time, progress }: TransferRowProps) {
   return (
-    <div className="ui-transfer-row">
-      <span className="ui-transfer-row-name" title={name}>
-        {name}
-      </span>
-      <span className="ui-transfer-row-time">{time}</span>
+    <Stack gap={8} className="ui-transfer-row">
+      <Stack direction="row" gap={8}>
+        <span className="ui-transfer-row-name" title={name}>
+          {name}
+        </span>
+        <span className="ui-transfer-row-time">{time}</span>
+      </Stack>
       <ProgressBar label={name} value={progress} />
-    </div>
+    </Stack>
   );
 }

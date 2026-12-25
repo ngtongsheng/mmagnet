@@ -2,15 +2,15 @@
   box-sizing: border-box;
   flex: none;
   min-width: 96px;
-  height: 34px;
+  height: var(--size-control-small);
   padding: 0 8px;
   field-sizing: content;
   border: 2px solid var(--ink);
-  border-radius: var(--radius-mark);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: var(--text-label);
+  font-size: var(--text-body);
   font-weight: var(--weight-label);
   text-align: center;
 }

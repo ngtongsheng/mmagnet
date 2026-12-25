@@ -1,6 +1,7 @@
 // Every design part in every state, light beside dark, one section at a time: `gallery.html?section=JobRow`.
 // Vite only; it is not part of the build and reaches no backend.
 
+import { Stack } from "@ngtongsheng/design-system";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { PARTS } from "./parts.ts";
@@ -25,23 +26,23 @@ function Gallery() {
 
   return (
     <>
-      <nav className="gallery-nav">
+      <Stack as="nav" direction="row" gap={8} wrap className="gallery-nav">
         {names.map((name) => (
           <a key={name} data-section={name} href={`?section=${name}`} aria-current={name === current && "page"}>
             {name}
           </a>
         ))}
-      </nav>
-      <main className="gallery-main">
+      </Stack>
+      <Stack as="main" direction="row" gap={16} align="start" className="gallery-main">
         {(["light", "dark"] as const).map((scheme) => (
-          <section key={scheme} className="gallery-theme" style={{ colorScheme: scheme }}>
+          <Stack as="section" gap={16} key={scheme} className="gallery-theme" style={{ colorScheme: scheme }}>
             <h1>
               {current}, {scheme}
             </h1>
             <Section />
-          </section>
+          </Stack>
         ))}
-      </main>
+      </Stack>
     </>
   );
 }

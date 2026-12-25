@@ -16,44 +16,9 @@
   --track-off: light-dark(#c2ccc7, #4a5752);
   --scrim: light-dark(rgb(22 33 30 / 40%), rgb(0 0 0 / 55%));
 
-  /* On the idle ground the dark theme's light text needs a much thinner wash. */
-  --wash-idle: light-dark(rgb(255 255 255 / 45%), rgb(255 255 255 / 8%));
-  --curve-fill: rgb(22 33 30 / 20%);
-  --divider: rgb(22 33 30 / 22%); /* a line on a coloured card */
-
   /* A control that cannot act, and a step that has not started */
   --opacity-off: 0.6;
 
   /* The chosen job. In the smallest window it leaves the names in the list room to be read. */
   --width-panel: min(380px, 35vw);
-
-  /* Old names, until the last part that uses them has moved to the library's */
-  --ink-inverse: var(--on-ink);
-  --status-downloading: var(--blue);
-  --status-checking: var(--yellow);
-  --status-held: var(--coral);
-  --status-done: var(--green);
-  --ink-on-state: var(--on-hue);
-  --wash-group: rgb(255 255 255 / 45%);
-  --connected: var(--green-mark);
-  --text-label: var(--text-body);
-  --text-name: var(--text-body);
-  --text-drop: var(--text-title);
-  --text-count: var(--text-display);
-  --weight-text: var(--weight-body);
-  --weight-action: var(--weight-label);
-  --radius-mark: var(--radius-control);
-  --radius-graph: var(--radius-control);
-  --radius-row: var(--radius-control);
-  --radius-filter: var(--radius-group);
-  --pad-window: var(--space-16);
-  --pad-window-top: var(--space-8);
-  --gap-hair: var(--space-8);
-  --gap-rows: var(--space-8);
-  --gap-text: var(--space-8);
-  --gap-card: var(--space-16);
-  --gap-buttons: var(--space-8);
-  --gap-tight: var(--space-8);
-  --gap-wide: var(--space-8);
-  --gap-header: var(--space-16);
 }

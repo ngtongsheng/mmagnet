@@ -1,11 +1,10 @@
 // The cards over the list: one per filter, one of them on. The counts are over all jobs.
 
-import type { IconSlot } from "@ngtongsheng/design-system";
+import { type IconSlot, Stack } from "@ngtongsheng/design-system";
 import type { Job } from "../api.ts";
 import { FilterCard } from "../design/filter-card.tsx";
 import { type JobTone, TONE_ICON } from "../design/job-tone.ts";
 import { countJobs, type Filter } from "../job-view.ts";
-import "./filter-cards.css";
 
 const CARDS: { filter: Filter; label: string; tone: JobTone; icon: IconSlot }[] = [
   { filter: "all", label: "All", tone: "idle", icon: "list" },
@@ -23,7 +22,7 @@ interface FilterCardsProps {
 
 export function FilterCards({ jobs, filter, onPick }: FilterCardsProps) {
   return (
-    <nav className="filter-cards">
+    <Stack as="nav" direction="row" gap={8}>
       {CARDS.map((card) => (
         <FilterCard
           key={card.filter}
@@ -35,6 +34,6 @@ export function FilterCards({ jobs, filter, onPick }: FilterCardsProps) {
           onPick={() => onPick(card.filter)}
         />
       ))}
-    </nav>
+    </Stack>
   );
 }
