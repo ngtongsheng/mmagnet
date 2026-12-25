@@ -385,7 +385,7 @@ impl ManagedTorrent {
                                 .catch_unwind()
                                 .await
                                 .unwrap_or_else(|_| {
-                                    bail!("rsmagnet failed on this torrent: panic while checking the files")
+                                    bail!("mmagnet failed on this torrent: panic while checking the files")
                                 });
                             init.finish_check();
 

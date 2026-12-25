@@ -1,6 +1,6 @@
 # Vendored rqbit crates
 
-rsmagnet builds against this copy through `[patch.crates-io]` in `Cargo.toml`.
+mmagnet builds against this copy through `[patch.crates-io]` in `Cargo.toml`.
 
 | | |
 |---|---|

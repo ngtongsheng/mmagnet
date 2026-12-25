@@ -396,7 +396,7 @@ impl TorrentStateLive {
                     if let Some(state) = state.upgrade() {
                         state
                             .on_fatal_error(anyhow::anyhow!(
-                                "rsmagnet failed on this torrent: panic while downloading"
+                                "mmagnet failed on this torrent: panic while downloading"
                             ))
                             .map_err(Error::Anyhow)?;
                     }
