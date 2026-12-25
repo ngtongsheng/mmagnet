@@ -1,5 +1,6 @@
 // Writes pictures of the app from the preview boards: `screenshots.mjs <folder> [board ...]`. Vite serves the boards
 // and headless Edge draws them, driven over the DevTools protocol; both are stopped at the end.
+// `screenshots.mjs --readme` writes the README's pictures to `docs/images/`: from a production build, at scale 2.
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -8,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
+import { build, createServer, preview } from "vite";
 
 const BOARDS = [
   "Main",
@@ -34,6 +35,7 @@ const BOARDS = [
   "SettingsDark",
   "Tray",
 ];
+const README_BOARDS = ["Main", "MainDark", "Held", "HeldDark", "Files", "Web"];
 const APP = fileURLToPath(new URL("..", import.meta.url));
 const WINDOW = { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false };
 const COMPLETE = 'document.documentElement.dataset.boardComplete === "true" && document.fonts.status === "loaded"';
@@ -158,7 +160,7 @@ function loggedError(method, params) {
 }
 
 /** The board's picture as base64 PNG, taken when it is complete and two pictures in a row are the same. */
-async function picture(devTools, url, board) {
+async function picture(devTools, url, board, scale) {
   const { targetId } = await devTools.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await devTools.send("Target.attachToTarget", { targetId, flatten: true });
   const page = (method, params) => devTools.send(method, params, sessionId);
@@ -168,7 +170,7 @@ async function picture(devTools, url, board) {
     if (error) errors.push(error);
   });
   await Promise.all([page("Page.enable"), page("Runtime.enable"), page("Log.enable")]);
-  await page("Emulation.setDeviceMetricsOverride", WINDOW);
+  await page("Emulation.setDeviceMetricsOverride", { ...WINDOW, deviceScaleFactor: scale });
   await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await page("Page.navigate", { url });
   const deadline = Date.now() + BOARD_MS;
@@ -192,19 +194,8 @@ async function picture(devTools, url, board) {
   throw new Error(`board ${board} ${previous ? "did not stand still" : "never completed"}`);
 }
 
-const [folder, ...named] = process.argv.slice(2);
-if (!folder) throw new Error("usage: screenshots <folder> [board ...]");
-// pnpm runs a script in app/; a folder is meant from where the command was typed.
-const out = resolve(process.env.INIT_CWD ?? process.cwd(), folder);
-const boards = named.length > 0 ? named : BOARDS;
-
-// The browser's own profile, so that no other Edge is touched.
-const profile = await mkdtemp(join(tmpdir(), "magnet-screenshots-"));
-let server;
-let edge;
-let devTools;
-try {
-  server = await createServer({
+async function serveSource() {
+  const server = await createServer({
     root: APP,
     // Its own, so that a running dev server keeps its cache.
     cacheDir: join(APP, "node_modules/.vite-screenshots"),
@@ -213,6 +204,42 @@ try {
     server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false, watch: { ignored: ["**"] } },
   });
   await server.listen();
+  return server;
+}
+
+/** Builds the preview page alone into `outDir`, which is not `dist`: that goes into the program. */
+async function serveBuild(outDir) {
+  // Set on the merged config: an input given to `build` would be added to the app's own inputs.
+  const previewOnly = {
+    name: "preview-only",
+    config(config) {
+      config.build.rolldownOptions.input = join(APP, "preview.html");
+    },
+  };
+  await build({ root: APP, logLevel: "warn", plugins: [previewOnly], build: { outDir, emptyOutDir: true } });
+  return preview({
+    root: APP,
+    logLevel: "warn",
+    build: { outDir },
+    preview: { host: "127.0.0.1", port: 0, strictPort: false },
+  });
+}
+
+const [first, ...named] = process.argv.slice(2);
+if (!first) throw new Error("usage: screenshots <folder> [board ...] | --readme");
+const readme = first === "--readme";
+// pnpm runs a script in app/; a folder is meant from where the command was typed.
+const out = readme ? join(APP, "../docs/images") : resolve(process.env.INIT_CWD ?? process.cwd(), first);
+const boards = named.length > 0 ? named : readme ? README_BOARDS : BOARDS;
+
+const temp = await mkdtemp(join(tmpdir(), "magnet-screenshots-"));
+// The browser's own profile, so that no other Edge is touched.
+const profile = join(temp, "edge");
+let server;
+let edge;
+let devTools;
+try {
+  server = await (readme ? serveBuild(join(temp, "site")) : serveSource());
   const { port } = server.httpServer.address();
 
   edge = startEdge(profile);
@@ -221,11 +248,11 @@ try {
   for (const board of boards) {
     const url = `http://127.0.0.1:${port}/preview.html?board=${encodeURIComponent(board)}`;
     const file = join(out, `${board}.png`);
-    await writeFile(file, Buffer.from(await picture(devTools, url, board), "base64"));
+    await writeFile(file, Buffer.from(await picture(devTools, url, board, readme ? 2 : 1), "base64"));
     console.log(file);
   }
 } finally {
   if (edge) await stopEdge(edge, devTools);
   await server?.close();
-  await rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+  await rm(temp, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 }

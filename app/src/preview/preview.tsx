@@ -19,9 +19,9 @@ if (!root) throw new Error("preview.html has no #root element");
 // The app follows Windows; a board fixes its theme.
 document.documentElement.style.colorScheme = board.dark ? "dark" : "light";
 mockWindows("main");
-// Answers twice, once for each mount of the strict mode, then fails once if the board's worker stops, and then no more:
-// a board stands still.
-let answers = 2;
+// Answers once for each mount (the strict mode mounts twice in development only), then fails once if the board's worker
+// stops, and then no more: a board stands still.
+let answers = import.meta.env.DEV ? 2 : 1;
 let failures = board.stopped ? 1 : 0;
 mockIPC(
   (command) => {
