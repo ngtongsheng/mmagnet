@@ -9,18 +9,19 @@ mmagnet is Windows-first. The background worker does not start on Linux yet.
 
 ## Install
 
-Needs Rust (the toolchain is pinned by `rust-toolchain.toml`) and a clone of this repository:
+Needs Windows, Rust (the toolchain is pinned by `rust-toolchain.toml`), Node 24, pnpm and a clone of this repository:
 
 ```
-cargo install --path .
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1
 ```
 
-The build downloads a prebuilt ONNX Runtime for the Magika file-type model.
+It builds and installs the command `mmagnet` into cargo's `bin` folder and the desktop app Magnet into
+`%LOCALAPPDATA%\Programs\Magnet`, with a Start menu entry. The build downloads a prebuilt ONNX Runtime for the Magika
+file-type model. Run the script again to update. A running program is not stopped: it is renamed aside and goes on in
+the old version until it ends. An old background worker ends once it has no unfinished job and no client; until then it
+can refuse requests from the new programs.
 
-To update, run the same command with mmagnet closed. Windows does not replace a program that is running, and the
-background worker stays for a minute after its last download and client. If you rename the running program out of the
-way instead, the old worker exits as soon as no job is active, and the new one takes over. Until then it can refuse
-requests from the new program.
+For the command alone, run `cargo install --path .` with mmagnet closed.
 
 The program was called rsmagnet until 2026-12-25. mmagnet does not read its settings, queue or quarantine, so run
 `rsmagnet links disable` and `rsmagnet autostart disable` with the old program before enabling them in mmagnet, and

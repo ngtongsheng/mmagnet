@@ -358,3 +358,10 @@ a detection in a changed or localised format can never be released as `unscanned
 - No code for the old names and no migration of settings or queue. The old folders stay where they are.
 - The app stays Magnet, with the identifier `io.github.ngtongsheng.magnet`. The engine crates in `vendor/` keep their
   names.
+
+## 2026-12-25 · loop 14 · install script
+- `scripts/install.ps1` copies a release build into per-user folders: no installer. It never stops a program. It renames
+  the old file aside, also a running one, and puts the new one in its place.
+- An old copy counts as running when it cannot be opened for writing. The path of its process still names the old place.
+- Unused `Magnet-old-<n>.exe` files are deleted. In cargo's `bin` folder nothing is deleted.
+- The new file of one program is in place before the other is touched. If the second fails, run the script again.

@@ -32,6 +32,7 @@ Spike results for librqbit and Magika: `docs/findings.md`. Behaviour decisions: 
 | `vendor/` | patched copy of five rqbit crates; origin, patches and update steps in `vendor/PATCHES.md` |
 | `scripts/check.sh` | fmt, clippy, test: run before every commit, same script CI runs. On Windows it ends with `check-app.sh` |
 | `scripts/check-app.sh` | the same for the app, and Biome, the design check, TypeScript, Vitest and the page's build; needs Node 24 and pnpm |
+| `scripts/install.ps1` | builds command and app and installs both for this user, with the Start menu entry; running programs are renamed aside, never stopped |
 | `scripts/benchmark.ps1` | speed, memory and CPU time against an unpacked, never installed qBittorrent, loopback only; its mmagnet side is `tests/speed.rs` |
 | `scripts/benchmark-swarm.ps1` | download time against qBittorrent on real, legal torrents; its mmagnet side is `tests/speed/swarm.rs` |
 | `scripts/benchmark-common.ps1` | what both benchmark scripts share: fetching, running and removing qBittorrent |
