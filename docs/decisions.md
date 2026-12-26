@@ -565,3 +565,10 @@ Replaced by: "Magnet is built from the design library", for the names of shared 
 - The design check is the library's `check-design`.
 
 Why: one set of parts gives my apps one look, and a fix in a part reaches all of them.
+
+## 2026-12-26 · shared heading, figure, stepper and scrollbar
+- Magnet takes the shared heading, figure, stepper and scrollbar of the design library's `v0.4.0`, and its own heading,
+  figure and stepper are gone.
+- A bad number in Settings is dropped when the field is left.
+
+Why: one part for one job, and the same typing rules as in my other apps.

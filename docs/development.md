@@ -12,8 +12,8 @@ Windows it checks only the version and usage errors. [Architecture](architecture
 
 ## Design library
 
-The app's page is built from `@ngtongsheng/design-system` ([design](design.md)), pinned to one commit in
-`app/package.json`; `pnpm install` fetches it from GitHub. To take a newer one, change the commit there, run
+The app's page is built from `@ngtongsheng/design-system` ([design](design.md)), pinned to a release tag in
+`app/package.json`; `pnpm install` fetches it from GitHub. To take a newer one, change the tag there, run
 `pnpm --dir app install`, then `bash scripts/check.sh`, and look at the pictures.
 
 ## Pictures
