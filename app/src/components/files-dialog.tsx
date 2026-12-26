@@ -61,6 +61,7 @@ export function FilesDialog({ offer, picked, label, guarded = false, onConfirm, 
       title={offer.name}
       size="wide"
       onClose={onClose}
+      closesOutside={false}
       hint={choiceSummary(files, ticked, offer.freeBytes)}
       answers={
         <>

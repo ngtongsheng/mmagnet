@@ -156,6 +156,7 @@ function AddForm(props: AddFormProps) {
       title="Add"
       size="wide"
       onClose={onClose}
+      closesOutside={false}
       answers={
         <>
           <Button tone="quiet" label="Cancel" onClick={onClose} />
@@ -219,6 +220,7 @@ function Loading({ typed, web, magnet, since, onClose }: LoadingProps) {
       title={web ? "Web download" : "Getting the file list"}
       size="wide"
       onClose={onClose}
+      closesOutside={false}
       answers={<Button tone="quiet" label="Cancel" onClick={onClose} />}
     >
       {(web || typed) && (

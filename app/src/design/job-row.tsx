@@ -26,7 +26,7 @@ interface JobRowProps {
 }
 
 /** A bar that stands still for a job that does. */
-const barTone = (tone: JobTone) => (tone === "done" ? "done" : tone === "idle" ? "saving" : "working");
+const barTone = (tone: JobTone) => (tone === "done" ? "done" : tone === "idle" ? "idle" : "working");
 
 export function JobRow({ name, tone, icon, text, strong, time, progress, selected, onPick }: JobRowProps) {
   return (

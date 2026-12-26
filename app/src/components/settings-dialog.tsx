@@ -63,6 +63,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     <Dialog
       title="Settings"
       onClose={onClose}
+      closesOutside={false}
       locked={busy}
       answers={<Button label="Done" onClick={done} disabled={busy} />}
     >

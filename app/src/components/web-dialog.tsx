@@ -38,6 +38,7 @@ export function WebDialog({ link, found, onAdded, onClose }: WebDialogProps) {
       title="Web download"
       size="wide"
       onClose={onClose}
+      closesOutside={false}
       answers={
         <>
           <Button tone="quiet" label="Cancel" onClick={onClose} />

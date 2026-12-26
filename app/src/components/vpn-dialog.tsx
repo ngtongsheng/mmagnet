@@ -102,6 +102,7 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
       title="VPN lock"
       size="wide"
       onClose={onClose}
+      closesOutside={false}
       locked={busy}
       answers={
         <>
