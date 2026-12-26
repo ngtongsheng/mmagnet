@@ -20,6 +20,14 @@ Paths start at the folder of `package.json`.
 | `src/preview/`, `preview.html` | Whole screens on invented data |
 | `screens.json` | The screens that get a picture |
 
+## App ID and window
+For an app with Tauri.
+
+- The `identifier` in `tauri.conf.json` of a new app is `io.github.ngtongsheng.<app>`: the app's name in lower case, without spaces.
+- An app that already has another ID keeps it, because a changed ID can move its data. Its `docs/decisions.md` says so.
+- The window labelled `main` has a `minWidth` of at least 1080 and a `minHeight` of at least 700. `src/main-window.test.ts`
+  checks it. A tray or other small window is exempt.
+
 ## Code pattern
 - A job that a part of the library does gets that part. Never copy one, and never style a `ds-` class.
 - Space between things is the `gap` of `Stack` or `Grid`: 8 belongs together, 16 separates, 24 starts a section. No margins
@@ -62,27 +70,17 @@ Own parts use the words of the library, one for one meaning:
 
 ## Own parts
 The library has no part for these jobs. An app that needs one writes it in `src/design/` from `Stack` and the library's parts, with
-this name and these props. More props are fine; another name for the same job is not.
+this name and these props. More props are fine; another name for the same job is not. The table fits the library from `v0.6.0`.
 
 | Job | Part | Props |
 |---|---|---|
 | Filter a list, in a row of filters | `FilterChip` | `label`, `count`, `tone`, `icon`, `on`, `onPick` |
 | Filter a list, as a large card | `FilterCard` | as `FilterChip` |
-| Slider with name and value | `LabelledSlider` | as the library's `Slider`, `hint` |
-| Number with steps | `Stepper` | `label`, `text`, `step`, `onSend` |
 | Name, hint and value over any control | `Field` | `label`, `hint`, `text` |
-| Folder or file to choose | `PathField` | `text`, `onBrowse` |
-| Drop or browse for files | `DropZone` | `title`, `hint`, `over`, `onBrowse` |
-| Small window at its button | `Popup` | `title`, `anchor`, `onClose` |
 | Info note | `Tooltip` | `label`, `text`, `open` |
-| Titles | `Heading` | `level`: page, title, section |
-| Large number | `Figure` | `text`, `unit`, `hint` |
-| Sentences | `Paragraph` | one text |
 | Short text in a row | `Caption` | `tone`: strong, soft |
 | Word on a thing, pressable or not | `Tag` | `label`; `on` and `onFlip` when it can be pressed |
 | State of the app in one line | `StatusLine` | `tone`, `text` |
-| Where there is nothing | `EmptyArea` | `title`, `hint`, `action` |
-| Part that scrolls | `ScrollArea` | |
 | Files with sizes | `FileList` | `files` of `name` and `size` |
 
 Parts for one kind of thing are named after it: `<Thing>Row` in a list, `<Thing>Card` in a grid (`SongRow`, `JobRow`, `ProjectCard`), with
@@ -91,8 +89,9 @@ second app needs goes to the library, not to this table.
 
 ## Design check
 `pnpm check:design`, also in `scripts/check.sh`, runs the library's `check-design src`. What it reports is in the library's
-`README.md` under "Check the app". There are no ignore comments: a value that is needed becomes a token. The gallery may use
-lengths and raw controls.
+`README.md` under "Check the app". An own part never has the name of a library component, and the check fails for it: use
+the library's part, or rename the own one when it does another job. There are no ignore comments: a value that is needed
+becomes a token. The gallery may use lengths and raw controls.
 
 ## Gallery and pictures
 - `pnpm gallery` opens it; `gallery.html?section=<Part>` shows one part. It shows the parts of `src/design/`;

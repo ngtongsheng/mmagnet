@@ -1,5 +1,5 @@
 # Written by Copier. Do not edit by hand; change an answer with `copier update -d name=value`.
-_commit: v1.3.1
+_commit: v1.4.0
 _src_path: gh:ngtongsheng/project-template
 app: true
 audience: others
