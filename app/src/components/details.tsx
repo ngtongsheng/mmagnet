@@ -1,7 +1,7 @@
 // The chosen job: what it is, what happens to it, and what can be done with it. The middle scrolls; the name and the
 // buttons stay in view.
 
-import { Block, Card, Stack } from "@ngtongsheng/design-system";
+import { Block, Card, ScrollArea, Stack } from "@ngtongsheng/design-system";
 import type { Job, JobChoice } from "../api.ts";
 import { Figure } from "../design/figure.tsx";
 import { Heading } from "../design/heading.tsx";
@@ -37,26 +37,28 @@ export function Details({ job, speeds, onFiles, onDelete, onRelease, onDeleteFil
         <Heading level="title">{view.name}</Heading>
         {view.summary && <span>{view.summary}</span>}
       </Stack>
-      <Stack gap={16} className="details-body">
-        {view.figure && <Figure {...view.figure} />}
-        {view.curve && <SpeedCurve samples={speeds} />}
-        <DetailsChecks
-          job={job}
-          title={view.checksTitle}
-          secondary={secondary}
-          onRelease={onRelease}
-          onDeleteFile={onDeleteFile}
-        />
-        {view.status?.title === undefined ? (
-          view.status && <Paragraph tone="plain">{view.status.sentence}</Paragraph>
-        ) : (
-          <Block>
-            <Heading level="section">{view.status.title}</Heading>
-            <Paragraph tone="plain">{view.status.sentence}</Paragraph>
-          </Block>
-        )}
-        {view.problem && <Paragraph tone="plain">{view.problem}</Paragraph>}
-      </Stack>
+      <ScrollArea className="details-body">
+        <Stack gap={16}>
+          {view.figure && <Figure {...view.figure} />}
+          {view.curve && <SpeedCurve samples={speeds} />}
+          <DetailsChecks
+            job={job}
+            title={view.checksTitle}
+            secondary={secondary}
+            onRelease={onRelease}
+            onDeleteFile={onDeleteFile}
+          />
+          {view.status?.title === undefined ? (
+            view.status && <Paragraph tone="plain">{view.status.sentence}</Paragraph>
+          ) : (
+            <Block>
+              <Heading level="section">{view.status.title}</Heading>
+              <Paragraph tone="plain">{view.status.sentence}</Paragraph>
+            </Block>
+          )}
+          {view.problem && <Paragraph tone="plain">{view.problem}</Paragraph>}
+        </Stack>
+      </ScrollArea>
       <DetailsActions
         jobId={job.id}
         actions={view.actions}

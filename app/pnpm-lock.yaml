@@ -167,8 +167,8 @@ importers:
   .:
     dependencies:
       '@ngtongsheng/design-system':
-        specifier: github:ngtongsheng/design-system#v0.3.0
-        version: https://codeload.github.com/ngtongsheng/design-system/tar.gz/84bf23b053c46bacd7e9e6da677178e939eea860(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: github:ngtongsheng/design-system#v0.4.0
+        version: https://codeload.github.com/ngtongsheng/design-system/tar.gz/4286c569ab08a3ff8efaf3a535253532656b5582(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tauri-apps/api':
         specifier: ^2.13.0
         version: 2.13.0
@@ -291,9 +291,9 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@ngtongsheng/design-system@https://codeload.github.com/ngtongsheng/design-system/tar.gz/84bf23b053c46bacd7e9e6da677178e939eea860':
-    resolution: {gitHosted: true, integrity: sha512-JmrT+KkmV29jW3oKj/OaHCUk9N+bx9eZWToswqZwKJ6ihGVeb4oEp2oJFWVEpr9vVHGkODOsv8n4FLBFRweWww==, tarball: https://codeload.github.com/ngtongsheng/design-system/tar.gz/84bf23b053c46bacd7e9e6da677178e939eea860}
-    version: 0.3.0
+  '@ngtongsheng/design-system@https://codeload.github.com/ngtongsheng/design-system/tar.gz/4286c569ab08a3ff8efaf3a535253532656b5582':
+    resolution: {gitHosted: true, integrity: sha512-cW8D9stDrahkgZ/s/dBEW634usOf5hoYAFcssBi7gLmHGSRjc3iP2PNBfAa/oWL8dCW6zRa4m7Opl7fUGJ7Wkw==, tarball: https://codeload.github.com/ngtongsheng/design-system/tar.gz/4286c569ab08a3ff8efaf3a535253532656b5582}
+    version: 0.4.0
     hasBin: true
     peerDependencies:
       react: ^19.3.1
@@ -986,7 +986,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@ngtongsheng/design-system@https://codeload.github.com/ngtongsheng/design-system/tar.gz/84bf23b053c46bacd7e9e6da677178e939eea860(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@ngtongsheng/design-system@https://codeload.github.com/ngtongsheng/design-system/tar.gz/4286c569ab08a3ff8efaf3a535253532656b5582(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@fontsource-variable/bricolage-grotesque': 5.3.2
       react: 19.3.1

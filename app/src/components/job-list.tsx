@@ -1,6 +1,6 @@
 // The jobs of the chosen filter, in the worker's order.
 
-import { Card, Stack } from "@ngtongsheng/design-system";
+import { Card, ScrollArea, Stack } from "@ngtongsheng/design-system";
 import type { Job } from "../api.ts";
 import { JobRow } from "../design/job-row.tsx";
 import { jobRow } from "../job-view.ts";
@@ -15,11 +15,13 @@ interface JobListProps {
 export function JobList({ jobs, chosenId, onPick }: JobListProps) {
   return (
     <Card gap={16} className="job-list">
-      <Stack gap={8} className="job-list-rows">
-        {jobs.map((job) => (
-          <JobRow key={job.id} {...jobRow(job)} selected={job.id === chosenId} onPick={() => onPick(job.id)} />
-        ))}
-      </Stack>
+      <ScrollArea className="job-list-rows">
+        <Stack gap={8}>
+          {jobs.map((job) => (
+            <JobRow key={job.id} {...jobRow(job)} selected={job.id === chosenId} onPick={() => onPick(job.id)} />
+          ))}
+        </Stack>
+      </ScrollArea>
     </Card>
   );
 }
