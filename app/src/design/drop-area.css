@@ -5,10 +5,10 @@
   align-content: center;
   margin: 0;
   padding: 16px;
-  border: 3px dashed var(--on-hue);
+  border: 3px dashed var(--ink-soft);
   border-radius: var(--radius-card);
-  background: var(--blue);
-  color: var(--on-hue);
+  background: var(--neutral);
+  color: var(--ink);
   text-align: center;
 }
 

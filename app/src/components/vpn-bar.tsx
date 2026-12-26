@@ -6,7 +6,7 @@ import { sentence } from "../details-view.ts";
 
 /** Without a known adapter only the worker's reason says why. */
 export function VpnBar({ vpn, onPick }: { vpn: Extract<Vpn, { state: "held" }>; onPick: () => void }) {
-  const pick = <Button size="small" tone="white" label="VPN lock" onClick={onPick} />;
+  const pick = <Button size="small" tone="white" label="Change VPN lock" onClick={onPick} />;
   if (vpn.adapter) {
     return (
       <Notice tone="failed" text={`${vpn.adapter} is not connected. Downloads wait and go on by themselves.`}>

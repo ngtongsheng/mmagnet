@@ -21,8 +21,7 @@
   width: 72px;
   height: 72px;
   border-radius: var(--radius-card);
-  background: var(--blue);
-  color: var(--on-hue);
+  background: var(--neutral);
 }
 
 .ui-empty-area-title {

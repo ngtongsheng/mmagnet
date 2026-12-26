@@ -118,10 +118,10 @@ describe("jobDetails", () => {
   });
 
   it.each([
-    ["Pause (pause_job), Files (files), Delete (delete)", {}],
-    ["Resume (resume_job), Files (files), Delete (delete)", { state: "queued", paused: true }],
-    ["Pause (pause_job), Files, Delete (delete)", { state: "fetching" }],
-    ["Files", { state: "checking" }],
+    ["Pause (pause_job), Choose files (files), Delete (delete)", {}],
+    ["Resume (resume_job), Choose files (files), Delete (delete)", { state: "queued", paused: true }],
+    ["Pause (pause_job), Choose files, Delete (delete)", { state: "fetching" }],
+    ["Choose files", { state: "checking" }],
     ["Open folder (open_folder), Delete (delete)", { state: "done", files: [file(1, "clean")] }],
     ["Delete (delete)", { state: "held", files: [HELD] }],
     ["Delete (delete)", { state: "cancelled" }],

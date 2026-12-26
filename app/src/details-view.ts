@@ -90,7 +90,7 @@ function actions(job: Job): JobAction[] {
   const remove: JobAction = { label: "Delete", command: "delete" };
   switch (job.state) {
     case "checking":
-      return job.web ? [] : [{ label: "Files" }];
+      return job.web ? [] : [{ label: "Choose files" }];
     case "done":
     case "held":
       return deliveredFiles(job).length > 0 ? [{ label: "Open folder", command: "open_folder" }, remove] : [remove];
@@ -105,7 +105,7 @@ function actions(job: Job): JobAction[] {
       // A web download is one file, so there is nothing to choose.
       if (job.web) return [pause, remove];
       // The worker changes the choice of a job that waits or downloads.
-      return [pause, { label: "Files", command: job.state === "fetching" ? undefined : "files" }, remove];
+      return [pause, { label: "Choose files", command: job.state === "fetching" ? undefined : "files" }, remove];
     }
   }
 }
