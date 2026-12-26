@@ -1,7 +1,7 @@
 // The panel beside the tray icon: what downloads now, and Open, Pause all and Quit. It reads the queue only while it is
 // on screen.
 
-import { Button } from "@ngtongsheng/design-system";
+import { Button, Paragraph } from "@ngtongsheng/design-system";
 import { useEffect, useState } from "react";
 import {
   fitPanel,
@@ -15,7 +15,6 @@ import {
   runJobCommand,
 } from "../api.ts";
 import { Panel } from "../design/panel.tsx";
-import { Paragraph } from "../design/paragraph.tsx";
 import { TransferRow } from "../design/transfer-row.tsx";
 import { followQueue } from "../use-queue.ts";
 import { pausable, trayView } from "./tray-view.ts";
@@ -90,7 +89,7 @@ export function TrayPanel() {
     >
       {problem && (
         <div role="alert">
-          <Paragraph tone="plain">{problem}</Paragraph>
+          <Paragraph>{problem}</Paragraph>
         </div>
       )}
       {view?.rows.map(({ id, ...row }) => (

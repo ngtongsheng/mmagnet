@@ -1,20 +1,12 @@
 // The gallery section of every part, under the name `design/` exports it with. A test fails for a part left out.
 
 import type { ComponentType } from "react";
-import {
-  DropAreaStates,
-  EmptyAreaStates,
-  FileListStates,
-  PanelStates,
-  ParagraphStates,
-  StatusLineStates,
-} from "./boxes.tsx";
-import { FilterCardStates, SettingRowStates } from "./controls.tsx";
+import { DropAreaStates, FileListStates, PanelStates, StatusLineStates } from "./boxes.tsx";
+import { FilterCardStates } from "./controls.tsx";
 import { PickRowStates, TickRowStates } from "./fields.tsx";
 import { CheckpointStates, JobRowStates, SpeedCurveStates, StateIconStates, TransferRowStates } from "./jobs.tsx";
 
 export const PARTS = {
-  Paragraph: ParagraphStates,
   StateIcon: StateIconStates,
   FilterCard: FilterCardStates,
   JobRow: JobRowStates,
@@ -22,11 +14,9 @@ export const PARTS = {
   Checkpoint: CheckpointStates,
   FileList: FileListStates,
   StatusLine: StatusLineStates,
-  EmptyArea: EmptyAreaStates,
   DropArea: DropAreaStates,
   PickRow: PickRowStates,
   TickRow: TickRowStates,
-  SettingRow: SettingRowStates,
   Panel: PanelStates,
   TransferRow: TransferRowStates,
 } satisfies Record<string, ComponentType>;

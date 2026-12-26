@@ -1,11 +1,10 @@
 // The checks of the job's files, and the files that are in Downloads.
 
-import { Button, Heading, Stack } from "@ngtongsheng/design-system";
+import { Button, Heading, Paragraph, Stack } from "@ngtongsheng/design-system";
 import type { Job } from "../api.ts";
 import { type CheckBlock, checkBlocks } from "../checkpoint.ts";
 import { Checkpoint } from "../design/checkpoint.tsx";
 import { FileList } from "../design/file-list.tsx";
-import { Paragraph } from "../design/paragraph.tsx";
 import { deliveredFiles, releaseWarning } from "../details-view.ts";
 import { formatSize } from "../job-view.ts";
 import { CopyHash } from "./copy-hash.tsx";
@@ -99,12 +98,12 @@ export function DetailsChecks({ job, title, secondary, onRelease, onDeleteFile }
               <Heading level={3} size="body">
                 {title}
               </Heading>
-              {block.file && <Paragraph tone="plain">{block.file}</Paragraph>}
+              {block.file && <Paragraph>{block.file}</Paragraph>}
             </>
           )}
           <Checkpoint steps={block.steps} />
-          {block.sentence && <Paragraph tone="plain">{block.sentence}</Paragraph>}
-          {block.detail && <Paragraph tone="plain">{block.detail}</Paragraph>}
+          {block.sentence && <Paragraph>{block.sentence}</Paragraph>}
+          {block.detail && <Paragraph>{block.detail}</Paragraph>}
           {heldActions(block)}
         </Stack>
       ))}

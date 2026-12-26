@@ -1,12 +1,10 @@
 // What fills a card or a screen.
 
-import { Button, Card } from "@ngtongsheng/design-system";
+import { Button, Card, Paragraph } from "@ngtongsheng/design-system";
 import { DropArea } from "../design/drop-area.tsx";
-import { EmptyArea } from "../design/empty-area.tsx";
 import { FileList } from "../design/file-list.tsx";
 import { JOB_TONES, TONE_HUE } from "../design/job-tone.ts";
 import { Panel } from "../design/panel.tsx";
-import { Paragraph } from "../design/paragraph.tsx";
 import { StatusLine } from "../design/status-line.tsx";
 import { State, States } from "./state.tsx";
 
@@ -26,26 +24,6 @@ export function PanelStates() {
           <Paragraph tone="soft">Nothing is downloading</Paragraph>
         </Panel>
       </State>
-    </States>
-  );
-}
-
-export function ParagraphStates() {
-  return (
-    <States ground="surface">
-      <State name="soft" width={340}>
-        <Paragraph tone="soft">Asking peers for the list, 12 seconds so far. Nothing is downloaded yet.</Paragraph>
-      </State>
-      <State name="plain, a long name" width={340}>
-        <Paragraph tone="plain">{`${LONG} is not a video.`}</Paragraph>
-      </State>
-      {JOB_TONES.map((tone) => (
-        <State key={tone} name={tone} width={340}>
-          <Card hue={TONE_HUE[tone]}>
-            <Paragraph tone="plain">Paused by you. Its data stays in quarantine.</Paragraph>
-          </Card>
-        </State>
-      ))}
     </States>
   );
 }
@@ -102,18 +80,5 @@ export function DropAreaStates() {
         <DropArea title="Drop one .torrent file" inPlace />
       </div>
     </>
-  );
-}
-
-export function EmptyAreaStates() {
-  return (
-    <div className="gallery-tall">
-      <EmptyArea
-        label="Add a download"
-        title="Paste a link or drop a file"
-        hint="Files are checked before they reach your Downloads folder."
-        onClick={() => {}}
-      />
-    </div>
   );
 }

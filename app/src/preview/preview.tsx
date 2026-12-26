@@ -176,4 +176,4 @@ else if (filter) {
     completeWhen(the('.ui-filter-card[aria-pressed="true"]:not(:first-child)'));
   });
 } else if (job) chooseRow(job, ask);
-else completeWhen(the(board.queue.jobs.length > 0 ? ".ui-job-row" : ".ui-empty-area"));
+else completeWhen(the(board.queue.jobs.length > 0 ? ".ui-job-row" : ".app-empty"));

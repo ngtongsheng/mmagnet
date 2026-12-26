@@ -1,9 +1,8 @@
 //! The "Copy SHA-256" button of a held file.
 
-import { Button, TextField } from "@ngtongsheng/design-system";
+import { Button, Paragraph, TextField } from "@ngtongsheng/design-system";
 import { useEffect, useState } from "react";
 import { hashHeldFile, problemText } from "../api.ts";
-import { Paragraph } from "../design/paragraph.tsx";
 
 type Hashing =
   | { step: "idle" | "computing" | "copied" }
@@ -53,7 +52,7 @@ export function CopyHash({ jobId, index, tone }: CopyHashProps) {
       )}
       {hashing.step === "failed" && (
         <div role="alert">
-          <Paragraph tone="plain">{hashing.problem}</Paragraph>
+          <Paragraph>{hashing.problem}</Paragraph>
         </div>
       )}
     </>

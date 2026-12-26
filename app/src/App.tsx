@@ -1,6 +1,16 @@
-import { AppShell, Button, Message, Stack, type WindowActions } from "@ngtongsheng/design-system";
+import {
+  AppShell,
+  Button,
+  Card,
+  EmptyArea,
+  Message,
+  Paragraph,
+  Stack,
+  type WindowActions,
+} from "@ngtongsheng/design-system";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
+import mark from "../src-tauri/icons/icon.svg";
 import { type Click, type Drag, followClicks, followDrag, type Job, type JobChoice, selectFiles } from "./api.ts";
 import { AddDialog } from "./components/add-dialog.tsx";
 import { AppHeader } from "./components/app-header.tsx";
@@ -16,8 +26,6 @@ import { VpnBar } from "./components/vpn-bar.tsx";
 import { VpnDialog } from "./components/vpn-dialog.tsx";
 import { WorkerStopped } from "./components/worker-stopped.tsx";
 import { DropArea } from "./design/drop-area.tsx";
-import { EmptyArea } from "./design/empty-area.tsx";
-import { Paragraph } from "./design/paragraph.tsx";
 import { chosenJob, type Filter, inFilter, shownJob } from "./job-view.ts";
 import type { SpeedHistory } from "./speed-history.ts";
 import { usePaste } from "./use-paste.ts";
@@ -96,6 +104,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   return (
     <AppShell
       name="Magnet"
+      logo={<img src={mark} width={32} height={32} alt="" />}
       windowActions={windowActions}
       tools={
         <AppHeader
@@ -109,7 +118,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
       <Stack gap={16} className="app">
         {error?.kind === "other" && (
           <div role="alert">
-            <Paragraph tone="plain">{error.message}</Paragraph>
+            <Paragraph>{error.message}</Paragraph>
           </div>
         )}
         {queue && <FilterCards jobs={queue.jobs} filter={filter} onPick={setFilter} />}
@@ -122,12 +131,15 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
         {error?.kind === "worker" && <WorkerStopped starting={starting} onStart={startAgain} />}
         {queue &&
           (queue.jobs.length === 0 ? (
-            <EmptyArea
-              label="Add a download"
-              title="Paste a link or drop a file"
-              hint="Files are checked before they reach your Downloads folder."
-              onClick={add}
-            />
+            <Card className="app-empty">
+              <EmptyArea
+                icon="download"
+                label="Add a download"
+                title="Paste a link or drop a file"
+                hint="Files are checked before they reach your Downloads folder."
+                onClick={add}
+              />
+            </Card>
           ) : (
             <Stack direction="row" gap={16} className="app-body">
               <JobList jobs={shown} chosenId={job?.id} onPick={setChosenId} />

@@ -1,10 +1,9 @@
 // The chosen job: what it is, what happens to it, and what can be done with it. The middle scrolls; the name and the
 // buttons stay in view.
 
-import { Block, Card, Figure, Heading, ScrollArea, Stack } from "@ngtongsheng/design-system";
+import { Block, Card, Figure, Heading, Paragraph, ScrollArea, Stack } from "@ngtongsheng/design-system";
 import type { Job, JobChoice } from "../api.ts";
 import { TONE_HUE } from "../design/job-tone.ts";
-import { Paragraph } from "../design/paragraph.tsx";
 import { SpeedCurve } from "../design/speed-curve.tsx";
 import { jobDetails } from "../details-view.ts";
 import type { Deletable } from "./delete-file-dialog.tsx";
@@ -47,16 +46,16 @@ export function Details({ job, speeds, onFiles, onDelete, onRelease, onDeleteFil
             onDeleteFile={onDeleteFile}
           />
           {view.status?.title === undefined ? (
-            view.status && <Paragraph tone="plain">{view.status.sentence}</Paragraph>
+            view.status && <Paragraph>{view.status.sentence}</Paragraph>
           ) : (
             <Block>
               <Heading level={3} size="body">
                 {view.status.title}
               </Heading>
-              <Paragraph tone="plain">{view.status.sentence}</Paragraph>
+              <Paragraph>{view.status.sentence}</Paragraph>
             </Block>
           )}
-          {view.problem && <Paragraph tone="plain">{view.problem}</Paragraph>}
+          {view.problem && <Paragraph>{view.problem}</Paragraph>}
         </Stack>
       </ScrollArea>
       <DetailsActions

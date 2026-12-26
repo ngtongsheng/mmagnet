@@ -8,3 +8,9 @@
   flex: 1;
   min-height: 0;
 }
+
+/* The empty list, as large as the list and the panel. */
+.app-empty {
+  flex: 1;
+  min-height: 0;
+}

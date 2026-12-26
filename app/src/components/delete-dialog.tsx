@@ -1,8 +1,8 @@
 // Whether to delete a job, and what of the user's files goes with it.
 
+import { Paragraph } from "@ngtongsheng/design-system";
 import { useState } from "react";
 import { type AlsoRemove, deleteJob, type Job } from "../api.ts";
-import { Paragraph } from "../design/paragraph.tsx";
 import { TickRow } from "../design/tick-row.tsx";
 import { heldLoss, type RemoveBox, removeBoxes } from "../details-view.ts";
 import { jobRow } from "../job-view.ts";
@@ -35,8 +35,8 @@ export function DeleteDialog({ job, onDeleted, onClose }: DeleteDialogProps) {
       }
       onClose={onClose}
     >
-      <Paragraph tone="plain">It leaves the list and its quarantine data is removed for good.</Paragraph>
-      {held && <Paragraph tone="plain">{held}</Paragraph>}
+      <Paragraph>It leaves the list and its quarantine data is removed for good.</Paragraph>
+      {held && <Paragraph>{held}</Paragraph>}
       {boxes.length > 0 && (
         <div>
           {boxes.map((box) => (

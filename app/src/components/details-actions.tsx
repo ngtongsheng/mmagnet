@@ -1,9 +1,8 @@
 // The buttons at the bottom of the panel. A command that fails says why above them.
 
-import { Button, Stack } from "@ngtongsheng/design-system";
+import { Button, Paragraph, Stack } from "@ngtongsheng/design-system";
 import { useEffect, useRef, useState } from "react";
 import { type JobChoice, jobFiles, problemText, runJobCommand } from "../api.ts";
-import { Paragraph } from "../design/paragraph.tsx";
 import type { JobAction } from "../details-view.ts";
 
 interface DetailsActionsProps {
@@ -49,7 +48,7 @@ export function DetailsActions({ jobId, actions, secondary, onFiles, onDelete }:
     <Stack gap={8}>
       {error && (
         <div role="alert">
-          <Paragraph tone="plain">{error}</Paragraph>
+          <Paragraph>{error}</Paragraph>
         </div>
       )}
       <Stack direction="row" gap={8} wrap>

@@ -1,7 +1,7 @@
 // The VPN lock: "Off" and the adapters to choose from, Save, and the check of what outsiders see. Nothing is saved
 // before Save, and nobody is asked before Check.
 
-import { Button, Card, Dialog, Message, Stack } from "@ngtongsheng/design-system";
+import { Button, Card, Dialog, Message, Paragraph, Stack } from "@ngtongsheng/design-system";
 import { useEffect, useState } from "react";
 import {
   type Adapter,
@@ -13,7 +13,6 @@ import {
   vpnChoices,
 } from "../api.ts";
 import { plug, shield } from "../design/icon.tsx";
-import { Paragraph } from "../design/paragraph.tsx";
 import { PickRow } from "../design/pick-row.tsx";
 import { HarmQuestion } from "./harm-question.tsx";
 
@@ -91,7 +90,7 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
         onConfirm={() => save(null)}
         onClose={() => setAsking(false)}
       >
-        <Paragraph tone="plain">Downloads would go on over the normal connection and show your address.</Paragraph>
+        <Paragraph>Downloads would go on over the normal connection and show your address.</Paragraph>
       </HarmQuestion>
     );
   }
@@ -146,7 +145,7 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
         (report.tone === "plain" ? (
           <div role="status">
             <Card title={report.title}>
-              <Paragraph tone="plain">{report.text}</Paragraph>
+              <Paragraph>{report.text}</Paragraph>
             </Card>
           </div>
         ) : (

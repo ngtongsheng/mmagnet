@@ -1,7 +1,7 @@
 // Add: a magnet link or a .torrent file, the wait for its file list, and then the choice of files. A click outside the app
 // starts at the wait, or here with the reason if it was refused. Closing it drops whatever answer is still to come.
 
-import { Button, Dialog, Heading, Message, ProgressBar, Stack, TextField } from "@ngtongsheng/design-system";
+import { Button, Dialog, Heading, Message, Paragraph, ProgressBar, Stack, TextField } from "@ngtongsheng/design-system";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ageText } from "../age-text.ts";
 import {
@@ -15,7 +15,6 @@ import {
   type Suggestion,
   type WebPreview,
 } from "../api.ts";
-import { Paragraph } from "../design/paragraph.tsx";
 import { PickRow } from "../design/pick-row.tsx";
 import { downloadLabel } from "../file-choice.ts";
 import { onEnter } from "../on-enter.ts";

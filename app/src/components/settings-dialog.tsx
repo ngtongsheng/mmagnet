@@ -1,12 +1,11 @@
 // Settings: the limits, downloads at once, keeping the PC awake, and whether links and .torrent files open mmagnet.
 // Done saves what was changed, Escape saves nothing.
 
-import { Button, Dialog, Message, Stack, Stepper, Switch } from "@ngtongsheng/design-system";
+import { Button, Dialog, Message, Paragraph, SettingRow, Stack, Stepper, Switch } from "@ngtongsheng/design-system";
 import { useCallback, useEffect, useState } from "react";
 import { problemText, readSettings, type Settings, saveSettings } from "../api.ts";
-import { Paragraph } from "../design/paragraph.tsx";
-import { SettingRow } from "../design/setting-row.tsx";
 import { activeRules, downloadRules, downloadText, uploadRules, uploadText } from "../settings-values.ts";
+import "./settings-dialog.css";
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [settings, setSettings] = useState<Settings>();
@@ -68,32 +67,38 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       answers={<Button label="Done" onClick={done} disabled={busy} />}
     >
       <Stack gap={8}>
-        <SettingRow label="Download limit" fixed>
-          <Stepper
-            label="Download limit"
-            text={settings ? downloadText(download) : ""}
-            {...downloadRules(settings?.minDownloadLimitKbps ?? 1, download)}
-            onSend={({ kbps }) => setDownload(kbps)}
-            disabled={!settings || busy}
-          />
+        <SettingRow label="Download limit">
+          <div className="settings-stepper">
+            <Stepper
+              label="Download limit"
+              text={settings ? downloadText(download) : ""}
+              {...downloadRules(settings?.minDownloadLimitKbps ?? 1, download)}
+              onSend={({ kbps }) => setDownload(kbps)}
+              disabled={!settings || busy}
+            />
+          </div>
         </SettingRow>
-        <SettingRow label="Upload limit" fixed>
-          <Stepper
-            label="Upload limit"
-            text={settings ? uploadText(upload) : ""}
-            {...uploadRules(settings?.minUploadLimitKbps ?? 1, upload)}
-            onSend={setUpload}
-            disabled={!settings || busy}
-          />
+        <SettingRow label="Upload limit">
+          <div className="settings-stepper">
+            <Stepper
+              label="Upload limit"
+              text={settings ? uploadText(upload) : ""}
+              {...uploadRules(settings?.minUploadLimitKbps ?? 1, upload)}
+              onSend={setUpload}
+              disabled={!settings || busy}
+            />
+          </div>
         </SettingRow>
-        <SettingRow label="Downloads at once" fixed>
-          <Stepper
-            label="Downloads at once"
-            text={settings ? String(active) : ""}
-            {...activeRules(active)}
-            onSend={setActive}
-            disabled={!settings || busy}
-          />
+        <SettingRow label="Downloads at once">
+          <div className="settings-stepper">
+            <Stepper
+              label="Downloads at once"
+              text={settings ? String(active) : ""}
+              {...activeRules(active)}
+              onSend={setActive}
+              disabled={!settings || busy}
+            />
+          </div>
         </SettingRow>
         <SettingRow label={awakeLabel}>
           <Switch label={awakeLabel} on={awake} onFlip={() => setAwake(!awake)} disabled={!settings || busy} />

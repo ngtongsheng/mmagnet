@@ -1,0 +1,4 @@
+/* One width for the three numbers, since a stepper fills what it gets. */
+.settings-stepper {
+  width: var(--width-stepper);
+}

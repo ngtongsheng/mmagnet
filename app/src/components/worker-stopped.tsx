@@ -1,9 +1,8 @@
 // No background worker answers and none could be started: a dialog, and once that is closed, a bar. It is mounted while
 // that lasts, so the next time starts with the dialog again.
 
-import { Button, Dialog, Notice } from "@ngtongsheng/design-system";
+import { Button, Dialog, Notice, Paragraph } from "@ngtongsheng/design-system";
 import { useState } from "react";
-import { Paragraph } from "../design/paragraph.tsx";
 
 interface WorkerStoppedProps {
   /** A start is being tried. */
@@ -33,7 +32,7 @@ export function WorkerStopped({ starting, onStart }: WorkerStoppedProps) {
         </>
       }
     >
-      <Paragraph tone="plain">Your queue and data are safe.</Paragraph>
+      <Paragraph>Your queue and data are safe.</Paragraph>
     </Dialog>
   );
 }
