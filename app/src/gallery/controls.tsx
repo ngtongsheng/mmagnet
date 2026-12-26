@@ -1,10 +1,10 @@
 // Things that are pressed or set, in dialogs and lists.
 
-import { Switch } from "@ngtongsheng/design-system";
+import { Stepper, Switch } from "@ngtongsheng/design-system";
 import { FilterCard } from "../design/filter-card.tsx";
 import { JOB_TONES, TONE_ICON } from "../design/job-tone.ts";
 import { SettingRow } from "../design/setting-row.tsx";
-import { Stepper } from "../design/stepper.tsx";
+import { uploadRules, uploadText } from "../settings-values.ts";
 import { State, States } from "./state.tsx";
 
 const press = () => {};
@@ -22,29 +22,21 @@ export function SettingRowStates() {
           </State>
         )),
       )}
-    </States>
-  );
-}
-
-export function StepperStates() {
-  return (
-    <States ground="surface">
       {[
-        { name: "number", value: "3" },
-        { name: "with a unit", value: "100 KB/s" },
-        { name: "longest", value: "4294967295 KB/s" },
-        { name: "invalid", value: "15 KB/s", invalid: true },
-        { name: "disabled", value: "", disabled: true },
-      ].map(({ name, value, invalid, disabled }) => (
+        { name: "stepper", value: 100 },
+        { name: "stepper, longest that fits", value: 100_000 },
+        { name: "stepper, disabled", value: 100, disabled: true },
+      ].map(({ name, value, disabled }) => (
         <State key={name} name={name} width={348}>
-          <Stepper
-            label="Upload limit"
-            value={value}
-            invalid={invalid}
-            disabled={disabled}
-            onChange={press}
-            onStep={press}
-          />
+          <SettingRow label="Downloads at once" fixed>
+            <Stepper
+              label={name}
+              text={uploadText(value)}
+              {...uploadRules(16, value)}
+              onSend={press}
+              disabled={disabled}
+            />
+          </SettingRow>
         </State>
       ))}
     </States>

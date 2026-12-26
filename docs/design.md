@@ -32,8 +32,9 @@ values over them in `app/src/design/tokens.css`. The library is light only, so t
 | `--ink-placeholder` | as `--ink-soft` |
 | `--scrim` | black at 55% |
 
-Magnet also has `--opacity-off` (a faded control of its own) and
-`--width-panel` (the chosen job: at most 380, narrower in a small window).
+Magnet also has `--opacity-off` (a faded control of its own),
+`--width-panel` (the chosen job: at most 380, narrower in a small window) and `--width-stepper` (the numbers in
+Settings).
 
 A job's tone is `downloading`, `checking`, `held`, `done` or `idle`. `job-tone.ts` gives its icon and the card's hue,
 `job-tone.css` the colour of a mark; `idle` is the grey of a track.
@@ -56,8 +57,7 @@ every state, light beside dark.
 | Over the window while a file is dragged onto it | `DropArea` | `title`, `name`, `inPlace` (fills its container, for the gallery) |
 | One of a list to choose | `PickRow` | `icon`, `name`, `text`, `selected`, `tone` of the mark: done, idle, else blue; `onPick` |
 | A file or a choice to tick | `TickRow` | `name`, `badge` (warning), `note`, `text` (a file's size), `on`, `onFlip` |
-| A number of a setting | `Stepper` | `label`, `value` as text, `invalid`, `disabled`, `onChange`, `onStep`, `onLeave` |
-| A setting and its control | `SettingRow` | `label`, the control |
+| A setting and its control | `SettingRow` | `label`, the control, `fixed` |
 | The card beside the tray icon | `Panel` | `title`, `aside` (a figure), `children`, `actions` (the main one first) |
 | A running download in little room | `TransferRow` | `name`, `time`, `progress` 0 to 1 |
 

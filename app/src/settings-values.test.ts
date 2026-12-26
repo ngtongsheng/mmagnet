@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { downloadText, readDownload, readNumber, stepActive, stepDownload, stepUpload } from "./settings-values.ts";
+import {
+  activeRules,
+  downloadRules,
+  downloadText,
+  readDownload,
+  readNumber,
+  stepActive,
+  stepDownload,
+  stepUpload,
+  uploadRules,
+} from "./settings-values.ts";
 
 describe("the upload limit", () => {
   it("steps by 10 up to 100 and by 50 above", () => {
@@ -51,5 +61,39 @@ describe("downloads at once", () => {
     expect(stepActive(3, 1)).toBe(4);
     expect(stepActive(1, -1)).toBe(1);
     expect(readNumber("0", 1)).toBeUndefined();
+  });
+});
+
+describe("what a stepper reads and steps to", () => {
+  const download = downloadRules(16, 500);
+  const upload = uploadRules(16, 200);
+  const active = activeRules(3);
+  const most = "4294967295";
+
+  it("reaches no download limit by minus", () => {
+    expect(download.step("100 KB/s", -1)).toEqual({ kbps: null });
+  });
+
+  it("has nothing that way at an end", () => {
+    expect(download.step("None", -1)).toBeNull();
+    expect(upload.step("16 KB/s", -1)).toBeNull();
+    expect(active.step("1", -1)).toBeNull();
+    expect([download.step(most, 1), upload.step(most, 1), active.step(most, 1)]).toEqual([null, null, null]);
+  });
+
+  it("reads empty and none as no download limit", () => {
+    for (const typed of ["", "none"]) expect(download.read(typed)).toEqual({ ok: true, value: { kbps: null } });
+  });
+
+  it("names the smallest number for one below it", () => {
+    expect(download.read("15")).toEqual({ ok: false, error: "The download limit is None or a number from 16 KB/s." });
+    expect(upload.read("5")).toEqual({ ok: false, error: "The upload limit is a number from 16 KB/s." });
+    expect(active.read("0")).toEqual({ ok: false, error: "Downloads at once is a number from 1." });
+  });
+
+  it("steps from the set value when the text cannot be read", () => {
+    expect(download.step("fast", 1)).toEqual({ kbps: 1000 });
+    expect(upload.step("5", -1)).toBe(150);
+    expect(active.step("", 1)).toBe(4);
   });
 });
