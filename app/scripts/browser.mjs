@@ -88,6 +88,9 @@ export async function startBrowser() {
       "--force-color-profile=srgb",
       "--hide-scrollbars",
       "--mute-audio",
+      // Edge lists its tabs in Task View, headless ones too, and Explorer keeps an entry when the browser ends before
+      // the entry is removed. Other browsers ignore the name.
+      "--disable-features=msWindowTabManagerPublic",
       "about:blank",
     ],
     { stdio: "ignore" },
