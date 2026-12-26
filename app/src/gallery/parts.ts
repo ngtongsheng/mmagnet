@@ -4,9 +4,7 @@ import type { ComponentType } from "react";
 import {
   DropAreaStates,
   EmptyAreaStates,
-  FigureStates,
   FileListStates,
-  HeadingStates,
   PanelStates,
   ParagraphStates,
   StatusLineStates,
@@ -16,12 +14,10 @@ import { PickRowStates, TickRowStates } from "./fields.tsx";
 import { CheckpointStates, JobRowStates, SpeedCurveStates, StateIconStates, TransferRowStates } from "./jobs.tsx";
 
 export const PARTS = {
-  Heading: HeadingStates,
   Paragraph: ParagraphStates,
   StateIcon: StateIconStates,
   FilterCard: FilterCardStates,
   JobRow: JobRowStates,
-  Figure: FigureStates,
   SpeedCurve: SpeedCurveStates,
   Checkpoint: CheckpointStates,
   FileList: FileListStates,

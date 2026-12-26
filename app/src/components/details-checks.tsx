@@ -1,11 +1,10 @@
 // The checks of the job's files, and the files that are in Downloads.
 
-import { Button, Stack } from "@ngtongsheng/design-system";
+import { Button, Heading, Stack } from "@ngtongsheng/design-system";
 import type { Job } from "../api.ts";
 import { type CheckBlock, checkBlocks } from "../checkpoint.ts";
 import { Checkpoint } from "../design/checkpoint.tsx";
 import { FileList } from "../design/file-list.tsx";
-import { Heading } from "../design/heading.tsx";
 import { Paragraph } from "../design/paragraph.tsx";
 import { deliveredFiles, releaseWarning } from "../details-view.ts";
 import { formatSize } from "../job-view.ts";
@@ -43,14 +42,18 @@ function Delivered({ job }: { job: Job }) {
   if (job.state !== "held") {
     return (
       <Stack gap={8}>
-        <Heading level="section">Files</Heading>
+        <Heading level={3} size="body">
+          Files
+        </Heading>
         {list}
       </Stack>
     );
   }
   return (
     <Stack gap={8}>
-      <Heading level="section">In Downloads</Heading>
+      <Heading level={3} size="body">
+        In Downloads
+      </Heading>
       {list}
     </Stack>
   );
@@ -88,10 +91,14 @@ export function DetailsChecks({ job, title, secondary, onRelease, onDeleteFile }
       {checkBlocks(job).map((block) => (
         <Stack gap={8} key={block.file ?? "job"}>
           {block.held ? (
-            <Heading level="section">{block.file ?? ""}</Heading>
+            <Heading level={3} size="body">
+              {block.file ?? ""}
+            </Heading>
           ) : (
             <>
-              <Heading level="section">{title}</Heading>
+              <Heading level={3} size="body">
+                {title}
+              </Heading>
               {block.file && <Paragraph tone="plain">{block.file}</Paragraph>}
             </>
           )}

@@ -1,10 +1,8 @@
 // The chosen job: what it is, what happens to it, and what can be done with it. The middle scrolls; the name and the
 // buttons stay in view.
 
-import { Block, Card, ScrollArea, Stack } from "@ngtongsheng/design-system";
+import { Block, Card, Figure, Heading, ScrollArea, Stack } from "@ngtongsheng/design-system";
 import type { Job, JobChoice } from "../api.ts";
-import { Figure } from "../design/figure.tsx";
-import { Heading } from "../design/heading.tsx";
 import { TONE_HUE } from "../design/job-tone.ts";
 import { Paragraph } from "../design/paragraph.tsx";
 import { SpeedCurve } from "../design/speed-curve.tsx";
@@ -34,7 +32,7 @@ export function Details({ job, speeds, onFiles, onDelete, onRelease, onDeleteFil
   return (
     <Card hue={hue} gap={16} className="details">
       <Stack gap={8}>
-        <Heading level="title">{view.name}</Heading>
+        <Heading level={2}>{view.name}</Heading>
         {view.summary && <span>{view.summary}</span>}
       </Stack>
       <ScrollArea className="details-body">
@@ -52,7 +50,9 @@ export function Details({ job, speeds, onFiles, onDelete, onRelease, onDeleteFil
             view.status && <Paragraph tone="plain">{view.status.sentence}</Paragraph>
           ) : (
             <Block>
-              <Heading level="section">{view.status.title}</Heading>
+              <Heading level={3} size="body">
+                {view.status.title}
+              </Heading>
               <Paragraph tone="plain">{view.status.sentence}</Paragraph>
             </Block>
           )}

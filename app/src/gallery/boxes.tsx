@@ -3,9 +3,7 @@
 import { Button, Card } from "@ngtongsheng/design-system";
 import { DropArea } from "../design/drop-area.tsx";
 import { EmptyArea } from "../design/empty-area.tsx";
-import { Figure } from "../design/figure.tsx";
 import { FileList } from "../design/file-list.tsx";
-import { Heading } from "../design/heading.tsx";
 import { JOB_TONES, TONE_HUE } from "../design/job-tone.ts";
 import { Panel } from "../design/panel.tsx";
 import { Paragraph } from "../design/paragraph.tsx";
@@ -32,25 +30,6 @@ export function PanelStates() {
   );
 }
 
-export function HeadingStates() {
-  return (
-    <States ground="surface">
-      <State name="page">
-        <Heading level="page">Magnet</Heading>
-      </State>
-      <State name="title" width={340}>
-        <Heading level="title">ubuntu-26.10-desktop-amd64.iso</Heading>
-      </State>
-      <State name="title, long name" width={340}>
-        <Heading level="title">{LONG}</Heading>
-      </State>
-      <State name="section">
-        <Heading level="section">Checkpoint</Heading>
-      </State>
-    </States>
-  );
-}
-
 export function ParagraphStates() {
   return (
     <States ground="surface">
@@ -68,30 +47,6 @@ export function ParagraphStates() {
         </State>
       ))}
     </States>
-  );
-}
-
-export function FigureStates() {
-  return (
-    <>
-      <States ground="surface">
-        <State name="speed">
-          <Figure text="11.4" unit="MB/s" />
-        </State>
-        <State name="part done">
-          <Figure text="71" unit="%" />
-        </State>
-      </States>
-      <States>
-        {JOB_TONES.map((tone) => (
-          <State key={tone} name={tone} width={180}>
-            <Card hue={TONE_HUE[tone]}>
-              <Figure text="0" unit="MB/s" />
-            </Card>
-          </State>
-        ))}
-      </States>
-    </>
   );
 }
 
