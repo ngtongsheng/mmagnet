@@ -46,7 +46,7 @@ every state, light beside dark.
 | Job | Part | Main props |
 |---|---|---|
 | A sentence that wraps | `Paragraph` | `tone`: plain, soft |
-| A job's state as a square | `StateIcon` | `tone`; `icon`: list while waiting, close when over |
+| A job's state as a square | `StateIcon` | `tone`; `icon`: list while waiting for a slot, close when over; a job waiting for the VPN is drawn like a paused one |
 | Filter over the list | `FilterCard` | `label`, `count`, `tone` (idle is the white card for All), `icon`, `on`, `onPick` |
 | A job in the list | `JobRow` | `name`, `tone`, `icon`, `text`, `strong`, `time`, `progress`, `selected`, `onPick` |
 | Speed of the last five minutes | `SpeedCurve` | `samples` (bytes per second, oldest first) |
