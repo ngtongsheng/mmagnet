@@ -581,3 +581,17 @@ Why: one part for one job, and the same typing rules as in my other apps.
 
 Why: my apps' icons follow one logo system, and Windows takes a notification's icon from a picture file, not from the
 program.
+
+## 2026-12-26 · current design library, window size and releases
+- Magnet takes the design library's `v0.6.0`. Its own empty area, paragraph and setting row are gone, and the
+  library's are used.
+- The bar shows the app's icon.
+- The main window is never smaller than 1080 x 700.
+- The bar of a paused or waiting job is grey.
+- A click outside closes a question and "Downloads are on hold". A dialog that holds a choice, typed text or a running
+  wait stays open.
+- A release is a tag and a GitHub release with notes, and no program files.
+
+Why: one part for one job and the same look as my other apps; the list and the panel need that room; a job that stands
+still has no colour; a stray click must not lose a link or a file choice; the program is built and installed on this
+computer, and `debt.md` has an open point before it is offered as a download.

@@ -18,6 +18,8 @@ How Magnet's own parts are written is in [app-standard.md](app-standard.md).
 - Light and dark follow Windows. There is no switch.
 - A long name ends in an ellipsis in a list and wraps in the panel. Names are from strangers: plain text only.
 - What cannot act is greyed, not hidden.
+- A click outside closes a question and "Downloads are on hold", where closing is the safe answer. A dialog that holds
+  a choice, typed text or a running wait stays open.
 
 ## Tokens
 The library's [tokens](https://github.com/ngtongsheng/design-system/blob/main/src/tokens/tokens.css), and Magnet's own
@@ -30,6 +32,7 @@ values over them in `app/src/design/tokens.css`. The library is light only, so t
 | `--ink`, `--ink-soft`, `--ink-disabled`, `--ink-pressed`, `--on-ink` | `#eef3f0`, `#a3b2ac`, `#6f7c77`, `#ffffff`, `#16211e` |
 | `--neutral`, `--track`, `--track-off` | `#28322e`, `#34403b`, `#4a5752` |
 | `--ink-placeholder` | as `--ink-soft` |
+| `--neutral-mark` | `#8b9691` |
 | `--scrim` | black at 55% |
 
 Magnet also has `--opacity-off` (a faded control of its own),
@@ -37,7 +40,8 @@ Magnet also has `--opacity-off` (a faded control of its own),
 Settings).
 
 A job's tone is `downloading`, `checking`, `held`, `done` or `idle`. `job-tone.ts` gives its icon and the card's hue,
-`job-tone.css` the colour of a mark; `idle` is the grey of a track.
+`job-tone.css` the colour of a mark; `idle` is the grey of a track, and the bar of such
+a job is `--neutral-mark`.
 
 ## Parts
 Only the parts that the library does not have, in `app/src/design/`. Every one is in the gallery (`app/gallery.html`) in
@@ -45,7 +49,6 @@ every state, light beside dark.
 
 | Job | Part | Main props |
 |---|---|---|
-| A sentence that wraps | `Paragraph` | `tone`: plain, soft |
 | A job's state as a square | `StateIcon` | `tone`; `icon`: list while waiting for a slot, close when over; a job waiting for the VPN is drawn like a paused one |
 | Filter over the list | `FilterCard` | `label`, `count`, `tone` (idle is the white card for All), `icon`, `on`, `onPick` |
 | A job in the list | `JobRow` | `name`, `tone`, `icon`, `text`, `strong`, `time`, `progress`, `selected`, `onPick` |
@@ -53,11 +56,9 @@ every state, light beside dark.
 | The gate's checks | `Checkpoint` | `steps`: `name`, `state` (open, running, passed, failed), `word` |
 | Files with sizes | `FileList` | `files`: `name` (unique in a job), `size` as text |
 | State of the VPN lock | `StatusLine` | `tone`: connected, disconnected, off; `text` |
-| The list with nothing in it | `EmptyArea` | `label`, `title`, `hint`, `onClick` (a click anywhere) |
 | Over the window while a file is dragged onto it | `DropArea` | `title`, `name`, `inPlace` (fills its container, for the gallery) |
 | One of a list to choose | `PickRow` | `icon`, `name`, `text`, `selected`, `tone` of the mark: done, idle, else blue; `onPick` |
 | A file or a choice to tick | `TickRow` | `name`, `badge` (warning), `note`, `text` (a file's size), `on`, `onFlip` |
-| A setting and its control | `SettingRow` | `label`, the control, `fixed` |
 | The card beside the tray icon | `Panel` | `title`, `aside` (a figure), `children`, `actions` (the main one first) |
 | A running download in little room | `TransferRow` | `name`, `time`, `progress` 0 to 1 |
 

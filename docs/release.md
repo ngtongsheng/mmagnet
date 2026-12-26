@@ -1,6 +1,6 @@
 # Release
 
-No release is planned and nothing is published. These steps are for when the owner asks for one.
+A release is made when the owner asks for one. It is a tag and a GitHub release with notes and no program files.
 
 ## Commands
 Run them in this order. Stop at the first one that fails.
@@ -12,6 +12,7 @@ Run them in this order. Stop at the first one that fails.
 4. Smoke test: `bash scripts/smoke.sh`.
 5. Manual list below, when the change touches one of its checks.
 6. Tag: merge `dev` into `main`, push, then `git tag -a v1.2.3 -m "v1.2.3" origin/main` and `git push origin v1.2.3`.
+   Then publish the notes, with no files: `gh release create v1.2.3 --verify-tag --title v1.2.3 --notes-file <file>`.
 7. Install: nothing is built for others. `bash scripts/install.sh` installs the tagged version on this computer.
 
 A pushed tag is never moved or reused; a fix gets the next patch version.
