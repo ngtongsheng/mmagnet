@@ -57,18 +57,25 @@ impl Notifier {
 
 #[cfg(windows)]
 pub(super) mod toast {
+    use std::path::Path;
     use std::process::Command;
 
     use anyhow::Context;
     use tauri_winrt_notification::Toast;
 
     use super::{Notification, PathBuf, TO_DECIDE};
-    use crate::registry::{failure, reg};
+    use crate::registry::set_value;
 
     /// Our own, so Windows can turn these notifications off.
     const APP_ID: &str = "mmagnet";
     /// Who Windows says they are from.
     const SENDER: &str = "Magnet";
+
+    /// The picture Windows shows with a notification: the one the install puts beside the app at `app`.
+    pub(in crate::worker) fn picture_beside(app: &Path) -> Option<PathBuf> {
+        let picture = app.with_extension("png");
+        picture.is_file().then_some(picture)
+    }
 
     /// What a click on a notification starts: a program and its arguments.
     pub(in crate::worker) type Click = (PathBuf, [String; 2]);
@@ -95,7 +102,8 @@ pub(super) mod toast {
         notification: &Notification,
         app: Option<PathBuf>,
     ) -> anyhow::Result<()> {
-        register().context("cannot register mmagnet for notifications")?;
+        let picture = app.as_deref().and_then(picture_beside);
+        register(picture.as_deref()).context("cannot register mmagnet for notifications")?;
         let (lines, click) = on_screen(notification, app);
         let mut toast = Toast::new(APP_ID).title(&notification.title);
         let mut lines = lines.iter();
@@ -117,23 +125,14 @@ pub(super) mod toast {
     }
 
     /// Windows drops the notifications of an unknown app id without a word.
-    fn register() -> std::io::Result<()> {
+    fn register(picture: Option<&Path>) -> std::io::Result<()> {
         let key = format!(r"HKCU\Software\Classes\AppUserModelId\{APP_ID}");
-        let output = reg(&[
-            "add",
-            &key,
-            "/v",
-            "DisplayName",
-            "/t",
-            "REG_SZ",
-            "/d",
-            SENDER,
-            "/f",
-        ])?;
-        if output.status.success() {
-            return Ok(());
+        set_value(&key, Some("DisplayName"), SENDER)?;
+        // A path that is not Unicode cannot be handed to reg.exe: the notification then has no picture.
+        if let Some(picture) = picture.and_then(Path::to_str) {
+            set_value(&key, Some("IconUri"), picture)?;
         }
-        Err(failure("reg.exe", &output))
+        Ok(())
     }
 }
 

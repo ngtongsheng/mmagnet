@@ -83,6 +83,8 @@ foreach ($program in $command, $app) {
     if (-not (Test-Path -LiteralPath $program.Built)) { throw "not built: $($program.Built)" }
 }
 foreach ($program in $command, $app) { Install-Program $program.Built $program.Installed }
+# The picture of Magnet's notifications: Windows takes a file for it, not the icon of the program.
+Copy-Item -LiteralPath (Join-Path $repository 'app/src-tauri/icons/icon.png') (Join-Path $AppDir 'Magnet.png') -Force
 
 New-Item -ItemType Directory -Force $ShortcutDir | Out-Null
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $ShortcutDir 'Magnet.lnk'))

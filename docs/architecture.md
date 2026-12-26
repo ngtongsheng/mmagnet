@@ -63,7 +63,7 @@ Shortcuts: [debt](debt.md). Format of downloads handed over by another install: 
 | `scripts/audit.sh` | `pnpm audit` and `cargo deny check` of the whole workspace; CI runs it |
 | `scripts/smoke.sh` | builds as users get it and runs once in a temporary `MMAGNET_HOME`; a release needs it to pass |
 | `scripts/install.sh` | installs this checkout for this user and gives the agent skill to the agents on the machine; on Windows through `install.ps1` |
-| `scripts/install.ps1` | builds command and app and installs both for this user, with the Start menu entry; running programs are renamed aside, never stopped |
+| `scripts/install.ps1` | builds command and app and installs both for this user, with the Start menu entry and `Magnet.png`, the picture of the notifications; running programs are renamed aside, never stopped |
 | `scripts/benchmark.ps1` | speed, memory and CPU time against an unpacked, never installed qBittorrent, loopback only; its mmagnet side is `tests/speed.rs` |
 | `scripts/benchmark-swarm.ps1` | download time against qBittorrent on real, legal torrents; its mmagnet side is `tests/speed/swarm.rs` |
 | `scripts/benchmark-common.ps1` | what both benchmark scripts share: fetching, running and removing qBittorrent |
@@ -90,6 +90,6 @@ notifications, and its app is a program of its own. It does not move the registr
 `mmagnet autostart` still change the user's own.
 
 Outside these folders mmagnet writes per-user registry entries for [magnet links and .torrent
-files](usage.md#magnet-links-and-torrent-files), the logon entry and the name its notifications show. The install puts
-the command in cargo's `bin` folder, the app in `%LOCALAPPDATA%\Programs\Magnet` with a Start menu entry, and the
-agent skill in `~/.claude/skills` and `~/.agents/skills` where those agents exist.
+files](usage.md#magnet-links-and-torrent-files), the logon entry and the name and icon its notifications show. The
+install puts the command in cargo's `bin` folder, the app in `%LOCALAPPDATA%\Programs\Magnet` with `Magnet.png` and a
+Start menu entry, and the agent skill in `~/.claude/skills` and `~/.agents/skills` where those agents exist.

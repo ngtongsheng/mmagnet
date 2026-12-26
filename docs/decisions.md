@@ -572,3 +572,12 @@ Why: one set of parts gives my apps one look, and a fix in a part reaches all of
 - A bad number in Settings is dropped when the field is left.
 
 Why: one part for one job, and the same typing rules as in my other apps.
+
+## 2026-12-26 · the icon follows the shared logo system
+- Magnet's icon is the drawing "Arrow". `app/src-tauri/icons/icon.svg` is the source; `icon.ico` and `icon.png` beside
+  it come from `tauri icon`.
+- Notifications get it from a file: the install puts `icon.png` as `Magnet.png` beside `Magnet.exe`, and the worker
+  names that path as `IconUri` in the registry.
+
+Why: my apps' icons follow one logo system, and Windows takes a notification's icon from a picture file, not from the
+program.

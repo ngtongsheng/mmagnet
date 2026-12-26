@@ -346,6 +346,24 @@ fn only_the_installed_app_makes_a_notification_clickable() {
 
 #[cfg(windows)]
 #[test]
+fn the_picture_is_the_one_beside_the_app() {
+    use crate::worker::notify::toast::picture_beside;
+
+    let folder = tempfile::tempdir().expect("temp dir");
+    let app = folder.path().join("Magnet.exe");
+    assert_eq!(picture_beside(&app), None);
+
+    let picture = folder.path().join("Magnet.png");
+    fs::create_dir(&picture).expect("folder");
+    assert_eq!(picture_beside(&app), None);
+
+    fs::remove_dir(&picture).expect("remove");
+    fs::write(&picture, "").expect("file");
+    assert_eq!(picture_beside(&app), Some(picture));
+}
+
+#[cfg(windows)]
+#[test]
 #[ignore = "shows a real notification and writes mmagnet's app id into the registry"]
 fn a_real_notification_is_shown() {
     let test = notification(
@@ -353,5 +371,5 @@ fn a_real_notification_is_shown() {
         "mmagnet test",
         &["<b>a & b</b>", "sent by a test"],
     );
-    crate::worker::notify::toast::show(&test, None).expect("shown");
+    crate::worker::notify::toast::show(&test, crate::desktop_app::installed()).expect("shown");
 }

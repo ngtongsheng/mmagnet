@@ -208,5 +208,6 @@ The background worker shows a Windows notification when a job is done, holds fil
 full disk pauses it, and when the VPN lock stops downloads (at most once in 5 minutes). With Magnet installed, a click
 on a notification about a download opens Magnet on that download, never a file. That works while the background worker
 that sent it still runs, which it does as long as Magnet is in the tray; a later click in the notification centre does
-nothing. To turn notifications off, use Windows Settings, System, Notifications, Magnet. Before the first one, the
-worker writes that name under `HKCU\Software\Classes\AppUserModelId\mmagnet`.
+nothing. To turn notifications off, use Windows Settings, System, Notifications, Magnet. Before each one, the worker
+writes that name under `HKCU\Software\Classes\AppUserModelId\mmagnet`, and with Magnet installed also its icon: the
+path of `Magnet.png` beside `Magnet.exe`.

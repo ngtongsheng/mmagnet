@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <title>Magnet</title>
-  <rect width="1024" height="1024" rx="284" fill="#a9c6f5"/>
-  <g transform="translate(256 256) scale(21.3333)" fill="none" stroke="#16211e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><title>Magnet</title><rect width="1024" height="1024" rx="224" fill="#16211e"/><rect x="192" y="424" width="640" height="176" rx="88" transform="rotate(90 512 512)" fill="#a9c6f5"/><rect x="143.95122676472099" y="540" width="504.09754647055803" height="176" rx="88" transform="rotate(45 396 628)" fill="#a9c6f5"/><rect x="375.951226764721" y="540" width="504.09754647055803" height="176" rx="88" transform="rotate(135 628 628)" fill="#a9c6f5"/></svg>
