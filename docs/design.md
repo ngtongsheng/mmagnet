@@ -33,7 +33,7 @@ values over them in `app/src/design/tokens.css`. The library is light only, so t
 | `--scrim` | black at 55% |
 
 Magnet also has `--opacity-off` (a faded control of its own),
-`--width-panel` (the chosen job: at most 380, narrower in a small window) and `--width-stepper` (the numbers in
+`--width-panel` (the chosen job: 380px, the same in every window size) and `--width-stepper` (the numbers in
 Settings).
 
 A job's tone is `downloading`, `checking`, `held`, `done` or `idle`. `job-tone.ts` gives its icon and the card's hue,
