@@ -3,7 +3,7 @@
 import type { ComponentType } from "react";
 import { DropAreaStates, FileListStates, PanelStates, StatusLineStates } from "./boxes.tsx";
 import { FilterCardStates } from "./controls.tsx";
-import { PickRowStates, TickRowStates } from "./fields.tsx";
+import { PickRowStates, ReviewRowStates, TickRowStates } from "./fields.tsx";
 import { CheckpointStates, JobRowStates, SpeedCurveStates, StateIconStates, TransferRowStates } from "./jobs.tsx";
 
 export const PARTS = {
@@ -17,6 +17,7 @@ export const PARTS = {
   DropArea: DropAreaStates,
   PickRow: PickRowStates,
   TickRow: TickRowStates,
+  ReviewRow: ReviewRowStates,
   Panel: PanelStates,
   TransferRow: TransferRowStates,
 } satisfies Record<string, ComponentType>;

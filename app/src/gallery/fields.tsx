@@ -2,6 +2,7 @@
 
 import { plug, shield } from "../design/icon.tsx";
 import { PickRow } from "../design/pick-row.tsx";
+import { ReviewRow } from "../design/review-row.tsx";
 import { TickRow } from "../design/tick-row.tsx";
 import { State, States } from "./state.tsx";
 
@@ -79,6 +80,53 @@ export function TickRowStates() {
       ))}
       <State name="a choice in words, long" width={340}>
         <TickRow name={`Also move ${LONG} to the Recycle Bin`} on onFlip={press} />
+      </State>
+    </States>
+  );
+}
+
+export function ReviewRowStates() {
+  const tag = (text: string) => ({ kind: "tag" as const, text });
+  const words = (text: string) => ({ kind: "words" as const, text });
+  return (
+    <States ground="surface">
+      <State name="on" width={570}>
+        <ReviewRow name="Cosmos Laundromat" size="5.9 GB" on onFlip={press} onOpen={press} />
+      </State>
+      <State name="on, not all files" width={570}>
+        <ReviewRow
+          name="Sintel (2010) 4K"
+          note={words("2 of 4 files")}
+          size="8.2 GB"
+          on
+          onFlip={press}
+          onOpen={press}
+        />
+      </State>
+      <State name="waiting" width={570}>
+        <ReviewRow name="Magnet link 88594aaa" note={words("Getting the list")} on onFlip={press} />
+      </State>
+      <State name="a repeat" width={570}>
+        <ReviewRow
+          name="Tears of Steel"
+          note={tag("Already downloaded")}
+          size="6.3 GB"
+          on={false}
+          onFlip={press}
+          onOpen={press}
+        />
+      </State>
+      <State name="locked" width={570}>
+        <ReviewRow name="Big Buck Bunny" note={tag("In the list")} size="696 MB" on={false} locked onFlip={press} />
+      </State>
+      <State name="failed, long name" width={570}>
+        <ReviewRow
+          name={LONG}
+          note={{ kind: "problem", text: "No peer sent the file list within 60 seconds." }}
+          on={false}
+          locked
+          onFlip={press}
+        />
       </State>
     </States>
   );

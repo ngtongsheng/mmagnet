@@ -39,12 +39,15 @@ export const pickedFiles = (files: OfferedFile[], ticked: ReadonlySet<number>): 
 
 export const totalSize = (files: OfferedFile[]): number => files.reduce((sum, file) => sum + file.size, 0);
 
+/** "412 GB free" */
+export const freeText = (bytes: number): string => `${formatSize(bytes).replace(".0 GB", " GB")} free`;
+
 /** "691 MB of 696 MB, 412 GB free" */
 export function choiceSummary(files: OfferedFile[], ticked: ReadonlySet<number>, freeBytes: number | null): string {
   const picked = totalSize(files.filter((file) => ticked.has(file.index)));
   const sum = `${formatSize(picked)} of ${formatSize(totalSize(files))}`;
   if (freeBytes === null) return sum;
-  return `${sum}, ${formatSize(freeBytes).replace(".0 GB", " GB")} free`;
+  return `${sum}, ${freeText(freeBytes)}`;
 }
 
 export const downloadLabel = (count: number): string => `Download ${count} ${count === 1 ? "file" : "files"}`;

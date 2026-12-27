@@ -1,29 +1,29 @@
 // Add: a magnet link or a .torrent file, the wait for its file list, and then the choice of files, or the question about a
-// repeat. A click outside the app starts at the wait, or here with the reason if it was refused. Closing it drops whatever
+// repeat. Several torrents go to the review. A click outside the app starts at the wait, or here with the reason if it was refused. Closing it drops whatever
 // answer is still to come.
 
 import { Button, Dialog, Heading, Message, Paragraph, ProgressBar, Stack, TextField } from "@ngtongsheng/design-system";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ageText } from "../age-text.ts";
 import {
+  type AnyPreview,
   addJob,
   type Choice,
   type Click,
   listSuggestions,
   openPreview,
-  type Preview,
+  pasteText,
   problemText,
-  type RepeatPreview,
   type Suggestion,
-  type WebPreview,
 } from "../api.ts";
-import { PickRow } from "../design/pick-row.tsx";
+import { TickRow } from "../design/tick-row.tsx";
 import { downloadLabel } from "../file-choice.ts";
 import { onEnter } from "../on-enter.ts";
 import { usePaste } from "../use-paste.ts";
 import { webLink } from "../web-link.ts";
 import { FilesDialog } from "./files-dialog.tsx";
 import { RepeatDialog } from "./repeat-dialog.tsx";
+import { ReviewDialog } from "./review-dialog.tsx";
 import { WebDialog } from "./web-dialog.tsx";
 
 /** A magnet link or an info hash. Only their lists take a while: peers have to send them. */
@@ -44,11 +44,12 @@ interface AddDialogProps {
 export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDialogProps) {
   const [typed, setTyped] = useState("");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-  const [chosen, setChosen] = useState<string>();
+  // Missing until the user ticks or unticks one: the newest is ticked at first.
+  const [ticks, setTicks] = useState<ReadonlySet<string>>();
   const [busy, setBusy] = useState(false);
   const opensClick = clicked !== undefined && clicked.refused === null;
   const [waitingSince, setWaitingSince] = useState(() => (opensClick ? Date.now() : undefined));
-  const [preview, setPreview] = useState<Preview | WebPreview | RepeatPreview>();
+  const [preview, setPreview] = useState<AnyPreview>();
   const [error, setError] = useState(clicked?.refused ?? undefined);
   // The web link that is asked for now. The field may hold another text than the pasted link.
   const [web, setWeb] = useState(opensClick ? link : undefined);
@@ -57,13 +58,27 @@ export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDial
     listSuggestions().then(setSuggestions, (reason) => setError((before) => before ?? problemText(reason)));
   }, []);
 
-  // The field, else the chosen suggestion.
-  const chosenName = chosen ?? suggestions[0]?.name;
+  // The field, else the ticked suggestions.
+  const ticked = suggestions
+    .filter(({ name }, index) => (ticks ? ticks.has(name) : index === 0))
+    .map(({ name }) => name);
+  const [only] = ticked;
   const next: Choice | undefined = typed.trim()
     ? { typed }
-    : chosenName === undefined
-      ? undefined
-      : { suggestion: chosenName };
+    : ticked.length > 1
+      ? { suggestions: ticked }
+      : only === undefined
+        ? undefined
+        : { suggestion: only };
+  const flipTick = (name: string) =>
+    setTicks(new Set(ticked.includes(name) ? ticked.filter((one) => one !== name) : [...ticked, name]));
+
+  // The field keeps one line, so several lines go the way of a paste outside it.
+  const pasteLines = (text: string) =>
+    pasteText(text).then(
+      (click) => click && onPasted(click),
+      (reason) => setError(problemText(reason)),
+    );
 
   // What was asked for last: the wait after "Download again" is about the same torrent.
   const asked = useRef<Choice>(undefined);
@@ -77,8 +92,7 @@ export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDial
     try {
       // Null: the file dialog was closed.
       const answer = await openPreview(choice);
-      if (answer && "kind" in answer && answer.kind === "several") setError("Add one torrent at a time.");
-      else if (answer) setPreview(answer);
+      if (answer) setPreview(answer);
     } catch (reason) {
       setError(problemText(reason));
     }
@@ -111,6 +125,9 @@ export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDial
       />
     );
   }
+  if (preview && "kind" in preview && preview.kind === "several") {
+    return <ReviewDialog key={preview.token} found={preview} onAdded={onAdded} onClose={onClose} />;
+  }
   if (preview && "kind" in preview) {
     return <WebDialog link={web ?? ""} found={preview} onAdded={onAdded} onClose={onClose} />;
   }
@@ -142,8 +159,9 @@ export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDial
       typed={typed}
       onType={setTyped}
       suggestions={suggestions}
-      chosenName={chosenName}
-      onChoose={setChosen}
+      ticked={ticked}
+      onTick={flipTick}
+      onPasteLines={pasteLines}
       busy={busy}
       error={error}
       onBrowse={() => open({ browse: null })}
@@ -157,8 +175,10 @@ interface AddFormProps {
   typed: string;
   onType: (typed: string) => void;
   suggestions: Suggestion[];
-  chosenName: string | undefined;
-  onChoose: (name: string) => void;
+  ticked: string[];
+  onTick: (name: string) => void;
+  /** More than one line pasted into the field. */
+  onPasteLines: (text: string) => void;
   busy: boolean;
   error: string | undefined;
   onBrowse: () => void;
@@ -169,7 +189,7 @@ interface AddFormProps {
 
 /** Its own component, so that the focus moves to the link each time this dialog opens. */
 function AddForm(props: AddFormProps) {
-  const { typed, onType, suggestions, chosenName, onChoose, busy, error, onBrowse, onNext, onClose } = props;
+  const { typed, onType, suggestions, ticked, onTick, onPasteLines, busy, error, onBrowse, onNext, onClose } = props;
   const field = useRef<HTMLInputElement>(null);
   // After the dialog's own effect, which runs first and takes the focus.
   useLayoutEffect(() => field.current?.focus(), []);
@@ -192,27 +212,34 @@ function AddForm(props: AddFormProps) {
         ref={field}
         label="Magnet link, web link or path of a .torrent file"
         value={typed}
-        placeholder="Paste a link"
+        placeholder="Paste links"
         spellCheck={false}
         autoComplete="off"
         onChange={(event) => onType(event.target.value)}
         onKeyDown={onEnter(() => onNext?.())}
+        onPaste={(event) => {
+          const text = event.clipboardData.getData("text/plain");
+          if (text.split("\n").filter((line) => line.trim()).length < 2) return;
+          event.preventDefault();
+          onPasteLines(text);
+        }}
       />
       {suggestions.length > 0 && (
         <Stack gap={8}>
           <Heading level={3} size="body">
             In your Downloads folder
           </Heading>
-          {suggestions.map(({ name, age }) => (
-            <PickRow
-              key={name}
-              icon="download"
-              name={name}
-              text={ageText(age)}
-              selected={name === chosenName}
-              onPick={() => onChoose(name)}
-            />
-          ))}
+          <div>
+            {suggestions.map(({ name, age }) => (
+              <TickRow
+                key={name}
+                name={name}
+                text={ageText(age)}
+                on={ticked.includes(name)}
+                onFlip={() => onTick(name)}
+              />
+            ))}
+          </div>
         </Stack>
       )}
       {error && <Message tone="failed" lines={[error]} />}

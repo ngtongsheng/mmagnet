@@ -1,0 +1,63 @@
+.ui-review-row {
+  flex: none;
+  min-height: 42px;
+  font-size: var(--text-body);
+}
+
+.ui-review-row .ui-tick-row-box input:disabled {
+  opacity: var(--opacity-off);
+}
+
+.ui-review-row-name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-review-row-name > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ui-review-row-name button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Inside, because the name cuts off what leaves it. */
+.ui-review-row-name button:focus-visible {
+  outline-offset: -2px;
+}
+
+.ui-review-row-on .ui-review-row-name {
+  font-weight: var(--weight-label);
+}
+
+/* A few words stay on one line; a reason wraps. */
+.ui-review-row-note {
+  max-width: 300px;
+  overflow-wrap: anywhere;
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+.ui-review-row-problem {
+  padding: 4px 8px;
+  border-radius: var(--radius-bar);
+  background: var(--coral);
+  color: var(--on-hue);
+  font-size: var(--text-small);
+}
+
+.ui-review-row-size {
+  flex: none;
+  width: 70px;
+  color: var(--ink-soft);
+  text-align: right;
+  white-space: nowrap;
+}

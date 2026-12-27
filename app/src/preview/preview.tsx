@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import App from "../App.tsx";
 import type { Queue } from "../api.ts";
 import { TrayPanel } from "../tray/tray-panel.tsx";
-import { BOARDS, PREVIEW, REPEAT_PREVIEW, SETTINGS, SUGGESTIONS, VPN_CHOICES, WEB_PREVIEW } from "./boards.ts";
+import { BOARDS, PREVIEW, REPEAT_PREVIEW, REVIEW, SETTINGS, SUGGESTIONS, VPN_CHOICES, WEB_PREVIEW } from "./boards.ts";
 import "./preview.css";
 
 const query = new URLSearchParams(window.location.search);
@@ -26,8 +26,9 @@ mockWindows("main");
 // stops, and then no more: a board stands still.
 let answers = import.meta.env.DEV ? 2 : 1;
 let failures = board.stopped ? 1 : 0;
+const review = board.review ?? REVIEW;
 mockIPC(
-  (command) => {
+  (command, args) => {
     if (command === "plugin:window|is_visible") return true;
     if (command === "plugin:window|is_minimized") return false;
     if (command === "list_suggestions") return SUGGESTIONS;
@@ -37,7 +38,13 @@ mockIPC(
     if (command === "open_preview") {
       if (board.add === "loading") return new Promise(() => {});
       if (board.add === "repeat") return REPEAT_PREVIEW;
+      if (board.add === "review") return review.preview;
       return board.add === "web" ? WEB_PREVIEW : PREVIEW;
+    }
+    if (command === "list_entry") {
+      const list = review.lists[(args as { entry: number }).entry];
+      if (typeof list === "string") return Promise.reject(list);
+      return list ?? new Promise(() => {});
     }
     if (command !== "read_queue") return null;
     if (query.has("live")) return moved(board.queue);
@@ -146,11 +153,22 @@ function type(field: HTMLElement, value: string) {
 function openAdd(state: NonNullable<typeof board.add>) {
   whenThere(row(board.queue.jobs[0]?.name ?? ""), () => {
     button("Add")()?.click();
-    whenThere(the(".ui-pick-row"), () => {
-      if (state === "start") return completeWhen(the(".ui-pick-row"));
+    whenThere(the(".ui-tick-row"), () => {
+      if (state === "start") return completeWhen(the(".ui-tick-row"));
+      if (state === "several") {
+        for (const box of [...document.querySelectorAll<HTMLInputElement>(".ui-tick-row input")].slice(1, 3)) {
+          box.click();
+        }
+        return completeWhen(() => (document.querySelectorAll("input:checked").length === 3 ? document.body : null));
+      }
+      if (state === "review") {
+        button("Next")()?.click();
+        // The last list to arrive: rows that wait or failed stay so.
+        return completeWhen(text("dialog", board.review ? "Open movie 50" : "Already downloaded"));
+      }
       if (state === "files") {
         button("Next")()?.click();
-        return completeWhen(the(".ui-tick-row"));
+        return completeWhen(text("dialog", "bbb-codec-setup.exe"));
       }
       if (state === "repeat") {
         button("Next")()?.click();
@@ -203,9 +221,9 @@ function chooseUnlisted(adapter: string) {
 }
 
 /** Drags a file over the window, once it listens. */
-function dragOver(file: string) {
+function dragOver(dragged: string | number) {
   whenThere(row(board.queue.jobs[0]?.name ?? ""), () => {
-    emit("dragged", { file });
+    emit("dragged", typeof dragged === "string" ? { file: dragged } : { file: null, several: dragged });
     completeWhen(the(".ui-drop-area"));
   });
 }
@@ -213,7 +231,7 @@ function dragOver(file: string) {
 const { filter, job, several, ask, stopped, add, dialog, panel, drag } = board;
 if (panel) completeWhen(the(".ui-transfer-row"));
 else if (add) openAdd(add);
-else if (drag) dragOver(drag);
+else if (drag !== undefined) dragOver(drag);
 else if (dialog) openDialog(dialog);
 else if (stopped) completeWhen(the("dialog[open]"));
 else if (filter) {

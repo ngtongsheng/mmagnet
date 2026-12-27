@@ -63,7 +63,7 @@
 
 .ui-tick-row-text {
   flex: none;
-  width: 70px;
+  min-width: 70px;
   color: var(--ink-soft);
   text-align: right;
   white-space: nowrap;

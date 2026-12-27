@@ -263,7 +263,10 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
         {open?.kind === "vpn" && <VpnDialog onClose={close} />}
         {open?.kind === "settings" && <SettingsDialog onClose={close} />}
         {drag && takesAdd(open) && (
-          <DropArea title={drag.file === null ? "Drop one .torrent file" : "Drop to choose files"} name={drag.file} />
+          <DropArea
+            title={drag.file === null && !drag.several ? "Drop one .torrent file" : "Drop to choose files"}
+            name={drag.several ? `${drag.several} .torrent files` : drag.file}
+          />
         )}
       </Stack>
     </AppShell>

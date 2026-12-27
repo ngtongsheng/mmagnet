@@ -1,12 +1,14 @@
 // What the mocked backend holds for each board: the jobs and values on the design pictures.
 
 import type {
+  EntryOffer,
   Job,
   JobFile,
   Preview,
   Queue,
   RepeatPreview,
   Settings,
+  SeveralPreview,
   Suggestion,
   VpnChoices,
   WebPreview,
@@ -31,15 +33,17 @@ export interface Board {
    * Which state of the Add dialog to open: itself, the wait for a magnet link's files, the choice of files, the question
    * about a repeat, or a web download.
    */
-  add?: "start" | "loading" | "files" | "repeat" | "web";
+  add?: "start" | "loading" | "files" | "repeat" | "web" | "several" | "review";
+  /** What the review is about; else `REVIEW`. */
+  review?: Review;
   /** The header's dialog to open. */
   dialog?: "VPN lock" | "Settings";
   /** What the VPN lock dialog is told; else `VPN_CHOICES`. */
   vpn?: VpnChoices;
   /** The adapter to choose behind "My VPN is not listed". */
   pick?: string;
-  /** The name of a file that is dragged over the window. */
-  drag?: string;
+  /** The name of a file that is dragged over the window, or how many .torrent files. */
+  drag?: string | number;
   /** The tray's panel instead of the window. */
   panel?: boolean;
 }
@@ -139,6 +143,7 @@ export const SUGGESTIONS: Suggestion[] = [
   { name: "cosmos-laundromat.torrent", age: 2 * 60 },
   { name: "opensuse-leap-16.torrent", age: 24 * 3600 },
   { name: "spring-open-movie.torrent", age: sinceDecember(12) },
+  { name: "fedora-43.torrent", age: sinceDecember(10) },
 ];
 
 export const PREVIEW: Preview = {
@@ -169,6 +174,56 @@ export const WEB_PREVIEW: WebPreview = {
   size: 182e6,
   allowlisted: true,
 };
+
+/** What the review is told: its entries, and each file list, a reason or nothing yet. */
+export interface Review {
+  preview: SeveralPreview;
+  lists: (EntryOffer | string | undefined)[];
+}
+
+const offered = (name: string, sizes: number[], changes: Partial<EntryOffer> = {}): EntryOffer => ({
+  name,
+  files: sizes.map((size, index) => ({ index, name: `${name} ${index + 1}.mkv`, size, allowlisted: true })),
+  freeBytes: 412e9,
+  ...changes,
+});
+
+const several = (lists: Review["lists"], leftOut = 0): Review => ({
+  preview: {
+    kind: "several",
+    token: 4,
+    entries: lists.map((_, entry) => ({ entry, name: `Magnet link ${(entry + 1).toString(16).padStart(8, "0")}` })),
+    leftOut,
+  },
+  lists,
+});
+
+const SINTEL = offered("Sintel (2010) 4K", [8e9, 0.2e9]);
+
+export const REVIEW = several([
+  {
+    ...SINTEL,
+    files: [
+      ...SINTEL.files,
+      { index: 2, name: "poster.jpg", size: 310e3, allowlisted: false },
+      { index: 3, name: "setup.exe", size: 4.1e6, allowlisted: false },
+    ],
+  },
+  offered("Cosmos Laundromat", [5.9e9]),
+  offered("Tears of Steel", [6.3e9], { repeat: { id: "8", name: "Tears of Steel", unfinished: false, held: false } }),
+]);
+
+/** Fifty rows in every state. */
+const MANY = several(
+  Array.from({ length: 50 }, (_, at) => {
+    const name = at % 7 === 3 ? "Unbroken_name_from_a_stranger.".repeat(5) : `Open movie ${at + 1}`;
+    if (at === 1) return undefined;
+    if (at === 2) return "No peer sent the file list within 60 seconds.";
+    if (at === 4) return offered(name, [1e9], { repeat: { id: "1", name, unfinished: true, held: false } });
+    return offered(name, [1e9]);
+  }),
+  2,
+);
 
 export const VPN_CHOICES: VpnChoices = {
   adapters: [
@@ -249,6 +304,12 @@ export const BOARDS: Record<string, Board> = {
   Delete: { queue: QUEUE, speeds: SPEEDS, job: "Tears of Steel", ask: "Delete" },
   Release: { queue: QUEUE, speeds: SPEEDS, job: "Big Buck Bunny 1080p", ask: "Release anyway" },
   Add: { queue: QUEUE, speeds: SPEEDS, add: "start" },
+  AddSeveral: { queue: QUEUE, speeds: SPEEDS, add: "several" },
+  AddSeveralDark: { queue: QUEUE, dark: true, speeds: SPEEDS, add: "several" },
+  Review: { queue: QUEUE, speeds: SPEEDS, add: "review" },
+  ReviewDark: { queue: QUEUE, dark: true, speeds: SPEEDS, add: "review" },
+  ReviewMany: { queue: QUEUE, speeds: SPEEDS, add: "review", review: MANY },
+  DropSeveral: { queue: QUEUE, speeds: SPEEDS, drag: 3 },
   Loading: { queue: QUEUE, speeds: SPEEDS, add: "loading" },
   Files: { queue: QUEUE, speeds: SPEEDS, add: "files" },
   Repeat: { queue: QUEUE, speeds: SPEEDS, add: "repeat" },
