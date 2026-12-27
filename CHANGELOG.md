@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 - 2026-12-27
+
+### Added
+
+- Smooth gliding speed chart over the last minute
+- Select several downloads, double click opens the folder
+- Delete several downloads with one question
+- Give each adapter its interface type and description
+- VPN lock as one switch that finds the VPN by itself
+- A second copy lands beside the first under a numbered name
+- Warn before adding a torrent that is already listed
+- Take several torrents in one go on the Rust side
+- Review several torrents in one list and add them at once
+
 ## 0.1.0 - 2026-12-26
 
 ### Added

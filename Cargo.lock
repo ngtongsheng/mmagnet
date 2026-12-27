@@ -3496,7 +3496,7 @@ dependencies = [
 
 [[package]]
 name = "mmagnet"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -3531,7 +3531,7 @@ dependencies = [
 
 [[package]]
 name = "mmagnet-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "mmagnet",
  "serde",

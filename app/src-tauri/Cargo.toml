@@ -1,7 +1,7 @@
 [package]
 name = "mmagnet-app"
 description = "Magnet, the desktop window of mmagnet"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
@@ -15,7 +15,7 @@ unsafe_code = "forbid"
 tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
-mmagnet = { path = "../..", version = "0.1.0" }
+mmagnet = { path = "../..", version = "0.2.0" }
 serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(windows)'.dependencies]
