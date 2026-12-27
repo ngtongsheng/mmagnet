@@ -1,5 +1,6 @@
-// Add: a magnet link or a .torrent file, the wait for its file list, and then the choice of files. A click outside the app
-// starts at the wait, or here with the reason if it was refused. Closing it drops whatever answer is still to come.
+// Add: a magnet link or a .torrent file, the wait for its file list, and then the choice of files, or the question about a
+// repeat. A click outside the app starts at the wait, or here with the reason if it was refused. Closing it drops whatever
+// answer is still to come.
 
 import { Button, Dialog, Heading, Message, Paragraph, ProgressBar, Stack, TextField } from "@ngtongsheng/design-system";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -12,6 +13,7 @@ import {
   openPreview,
   type Preview,
   problemText,
+  type RepeatPreview,
   type Suggestion,
   type WebPreview,
 } from "../api.ts";
@@ -21,6 +23,7 @@ import { onEnter } from "../on-enter.ts";
 import { usePaste } from "../use-paste.ts";
 import { webLink } from "../web-link.ts";
 import { FilesDialog } from "./files-dialog.tsx";
+import { RepeatDialog } from "./repeat-dialog.tsx";
 import { WebDialog } from "./web-dialog.tsx";
 
 /** A magnet link or an info hash. Only their lists take a while: peers have to send them. */
@@ -45,7 +48,7 @@ export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDial
   const [busy, setBusy] = useState(false);
   const opensClick = clicked !== undefined && clicked.refused === null;
   const [waitingSince, setWaitingSince] = useState(() => (opensClick ? Date.now() : undefined));
-  const [preview, setPreview] = useState<Preview | WebPreview>();
+  const [preview, setPreview] = useState<Preview | WebPreview | RepeatPreview>();
   const [error, setError] = useState(clicked?.refused ?? undefined);
   // The web link that is asked for now. The field may hold another text than the pasted link.
   const [web, setWeb] = useState(opensClick ? link : undefined);
@@ -62,7 +65,11 @@ export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDial
       ? undefined
       : { suggestion: chosenName };
 
+  // What was asked for last: the wait after "Download again" is about the same torrent.
+  const asked = useRef<Choice>(undefined);
+
   const open = async (choice: Choice) => {
+    if (!("again" in choice)) asked.current = choice;
     setBusy(true);
     setError(undefined);
     setWeb("typed" in choice ? webLink(choice.typed) : "clicked" in choice ? link : undefined);
@@ -88,6 +95,21 @@ export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDial
     open({ clicked: clicked.number });
   });
 
+  const typedAsked = asked.current && "typed" in asked.current ? asked.current.typed : "";
+  if (preview && "kind" in preview && preview.kind === "repeat") {
+    return (
+      <RepeatDialog
+        found={preview}
+        onAgain={() => {
+          setPreview(undefined);
+          setWaitingSince(Date.now());
+          open({ again: preview.token });
+        }}
+        onShow={() => onAdded(preview.id)}
+        onClose={onClose}
+      />
+    );
+  }
   if (preview && "kind" in preview) {
     return <WebDialog link={web ?? ""} found={preview} onAdded={onAdded} onClose={onClose} />;
   }
@@ -105,9 +127,9 @@ export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDial
   if (waitingSince !== undefined) {
     return (
       <Loading
-        typed={typed}
+        typed={MAGNET.test(typedAsked) || LINK.test(typedAsked) ? typedAsked : ""}
         web={web}
-        magnet={typed !== "" || clicked?.magnet === true}
+        magnet={MAGNET.test(typedAsked) || clicked?.magnet === true}
         since={waitingSince}
         onClose={onClose}
       />

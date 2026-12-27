@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import App from "../App.tsx";
 import type { Queue } from "../api.ts";
 import { TrayPanel } from "../tray/tray-panel.tsx";
-import { BOARDS, PREVIEW, SETTINGS, SUGGESTIONS, VPN_CHOICES, WEB_PREVIEW } from "./boards.ts";
+import { BOARDS, PREVIEW, REPEAT_PREVIEW, SETTINGS, SUGGESTIONS, VPN_CHOICES, WEB_PREVIEW } from "./boards.ts";
 import "./preview.css";
 
 const query = new URLSearchParams(window.location.search);
@@ -36,6 +36,7 @@ mockIPC(
     // The list of a magnet link never arrives: that board shows the wait.
     if (command === "open_preview") {
       if (board.add === "loading") return new Promise(() => {});
+      if (board.add === "repeat") return REPEAT_PREVIEW;
       return board.add === "web" ? WEB_PREVIEW : PREVIEW;
     }
     if (command !== "read_queue") return null;
@@ -150,6 +151,10 @@ function openAdd(state: NonNullable<typeof board.add>) {
       if (state === "files") {
         button("Next")()?.click();
         return completeWhen(the(".ui-tick-row"));
+      }
+      if (state === "repeat") {
+        button("Next")()?.click();
+        return completeWhen(button("Show it"));
       }
       const field = the(".ds-field input")();
       if (state === "web") {

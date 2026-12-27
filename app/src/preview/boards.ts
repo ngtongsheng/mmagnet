@@ -1,6 +1,16 @@
 // What the mocked backend holds for each board: the jobs and values on the design pictures.
 
-import type { Job, JobFile, Preview, Queue, Settings, Suggestion, VpnChoices, WebPreview } from "../api.ts";
+import type {
+  Job,
+  JobFile,
+  Preview,
+  Queue,
+  RepeatPreview,
+  Settings,
+  Suggestion,
+  VpnChoices,
+  WebPreview,
+} from "../api.ts";
 
 export interface Board {
   queue: Queue;
@@ -18,10 +28,10 @@ export interface Board {
   /** The bytes per second that the first job had before the window opened. */
   speeds?: number[];
   /**
-   * Which state of the Add dialog to open: itself, the wait for a magnet link's files, the choice of files, or a web
-   * download.
+   * Which state of the Add dialog to open: itself, the wait for a magnet link's files, the choice of files, the question
+   * about a repeat, or a web download.
    */
-  add?: "start" | "loading" | "files" | "web";
+  add?: "start" | "loading" | "files" | "repeat" | "web";
   /** The header's dialog to open. */
   dialog?: "VPN lock" | "Settings";
   /** What the VPN lock dialog is told; else `VPN_CHOICES`. */
@@ -143,6 +153,15 @@ export const PREVIEW: Preview = {
   freeBytes: 412e9,
 };
 
+export const REPEAT_PREVIEW: RepeatPreview = {
+  kind: "repeat",
+  token: 3,
+  id: "8",
+  name: "Tears of Steel",
+  unfinished: false,
+  held: false,
+};
+
 export const WEB_PREVIEW: WebPreview = {
   kind: "web",
   token: 2,
@@ -232,6 +251,8 @@ export const BOARDS: Record<string, Board> = {
   Add: { queue: QUEUE, speeds: SPEEDS, add: "start" },
   Loading: { queue: QUEUE, speeds: SPEEDS, add: "loading" },
   Files: { queue: QUEUE, speeds: SPEEDS, add: "files" },
+  Repeat: { queue: QUEUE, speeds: SPEEDS, add: "repeat" },
+  RepeatDark: { queue: QUEUE, dark: true, speeds: SPEEDS, add: "repeat" },
   Web: { queue: QUEUE, speeds: SPEEDS, add: "web" },
   WebDark: { queue: QUEUE, dark: true, speeds: SPEEDS, add: "web" },
   Worker: { queue: QUEUE, speeds: SPEEDS, stopped: true },

@@ -72,6 +72,14 @@ impl Source {
         Ok(Self::Torrent(torrent))
     }
 
+    /// The torrent's info hash, as a job holds it. `None` for what `Request::Preview` will refuse.
+    pub fn info_hash(&self) -> Option<String> {
+        match self {
+            Self::Magnet(link) => super::parse_magnet(link).ok().map(|(hash, _)| hash),
+            Self::Torrent(torrent) => super::info_hash(torrent).ok(),
+        }
+    }
+
     /// What the worker records at add, so that deleting the job can find the file again: the absolute
     /// path of the .torrent file that was read. A magnet link has no file, and a message to the
     /// worker cannot carry a path that is not Unicode.

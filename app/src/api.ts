@@ -151,16 +151,30 @@ export interface WebPreview {
   allowlisted: boolean;
 }
 
+/** A torrent whose job is in the list already; `token` stands for it. */
+export interface RepeatPreview {
+  kind: "repeat";
+  token: number;
+  /** The job that is in the list. */
+  id: string;
+  /** From a stranger. */
+  name: string;
+  /** No second job can be added while it is not over. */
+  unfinished: boolean;
+  held: boolean;
+}
+
 export interface JobChoice extends Offer {
   /** The `index` of each picked file. */
   picked: number[];
 }
 
 /**
- * What to open: typed text, a listed file, a click by its number, or a file from the system's file dialog. The page never
- * has a path of its own.
+ * What to open: typed text, a listed file, a click by its number, a file from the system's file dialog, or the torrent of
+ * a repeat once more, by its token. The page never has a path of its own.
  */
-export type Choice = { typed: string } | { suggestion: string } | { clicked: number } | { browse: null };
+export type Choice =
+  { typed: string } | { suggestion: string } | { clicked: number } | { browse: null } | { again: number };
 
 /**
  * A click on a magnet link or .torrent file outside the app, or a paste or drop on the window. What was handed over
@@ -243,7 +257,7 @@ export const fitPanel = async (height: number): Promise<void> => {
 export const listSuggestions = async (): Promise<Suggestion[]> => parseSuggestions(await invoke("list_suggestions"));
 
 /** Null if the file dialog was closed without a choice. */
-export const openPreview = async (choice: Choice): Promise<Preview | WebPreview | null> =>
+export const openPreview = async (choice: Choice): Promise<Preview | WebPreview | RepeatPreview | null> =>
   parsePreview(await invoke("open_preview", { choice }));
 
 /** Adds the torrent of a preview and gives the new job's id. */
@@ -394,10 +408,20 @@ export function parseDrag(answer: unknown): Drag | null {
   return { file: optional(record(answer, "drag").file, "file", text) };
 }
 
-export function parsePreview(answer: unknown): Preview | WebPreview | null {
+export function parsePreview(answer: unknown): Preview | WebPreview | RepeatPreview | null {
   if (answer === null) return null;
   const preview = record(answer, "preview");
   const token = number(preview.token, "token");
+  if (preview.kind === "repeat") {
+    return {
+      kind: "repeat",
+      token,
+      id: text(preview.id, "id"),
+      name: text(preview.name, "name"),
+      unfinished: flag(preview.unfinished, "unfinished"),
+      held: flag(preview.held, "held"),
+    };
+  }
   if (preview.kind !== "web") return { ...parseOffer(answer), token };
   return {
     kind: "web",

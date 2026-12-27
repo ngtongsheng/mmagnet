@@ -60,6 +60,99 @@ fn an_old_token_adds_nothing() {
     assert!(open.add_request(quick, vec![0]).is_err());
 }
 
+const TORRENT: &[u8] =
+    b"d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
+
+fn job(id: &str, info_hash: &str, state: &str) -> Job {
+    serde_json::from_value(serde_json::json!({
+        "id": id, "name": "film\u{202E}", "info_hash": info_hash, "magnet": null, "requested": null,
+        "state": state, "detail": null, "files": [],
+    }))
+    .expect("job")
+}
+
+fn hash_of(source: &Source) -> String {
+    source.info_hash().expect("hash")
+}
+
+fn repeated(hash: &str, jobs: &[Job]) -> Option<serde_json::Value> {
+    repeat::find(hash, jobs).map(|found| serde_json::to_value(found).expect("serialize"))
+}
+
+#[test]
+fn a_magnet_link_and_a_torrent_file_of_one_torrent_match_the_same_job() {
+    let file = hash_of(&Source::Torrent(TORRENT.to_vec()));
+    let link = format!("magnet:?xt=urn:btih:{}&dn=a", file.to_uppercase());
+    let magnet = hash_of(&Source::Magnet(link));
+
+    assert_eq!(magnet, file);
+    let jobs = [job("1", &file, "done")];
+    assert_eq!(repeated(&magnet, &jobs), repeated(&file, &jobs));
+    assert!(repeated(&file, &jobs).is_some());
+    assert!(repeated(&"0".repeat(40), &jobs).is_none());
+}
+
+#[test]
+fn an_unfinished_job_wins_else_the_newest_that_brought_files() {
+    let hash = "ab".repeat(20);
+    let id = |jobs: &[Job]| repeated(&hash, jobs).map(|found| found["id"].clone());
+
+    let over = [job("1", &hash, "done"), job("2", &hash, "held")];
+    assert_eq!(id(&over), Some("2".into()));
+    for state in ["queued", "fetching", "downloading", "checking"] {
+        let jobs = [job("1", &hash, state), job("2", &hash, "done")];
+        let found = repeated(&hash, &jobs).expect("repeat");
+        assert_eq!(
+            (&found["id"], &found["unfinished"]),
+            (&"1".into(), &true.into())
+        );
+    }
+    for state in ["failed", "rejected", "cancelled"] {
+        assert_eq!(id(&[job("1", &hash, state)]), None, "{state}");
+        let jobs = [job("1", &hash, "done"), job("2", &hash, state)];
+        assert_eq!(id(&jobs), Some("1".into()), "{state}");
+    }
+}
+
+#[test]
+fn the_answer_for_a_repeat_holds_no_path_or_link() {
+    let hash = "ab".repeat(20);
+    let answer = PreviewAnswer {
+        token: 4,
+        shown: Shown::Repeat(repeat::find(&hash, &[job("7", &hash, "held")]).expect("repeat")),
+    };
+
+    assert_eq!(
+        serde_json::to_value(answer).expect("serialize"),
+        serde_json::json!({
+            "token": 4,
+            "kind": "repeat",
+            "id": "7",
+            "name": printable("film\u{202E}"),
+            "unfinished": false,
+            "held": true,
+        })
+    );
+}
+
+#[test]
+fn only_the_token_of_the_open_repeat_goes_on_to_the_file_list() {
+    let open = OpenPreview::default();
+    let magnet = Source::Magnet("magnet:?a".to_owned());
+    let old = open.begin();
+    open.keep(old, Held::Repeat(magnet.clone(), None));
+    let token = open.begin();
+    open.keep(token, Held::Repeat(magnet, None));
+
+    assert!(open.again(old).is_err());
+    assert!(open.add_request(token, vec![0]).is_err());
+
+    let (next, held) = open.again(token).expect("goes on");
+    assert!(open.again(token).is_err());
+    open.keep(next, held);
+    assert!(open.add_request(next, vec![0]).is_ok());
+}
+
 #[test]
 fn the_answers_to_the_page_hold_no_path() {
     let downloads = downloads();

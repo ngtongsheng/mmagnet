@@ -58,3 +58,9 @@ test("the preview of a web download is its own kind and holds no link", () => {
   const found = { kind: "web", token: 2, name: "a.pdf", size: 7, allowlisted: false };
   expect(parsePreview({ ...found, url: "https://example.org/a.pdf" })).toEqual(found);
 });
+
+test("the preview of a repeat names the job and holds nothing of the torrent", () => {
+  const found = { kind: "repeat", token: 3, id: "8", name: "a", unfinished: false, held: true };
+  expect(parsePreview({ ...found, magnet: "magnet:?x" })).toEqual(found);
+  expect(() => parsePreview({ ...found, unfinished: null })).toThrow('"unfinished"');
+});

@@ -1,5 +1,6 @@
 //! What the add dialog asks for. The page sends what the user typed, a suggestion's name, a click's number or "browse", and gets the file
-//! list with a token. The torrent and the path of its file stay here.
+//! list with a token, or the job that has the torrent already.
+//! The torrent and the path of its file stay here.
 
 use std::collections::HashSet;
 use std::fs;
@@ -11,6 +12,7 @@ use mmagnet::pasted;
 use mmagnet::suggestions;
 use mmagnet::text::printable;
 use mmagnet::worker::ipc::{Request, Response, Source};
+use mmagnet::worker::queue::Job;
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -20,6 +22,7 @@ use crate::file_choice::{Offer, offer};
 use crate::job_commands::{load, run, send};
 use crate::queue_snapshot::UNEXPECTED;
 
+mod repeat;
 pub mod web;
 
 #[derive(Debug, Serialize)]
@@ -29,7 +32,7 @@ pub struct Suggestion {
     age: u64,
 }
 
-/// What to open: `{ typed }`, `{ suggestion }`, `{ clicked }` or `{ browse: null }`.
+/// What to open: `{ typed }`, `{ suggestion }`, `{ clicked }`, `{ browse: null }` or `{ again }`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Choice {
@@ -39,6 +42,8 @@ pub enum Choice {
     /// The number of a click.
     Clicked(u64),
     Browse(()),
+    /// The token of a repeat: download it once more.
+    Again(u64),
 }
 
 #[derive(Debug, Serialize)]
@@ -53,6 +58,7 @@ pub struct PreviewAnswer {
 enum Shown {
     Torrent(Offer),
     Web(web::Offered),
+    Repeat(repeat::Repeat),
 }
 
 /// What the open dialog is about.
@@ -60,9 +66,11 @@ enum Shown {
 enum Held {
     Torrent(Source, Option<PathBuf>),
     Web(web::Download),
+    /// A torrent that waits for the answer to the repeat question.
+    Repeat(Source, Option<PathBuf>),
 }
 
-/// What the open dialog is about: a torrent or a web download. Only the newest request's one is kept, so an answer that
+/// What the open dialog is about: a torrent, a repeat of one or a web download. Only the newest request's one is kept, so an answer that
 /// comes late replaces nothing, and an old token adds nothing.
 #[derive(Debug, Default)]
 pub struct OpenPreview(Mutex<Kept>);
@@ -91,7 +99,7 @@ impl OpenPreview {
     fn add_request(&self, token: u64, files: Vec<usize>) -> Result<Request, String> {
         let kept = self.kept();
         let Some(Held::Torrent(source, origin)) = kept.of(token) else {
-            return Err("this file list is out of date, open the torrent again".to_owned());
+            return Err(out_of_date());
         };
         Ok(Request::Add {
             source: source.clone(),
@@ -112,6 +120,10 @@ impl Kept {
     }
 }
 
+fn out_of_date() -> String {
+    "this file list is out of date, open the torrent again".to_owned()
+}
+
 /// The .torrent files of the Downloads folder that are not in the queue, newest first.
 #[tauri::command]
 pub async fn list_suggestions() -> Result<Vec<Suggestion>, String> {
@@ -124,7 +136,7 @@ pub async fn list_suggestions() -> Result<Vec<Suggestion>, String> {
     .await
 }
 
-/// Lists the files of a torrent, or asks what is behind a web link. `None`: the user closed the file dialog without a choice. A magnet link can take up
+/// Lists the files of a torrent, says that it repeats a job, or asks what is behind a web link. `None`: the user closed the file dialog without a choice. A magnet link can take up
 /// to a minute, over a connection of its own.
 #[tauri::command]
 pub async fn open_preview(
@@ -132,17 +144,30 @@ pub async fn open_preview(
     open: State<'_, OpenPreview>,
     choice: Choice,
 ) -> Result<Option<PreviewAnswer>, String> {
-    let token = open.begin();
+    let (token, again) = match &choice {
+        Choice::Again(old) => open.again(*old).map(|(token, held)| (token, Some(held)))?,
+        _ => (open.begin(), None),
+    };
     let found = run("Cannot list the files", move || {
         let config = load()?;
-        let Some(target) = chosen(&config, choice, &window)? else {
-            return Ok(None);
+        let (source, origin) = if let Some(Held::Torrent(source, origin)) = again {
+            (source, origin)
+        } else {
+            let Some(target) = chosen(&config, choice, &window)? else {
+                return Ok(None);
+            };
+            if let Some(url) = web::link(&target) {
+                let (download, offered) = web::preview(&config, url)?;
+                return Ok(Some((Held::Web(download), Shown::Web(offered))));
+            }
+            let (source, origin) = source_of(&config, target)?;
+            if let Some(hash) = source.info_hash()
+                && let Some(found) = repeat::find(&hash, &jobs(&config)?)
+            {
+                return Ok(Some((Held::Repeat(source, origin), Shown::Repeat(found))));
+            }
+            (source, origin)
         };
-        if let Some(url) = web::link(&target) {
-            let (download, offered) = web::preview(&config, url)?;
-            return Ok(Some((Held::Web(download), Shown::Web(offered))));
-        }
-        let (source, origin) = source_of(&config, target)?;
         let request = Request::Preview {
             source: source.clone(),
         };
@@ -176,15 +201,17 @@ pub async fn add_job(
     .await
 }
 
-/// The info hashes of the queue.
-fn queued(config: &Config) -> Result<Vec<String>, String> {
+/// The jobs of the queue, in the order they were added.
+fn jobs(config: &Config) -> Result<Vec<Job>, String> {
     let Response::Jobs(jobs) = send(config, &Request::List)? else {
         return Err(UNEXPECTED.to_owned());
     };
-    Ok(jobs
-        .into_iter()
-        .map(|status| status.job.info_hash)
-        .collect())
+    Ok(jobs.into_iter().map(|status| status.job).collect())
+}
+
+/// The info hashes of the queue.
+fn queued(config: &Config) -> Result<Vec<String>, String> {
+    Ok(jobs(config)?.into_iter().map(|job| job.info_hash).collect())
 }
 
 fn scan(folder: &Path, queued: &[String]) -> Vec<PathBuf> {
@@ -232,6 +259,8 @@ fn chosen(
             Some(suggestion_path(&folder, &queued(config)?, &name)?)
         }
         Choice::Clicked(number) => return window.state::<Clicked>().target(number).map(Some),
+        // Taken before this: its torrent is kept, not chosen again.
+        Choice::Again(_) => return Err(out_of_date()),
         Choice::Browse(()) => window
             .dialog()
             .file()
