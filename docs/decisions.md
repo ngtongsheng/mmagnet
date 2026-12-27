@@ -39,6 +39,7 @@ Why: the exit code alone does not tell a clean file, a threat and a failed scan 
   know is always held as `type-mismatch`.
 
 Why: a file that the user may release must be known to be scanned, and a threat must never be releasable.
+Replaced by: 2026-12-27 · loop 20 · a second copy gets a number (only "destination exists")
 
 ## 2026-12-22 · task 04 · how the worker is started and reached
 - Rust's `Command::spawn` lets a child inherit every inheritable handle, so a program that captures `mmagnet`'s output
@@ -595,3 +596,15 @@ program.
 Why: one part for one job and the same look as my other apps; the list and the panel need that room; a job that stands
 still has no colour; a stray click must not lose a link or a file choice; the program is built and installed on this
 computer, and `debt.md` has an open point before it is offered as a download.
+
+## 2026-12-27 · loop 20 · a second copy gets a number
+- A file whose name is taken in the output folder lands beside the other one as `name (2).ext`, up to `(99)`. The same
+  holds for a file that the user releases. After that, or when the numbered name is too long, it is held as `not-moved`.
+- Each name is tried with the hard link, or with a new file across volumes. Both fail on a taken name, so nothing is
+  ever overwritten and nobody looks first and moves after.
+- Only the file gets a number. A folder on the way that is a file or a link is still refused.
+- The queue keeps the path that was used, so opening the folder and deleting reach the right copy.
+- After a crash in the middle of a move the file is checked and moved again, and can then be there twice.
+
+Why: downloading something again must not end with a held file after gigabytes of traffic.
+Rejected: replacing the old file; comparing contents.

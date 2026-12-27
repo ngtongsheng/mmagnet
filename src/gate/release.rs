@@ -1,11 +1,15 @@
 //! Moves files out of quarantine, always marked as coming from the internet.
 
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use super::{FinishedJob, HeldReason, JobError};
+
+/// The last number a file gets when its name is taken: `name (99).ext`.
+const LAST_NUMBER: u32 = 99;
 
 #[derive(Debug)]
 pub enum ReleaseError {
@@ -41,8 +45,9 @@ pub fn release(
     move_out(job, path, output_dir).map_err(ReleaseError::Move)
 }
 
-/// Marks one file and moves it to `<output_dir>/<torrent name>/<path>`. On error the file is still in
-/// quarantine. The job's paths must have passed `check_paths`.
+/// Marks one file and moves it to `<output_dir>/<torrent name>/<path>`, or beside a file that is
+/// there already, under a numbered name. Returns the path that was used. On error the file is still
+/// in quarantine. The job's paths must have passed `check_paths`.
 pub(super) fn move_out(
     job: &FinishedJob<'_>,
     path: &[String],
@@ -51,13 +56,7 @@ pub(super) fn move_out(
     let source = quarantined_file(job, path)?;
     let destination = prepare_destination(job.torrent_name, path, output_dir)?;
     mark_as_downloaded(&source)?;
-    match fs::hard_link(&source, &destination) {
-        // Unlike a rename, a hard link never replaces an existing file, and it keeps the mark.
-        Ok(()) => {}
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(destination_exists()),
-        // Another volume, or a file system without hard links.
-        Err(_) => copy_to_new(&source, &destination)?,
-    }
+    let destination = put_under_free_name(&destination, |free| link_or_copy(&source, free))?;
     if let Err(e) = fs::remove_file(&source) {
         fs::remove_file(&destination)?;
         return Err(e);
@@ -100,15 +99,49 @@ fn prepare_destination(
     Ok(current)
 }
 
+/// Tries `name.ext`, `name (2).ext` and so on. `put` must fail with `AlreadyExists` on a taken name
+/// and never replace it: looking first and moving after would lose a file that appears in between.
+fn put_under_free_name(
+    wanted: &Path,
+    put: impl Fn(&Path) -> io::Result<()>,
+) -> io::Result<PathBuf> {
+    for number in 1..=LAST_NUMBER {
+        let destination = numbered(wanted, number);
+        match put(&destination) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+            Ok(()) => return Ok(destination),
+        }
+    }
+    Err(destination_exists())
+}
+
+/// The number goes before the last extension, so the file keeps the type that the gate checked.
+fn numbered(path: &Path, number: u32) -> PathBuf {
+    let name = path.file_name().and_then(OsStr::to_str);
+    let Some(name) = name.filter(|_| number > 1) else {
+        return path.to_owned();
+    };
+    path.with_file_name(match name.rsplit_once('.') {
+        Some((stem, extension)) => format!("{stem} ({number}).{extension}"),
+        None => format!("{name} ({number})"),
+    })
+}
+
+fn link_or_copy(source: &Path, destination: &Path) -> io::Result<()> {
+    match fs::hard_link(source, destination) {
+        // Another volume, or a file system without hard links.
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => copy_to_new(source, destination),
+        // Unlike a rename, a hard link never replaces an existing file, and it keeps the mark.
+        linked => linked,
+    }
+}
+
 fn copy_to_new(source: &Path, destination: &Path) -> io::Result<()> {
-    let mut output = match OpenOptions::new()
+    let mut output = OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(destination)
-    {
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(destination_exists()),
-        opened => opened?,
-    };
+        .open(destination)?;
     let copied = mark_as_downloaded(destination)
         .and_then(|()| io::copy(&mut File::open(source)?, &mut output))
         .and_then(|_| output.sync_all());
@@ -192,6 +225,11 @@ mod tests {
         fs::write(&target, "mine").expect("write");
         let error = copy_to_new(&source, &target).expect_err("destination exists");
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(&target).expect("read"), "mine");
+
+        let used = put_under_free_name(&target, |free| copy_to_new(&source, free)).expect("copied");
+        assert_eq!(used, dir.path().join("b (2).srt"));
+        assert_eq!(fs::read_to_string(&used).expect("read"), "new");
         assert_eq!(fs::read_to_string(&target).expect("read"), "mine");
     }
 }

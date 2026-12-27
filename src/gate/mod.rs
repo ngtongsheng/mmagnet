@@ -79,7 +79,7 @@ pub enum HeldReason {
     Threat,
     /// Gone from quarantine: real-time antivirus may have removed it first.
     Missing,
-    /// Passed every check but could not be marked or moved, for example because the output exists.
+    /// Passed every check but could not be marked or moved, for example because a folder on the way is a file.
     NotMoved,
 }
 

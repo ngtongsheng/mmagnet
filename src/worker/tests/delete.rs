@@ -237,6 +237,37 @@ async fn only_unchanged_files_inside_the_output_folder_go_to_the_recycle_bin() {
     .await;
 }
 
+/// Files only leave quarantine on Windows.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_download_lands_beside_the_first_and_is_deleted_alone() {
+    bounded(async {
+        let home = Home::new();
+        let content = subtitles("twice");
+        let torrent = home.torrent("Show", &[("a.srt", &content)]).await;
+        let (_peer, address) = peer(&[&torrent], None).await;
+        let _worker = home.start(NO_THREAT, vec![address]).await;
+        let show = home.config.output_dir.join("Show");
+        let (first, second) = (show.join("a.srt"), show.join("a (2).srt"));
+
+        let mut ids = Vec::new();
+        for path in [&first, &second] {
+            let id = home.add(torrent.source(), None).await;
+            let job = home.wait_for(&id, JobState::is_final).await;
+            assert_eq!(job.state, JobState::Done, "{job:?}");
+            assert_eq!(job.files[0].state, FileState::Clean { path: path.clone() });
+            assert_eq!(fs::read_to_string(path).expect("read"), content);
+            ids.push(id);
+        }
+
+        assert_eq!(home.delete(&ids[1], true).await, deleted(&[&second]));
+        assert!(!second.exists());
+        assert_eq!(fs::read_to_string(&first).expect("read"), content);
+        assert_eq!(home.job(&ids[0]).await.state, JobState::Done);
+    })
+    .await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_that_cannot_be_moved_keeps_the_job_for_another_try() {
     bounded(async {

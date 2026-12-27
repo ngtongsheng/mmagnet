@@ -252,22 +252,86 @@ mod moving {
         assert_eq!(events[events.len() - 2..], [Started(Move), Passed(Move)]);
 
         let fixture = Fixture::new(&[("a.srt", SRT)]);
-        let existing = fixture.output_dir().join(TORRENT).join("a.srt");
-        fs::create_dir_all(existing.parent().expect("parent")).expect("create dir");
-        fs::write(&existing, "mine").expect("write");
+        fs::create_dir_all(fixture.output_dir()).expect("create dir");
+        let in_the_way = fixture.output_dir().join(TORRENT);
+        fs::write(&in_the_way, "mine").expect("write");
         assert_eq!(fixture.events(NO_THREAT).last(), Some(&Started(Move)));
+        assert_eq!(fs::read_to_string(&in_the_way).expect("read"), "mine");
+        assert!(fixture.quarantined("a.srt"));
+    }
+
+    /// Puts the user's own files, given by name, where the torrent's would go.
+    fn occupy(fixture: &Fixture, names: &[String]) -> PathBuf {
+        let folder = fixture.output_dir().join(TORRENT);
+        fs::create_dir_all(&folder).expect("create dir");
+        for name in names {
+            fs::write(folder.join(name), "mine").expect("write");
+        }
+        folder
     }
 
     #[test]
-    fn an_existing_destination_is_never_overwritten() {
+    fn an_existing_destination_is_never_overwritten_and_the_next_copies_are_numbered() {
+        let fixture = Fixture::new(&[("a.b.srt", SRT)]);
+        let folder = occupy(&fixture, &["A.B.SRT".to_owned()]);
+        for expected in ["a.b (2).srt", "a.b (3).srt"] {
+            fs::write(fixture.job_dir().join("a.b.srt"), SRT).expect("write");
+            let verdicts = fixture.process(NO_THREAT, &[0]).expect("safe job");
+            let moved = folder.join(expected);
+            assert_eq!(verdicts, [Verdict::Clean(moved.clone())]);
+            assert_delivered(&moved, SRT);
+            assert!(!fixture.quarantined("a.b.srt"));
+        }
+        let existing = fs::read_to_string(folder.join("A.B.SRT")).expect("read");
+        assert_eq!(existing, "mine");
+        assert_eq!(fs::read_dir(&folder).expect("list").count(), 3);
+    }
+
+    #[test]
+    fn a_released_file_without_extension_is_numbered_too() {
+        let fixture = Fixture::new(&[("README", "hello")]);
+        let folder = occupy(&fixture, &["README".to_owned()]);
+        let dir = fixture.job_dir();
+        let reason = HeldReason::NotAllowlisted;
+        let moved =
+            release(&fixture.job(&dir), 0, reason, &fixture.output_dir()).expect("released");
+        assert_eq!(moved, folder.join("README (2)"));
+        assert_delivered(&moved, "hello");
+        assert_eq!(
+            fs::read_to_string(folder.join("README")).expect("read"),
+            "mine"
+        );
+    }
+
+    #[test]
+    fn a_file_stays_when_no_numbered_name_is_left() {
         let fixture = Fixture::new(&[("a.srt", SRT)]);
-        let existing = fixture.output_dir().join(TORRENT).join("A.SRT");
-        fs::create_dir_all(existing.parent().expect("parent")).expect("create dir");
-        fs::write(&existing, "mine").expect("write");
+        let mut names = vec!["a.srt".to_owned()];
+        names.extend((2..=99).map(|number| format!("a ({number}).srt")));
+        let folder = occupy(&fixture, &names);
+        let verdicts = fixture.process(NO_THREAT, &[0]).expect("safe job");
+        let [Verdict::Held(held)] = verdicts.as_slice() else {
+            panic!("not held: {verdicts:?}");
+        };
+        assert_eq!(held.reason, HeldReason::NotMoved);
+        assert!(held.detail.contains("already has"), "{}", held.detail);
+        assert!(fixture.quarantined("a.srt"));
+        assert_eq!(fs::read_dir(&folder).expect("list").count(), names.len());
+        for name in names {
+            assert_eq!(fs::read_to_string(folder.join(name)).expect("read"), "mine");
+        }
+    }
+
+    #[test]
+    fn a_file_stays_when_the_numbered_name_is_too_long() {
+        // 255 characters, the most that Windows takes.
+        let name = format!("{}.srt", "a".repeat(251));
+        let fixture = Fixture::new(&[(&name, SRT)]);
+        let folder = occupy(&fixture, std::slice::from_ref(&name));
         let verdicts = fixture.process(NO_THREAT, &[0]).expect("safe job");
         assert!(matches!(&verdicts[0], Verdict::Held(h) if h.reason == HeldReason::NotMoved));
-        assert_eq!(fs::read_to_string(&existing).expect("read"), "mine");
-        assert!(fixture.quarantined("a.srt"));
+        assert!(fixture.quarantined(&name));
+        assert_eq!(fs::read_dir(&folder).expect("list").count(), 1);
     }
 
     #[test]
