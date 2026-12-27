@@ -506,6 +506,7 @@ Why: removing one held file must not cost the rest of the job.
 - A copied file arrives as bytes, so its job has no origin and deleting it offers no .torrent file.
 
 Why: a paste or drop must never start a download, give the page a path or get around the VPN lock.
+Replaced by: 2026-12-27 · loop 20 (a drop takes several .torrent files).
 
 ## 2026-12-25 · loop 15 · likely junk
 - Junk starts unticked and stays visible with its reason. Subtitles stay ticked. `add` without `--files` keeps its
@@ -620,3 +621,20 @@ Rejected: replacing the old file; comparing contents.
 
 Why: a magnet link can take a minute, and one slow link must not hold back the others.
 Rejected: one answer for the whole list.
+
+## 2026-12-27 · loop 20 · several at once, repeats, VPN lock, chart
+- Several jobs are selected as in Explorer (`Ctrl`, `Shift`, `Ctrl+A`, `Esc`); the delete key asks once for all, with the
+  same ticks as for one job. There are no tick boxes on rows and no select mode.
+- Several torrents go to one review list. Web links stay one at a time.
+- A repeat of a finished job warns with Show it and Download again, of an unfinished one it only shows the job. Desktop
+  app only; command line and terminal interface are unchanged.
+- The VPN lock is one switch that finds the VPN and acts at once. The other adapters are behind "My VPN is not listed",
+  with a warning, not a refusal, for one that is probably no VPN.
+- The speed chart shows the last minute as a gliding line, without the glide when Windows asks for less motion.
+- A double click opens the folder of a job with delivered files. Quarantine is never opened.
+- `v0.2.0` does not wait for the manual list, the check with a real VPN included (this PC has none). Its notes name
+  what was not checked by hand.
+
+Why: the owner's choices on the approved mockup; a list of adapters still confused.
+Rejected: tick boxes on rows; adding several without a look; a list of adapters with Off as a row; a chart of five
+minutes; opening the file itself on a double click.

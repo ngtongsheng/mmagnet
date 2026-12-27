@@ -6,7 +6,7 @@ What the gate checks, for every selected file of every job:
 - File type: Magika must name a type that matches the extension. avi and ass have no Magika label, so their
   container header is checked instead.
 - Microsoft Defender scan (MpCmdRun). A file that Defender cannot scan is held as unscanned. A threat is never released.
-- Mark of the Web is written before a file leaves quarantine, and the move never replaces an existing file.
+- Mark of the Web is written before a file leaves quarantine, and the move never replaces an existing file: a taken name gets a number.
 
 What a hostile torrent, peer, tracker or DHT node can do is limited:
 - A torrent with a piece length of 0, more than 100,000 files or fewer piece hashes than pieces is refused with that

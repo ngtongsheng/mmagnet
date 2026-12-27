@@ -30,5 +30,5 @@ that were skipped.
 | 4 | Lock to a real VPN's adapter, run the check, then disconnect the VPN | The check says hidden; jobs wait and say why, and continue when the VPN is back | `src/worker/vpn.rs`, `src/worker/route.rs`, `src/worker/names.rs`, `src/worker/leak_check.rs`, `vendor/` |
 | 5 | Finish a download of an allowed file with the real Defender, then open the file's Properties | It passes and reaches Downloads, and Windows says it came from another computer | `src/gate/` |
 | 6 | Set Windows to dark and look through the window and the tray panel | Every text and control is readable | `app/src/design/`, `app/src/components/`, `app/src/tray/`, `app/package.json` |
-| 7 | Drop one .torrent file from Explorer on the window | The file list opens; nothing is queued | `app/src-tauri/src/paste_drop.rs`, `app/src/use-paste.ts`, `app/src/design/drop-area.tsx` |
+| 7 | Drop one, then three .torrent files from Explorer on the window | The file list opens, for three the review list; nothing is queued | `app/src-tauri/src/paste_drop.rs`, `app/src/use-paste.ts`, `app/src/design/drop-area.tsx` |
 | 8 | With keep-awake on, leave a moving download past the PC's sleep time | The PC stays awake while it moves and sleeps again after | `src/worker/awake.rs` |

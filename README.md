@@ -40,7 +40,8 @@ Magnet or the terminal interface, not on the command line. A file with a threat 
 - One queue, three ways to use it: the Magnet window, the command line and a terminal interface.
 - You choose the files before anything is queued. Files that will be held are marked, and likely junk starts unticked.
 - A direct https link to one file gets the same quarantine and checks, in Magnet and on the command line.
-- A VPN lock sends all mmagnet traffic through the network adapter you pick, or not at all. It is off by default.
+- A VPN lock sends all mmagnet traffic through your VPN's network adapter, or not at all. It is off by default.
+- In the app, add or delete several downloads at once. A torrent you already have is pointed out before it is added.
 - Pause and resume. A download that does not move says why, for example that no peer has a complete copy.
 - Limits for download, upload and the number of downloads at once.
 - Closing the window keeps Magnet in the tray. Windows notifications say when a download is done, held or failed.

@@ -80,7 +80,7 @@ export function DropAreaStates() {
         <DropArea title="Drop to choose files" name="3 .torrent files" inPlace />
       </div>
       <div className="gallery-tall">
-        <DropArea title="Drop one .torrent file" inPlace />
+        <DropArea title="Drop .torrent files" inPlace />
       </div>
     </>
   );

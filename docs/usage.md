@@ -13,20 +13,29 @@ mmagnet is Windows-first. The background worker does not start on Linux yet.
 Magnet does what the command line and the terminal interface do, in a window. All of them share one queue and one
 background worker, so a download added in one shows in the others.
 
-- Add: paste or drop (see below), type a magnet link, info hash, https link to a file or a .torrent path, pick one of
-  the `.torrent` files in your Downloads folder, or Browse. Then tick the files. A file marked "Will be held" is not on
-  the allowlist, one marked "Likely junk" starts unticked. Nothing is queued before you press the download button.
-- A download: pause, resume, change its files, open its folder, delete it. The delete question offers the same two
-  Recycle Bin choices as the terminal interface.
+- Add: paste or drop (see below), type a magnet link, info hash, https link to a file or a .torrent path, tick one or
+  more of the `.torrent` files in your Downloads folder, or Browse. For one torrent, tick its files then. A file marked
+  "Will be held" is not on the allowlist, one marked "Likely junk" starts unticked. Nothing is queued before you press
+  the download button.
+- Several torrents go to one review list (see below).
+- A torrent that is already in the list is not added twice by accident: Magnet says so and offers to show it, and for a
+  finished one also to download it again. The command line and the terminal interface refuse only a torrent whose job is
+  not over.
+- A download: pause, resume, change its files, open its folder, delete it. A double click on a finished one opens its
+  folder. The delete question offers the same two Recycle Bin choices as the terminal interface.
+- Several downloads: `Ctrl`+click, `Shift`+click or `Ctrl+A` selects them, `Esc` goes back to one. The `Delete` key or
+  the button asks once for all. Finished downloads to the Recycle Bin starts unticked, .torrent files ticked. A job that
+  is being checked stays.
+- The speed chart shows the last minute. It does not glide when Windows is set to show less motion.
 - A held file: `Release anyway`, after a question that names the risk (not offered for a threat or a missing file),
   `Delete file`, which removes only that file from quarantine, or `Copy SHA-256` to compare it with a published hash.
-- The shield button holds the VPN lock. Settings has the download and upload limits, the number of downloads at once,
+- The shield button holds the [VPN lock](vpn-lock.md), one switch that finds your VPN by itself. Settings has the download and upload limits, the number of downloads at once,
   whether downloads keep the PC awake, and whether a click on a magnet link or .torrent file opens Magnet.
 - Closing the window keeps Magnet in the tray. A click on the tray icon shows what downloads now, with Open, Pause all
   and Quit. Quit ends the app only: the background worker goes on until its downloads end.
 - A click on a notification about a download opens Magnet on it (see Pause, stalls and notifications).
 
-![The VPN lock dialog: Off or one network adapter to choose, and the result of a check that says the address is hidden](images/Vpn.png)
+![The VPN lock dialog: the switch Lock to VPN, on, with the adapter it locks to](images/Vpn.png)
 
 ![The Settings dialog: download and upload limits, downloads at once, keep the PC awake, and open magnet links and .torrent files](images/Settings.png)
 
@@ -37,9 +46,14 @@ The data in these pictures is invented.
 Press `Ctrl+V` outside a text field to add what you copied: a magnet link, an info hash (40 hex or 32 base32
 characters), an https link to a .torrent file, the full path of a .torrent file, or in Magnet a copied .torrent file or
 an https link to another file (see Web downloads).
-In the terminal interface, paste on the queue or a job; it takes the text forms. In Magnet you can also drop one
-.torrent file from Explorer on the window; links dragged from a browser are not taken. Each opens the file list and
-never starts a download. A paste of anything else is refused, and so is a pasted path on another computer.
+In the terminal interface, paste on the queue or a job; it takes the text forms. In Magnet you can also drop .torrent
+files from Explorer on the window; links dragged from a browser are not taken. Each opens the file list and never
+starts a download. A paste of anything else is refused, and so is a pasted path on another computer.
+
+Magnet takes up to 50 torrents in one go: a drop or a paste of several files, several pasted lines, several files in
+Browse or several ticked suggestions. They open as one review list. What is no torrent is left out and counted, web
+links too: those go one at a time. A torrent that is already listed, or twice in the review, is marked and unticked. A
+click on a name chooses its files.
 
 A file that is likely junk starts unticked and says why: a video sample, a file named only after a website, a web link
 (`.url`, `.webloc`, `.lnk`), an `.nfo`, a read-me, or a video under 100 MiB that is less than a twentieth of the
@@ -69,6 +83,9 @@ only thing a click in a website can hand to mmagnet.
 - After a pause, a broken connection or a restart the download goes on at the last 16 MiB boundary on disk, if the
   server supports that and the file is still the same. Else, and below 16 MiB, it starts again.
 - The file arrives in `<output_dir>\<name>\<name>`.
+
+A download never overwrites a file, torrent or web. If the name is taken, the new file lands beside it as
+`name (2).ext`, up to `(99)`; after that it is held as `not-moved`.
 
 ## Use
 

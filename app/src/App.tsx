@@ -264,7 +264,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
         {open?.kind === "settings" && <SettingsDialog onClose={close} />}
         {drag && takesAdd(open) && (
           <DropArea
-            title={drag.file === null && !drag.several ? "Drop one .torrent file" : "Drop to choose files"}
+            title={drag.file === null && !drag.several ? "Drop .torrent files" : "Drop to choose files"}
             name={drag.several ? `${drag.several} .torrent files` : drag.file}
           />
         )}
