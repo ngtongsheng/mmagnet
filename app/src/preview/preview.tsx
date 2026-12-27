@@ -101,7 +101,7 @@ function completeWhen(find: () => HTMLElement | null | undefined) {
 function chooseRow(job: string, ask?: string) {
   whenThere(row(job), (element) => {
     element.click();
-    const chosen = () => (row(job)()?.ariaCurrent === "true" ? element : null);
+    const chosen = () => (row(job)()?.ariaPressed === "true" ? element : null);
     if (ask === undefined) return completeWhen(chosen);
     whenThere(chosen, () =>
       whenThere(button(ask), (opens) => {
@@ -109,6 +109,14 @@ function chooseRow(job: string, ask?: string) {
         completeWhen(the("dialog[open]"));
       }),
     );
+  });
+}
+
+function chooseSeveral([first, ...others]: string[]) {
+  whenThere(row(first ?? ""), (element) => {
+    element.click();
+    for (const job of others) row(job)()?.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    completeWhen(text(".details", `${others.length + 1} selected`));
   });
 }
 
@@ -179,7 +187,7 @@ function dragOver(file: string) {
   });
 }
 
-const { filter, job, ask, stopped, add, dialog, panel, drag } = board;
+const { filter, job, several, ask, stopped, add, dialog, panel, drag } = board;
 if (panel) completeWhen(the(".ui-transfer-row"));
 else if (add) openAdd(add);
 else if (drag) dragOver(drag);
@@ -190,5 +198,6 @@ else if (filter) {
     card.click();
     completeWhen(the('.ui-filter-card[aria-pressed="true"]:not(:first-child)'));
   });
-} else if (job) chooseRow(job, ask);
+} else if (several) chooseSeveral(several);
+else if (job) chooseRow(job, ask);
 else completeWhen(the(board.queue.jobs.length > 0 ? ".ui-job-row" : ".app-empty"));

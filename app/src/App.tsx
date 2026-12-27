@@ -11,12 +11,23 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
 import mark from "../src-tauri/icons/icon.svg";
-import { type Click, type Drag, followClicks, followDrag, type Job, type JobChoice, selectFiles } from "./api.ts";
+import {
+  type Click,
+  type Drag,
+  followClicks,
+  followDrag,
+  type Job,
+  type JobChoice,
+  problemText,
+  runJobCommand,
+  selectFiles,
+} from "./api.ts";
 import { AddDialog } from "./components/add-dialog.tsx";
 import { AppHeader } from "./components/app-header.tsx";
 import { DeleteDialog } from "./components/delete-dialog.tsx";
 import { type Deletable, DeleteFileDialog } from "./components/delete-file-dialog.tsx";
 import { Details } from "./components/details.tsx";
+import { DetailsSeveral } from "./components/details-several.tsx";
 import { FilesDialog } from "./components/files-dialog.tsx";
 import { FilterCards } from "./components/filter-cards.tsx";
 import { JobList } from "./components/job-list.tsx";
@@ -26,10 +37,13 @@ import { VpnBar } from "./components/vpn-bar.tsx";
 import { VpnDialog } from "./components/vpn-dialog.tsx";
 import { WorkerStopped } from "./components/worker-stopped.tsx";
 import { DropArea } from "./design/drop-area.tsx";
-import { chosenJob, type Filter, inFilter, shownJob } from "./job-view.ts";
+import { offersOpenFolder } from "./details-view.ts";
+import { type Filter, inFilter, shownJob } from "./job-view.ts";
+import { clickRow, collapse, keep, NOTHING, only, selectAll } from "./selection.ts";
 import type { SpeedHistory } from "./speed-history.ts";
 import { usePaste } from "./use-paste.ts";
 import { useQueue } from "./use-queue.ts";
+import { useSelectionKeys } from "./use-selection-keys.ts";
 import { useWindowShown } from "./use-window-shown.ts";
 import "./components/app.css";
 
@@ -57,7 +71,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   const { queue, speeds, error, starting, startAgain } = useQueue(speedsBefore);
   const shown = useWindowShown(queue);
   const [filter, setFilter] = useState<Filter>("all");
-  const [chosenId, setChosenId] = useState<string>();
+  const [selection, setSelection] = useState(NOTHING);
 
   const [open, setOpen] = useState<Open>();
   // A job that was just added, until the queue lists it.
@@ -85,22 +99,41 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   // What the last delete left alone.
   const [problems, setProblems] = useState<string[]>([]);
 
+  // Why the folder of a double-clicked job did not open.
+  const [openProblem, setOpenProblem] = useState<string>();
+  const openFolder = async (job: Job) => {
+    if (!offersOpenFolder(job)) return;
+    setOpenProblem(undefined);
+    try {
+      await runJobCommand("open_folder", job.id);
+    } catch (reason) {
+      setOpenProblem(problemText(reason));
+    }
+  };
+
   const listed = queue?.jobs.filter((job) => inFilter(job, filter)) ?? [];
-  // Kept in state, so that the first row stays chosen when the order changes.
-  const job = chosenJob(listed, chosenId);
+  const order = listed.map(({ id }) => id);
+  useSelectionKeys(
+    () => setSelection((now) => selectAll(now, order)),
+    () => setSelection(collapse),
+  );
+  const selected = listed.filter(({ id }) => selection.ids.includes(id));
+  const job = selected.length === 1 ? selected[0] : undefined;
+  // Kept in state, so that the first row stays selected when the order changes.
+  const kept = queue ? keep(selection, order) : selection;
   if (added !== undefined && queue?.jobs.some(({ id }) => id === added)) {
     setAdded(undefined);
     setFilter("all");
-    setChosenId(added);
+    setSelection(only(added));
   } else if (queue && toShow !== undefined) {
     setToShow(undefined);
     const found = shownJob(queue.jobs, toShow);
     if (found) {
       setFilter(found.filter);
-      setChosenId(found.chosenId);
+      setSelection(only(found.chosenId));
     }
-  } else if (queue && job?.id !== chosenId) {
-    setChosenId(job?.id);
+  } else if (kept !== selection) {
+    setSelection(kept);
   }
 
   return (
@@ -129,6 +162,11 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
             <Button size="small" tone="white" label="Close" onClick={() => setProblems([])} />
           </Message>
         )}
+        {openProblem !== undefined && (
+          <Message tone="failed" lines={[openProblem]}>
+            <Button size="small" tone="white" label="Close" onClick={() => setOpenProblem(undefined)} />
+          </Message>
+        )}
         {queue?.vpn?.state === "held" && <VpnBar vpn={queue.vpn} onPick={openVpn} />}
         {error?.kind === "worker" && <WorkerStopped starting={starting} onStart={startAgain} />}
         {queue &&
@@ -144,7 +182,13 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
             </Card>
           ) : (
             <Stack direction="row" gap={16} className="app-body">
-              <JobList jobs={listed} chosenId={job?.id} onPick={setChosenId} />
+              <JobList
+                jobs={listed}
+                selectedIds={selection.ids}
+                onPick={(id, keys) => setSelection((now) => clickRow(now, id, keys, order))}
+                onOpen={openFolder}
+              />
+              {selected.length > 1 && <DetailsSeveral jobs={selected} />}
               {job && (
                 <Details
                   key={job.id}

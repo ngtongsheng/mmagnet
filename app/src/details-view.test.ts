@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Job, JobFile } from "./api.ts";
-import { heldLoss, jobDetails, releaseWarning, removeBoxes } from "./details-view.ts";
+import { heldLoss, jobDetails, offersOpenFolder, releaseWarning, removeBoxes, severalDetails } from "./details-view.ts";
 
 function job(changes: Partial<Job>): Job {
   return {
@@ -179,5 +179,25 @@ describe("releaseWarning", () => {
     ["gone.mkv", "missing", undefined],
   ] as const)("for %s held as %s", (name, reason, warning) => {
     expect(releaseWarning({ name, reason })).toBe(warning);
+  });
+});
+
+describe("several jobs", () => {
+  it("opens a folder only where the job offers it", () => {
+    expect(offersOpenFolder(job({ state: "done", files: [file(1, "clean")] }))).toBe(true);
+    expect(offersOpenFolder(job({ state: "held", files: [HELD] }))).toBe(false);
+    expect(offersOpenFolder(job({ state: "done" }))).toBe(false);
+    expect(offersOpenFolder(job({ state: "downloading" }))).toBe(false);
+  });
+
+  it("sums the sizes that are known", () => {
+    const jobs = [
+      job({ progress: progress(1, 6.1e9) }),
+      job({ state: "queued", reached: { doneBytes: 1, totalBytes: 1e9 } }),
+      job({ state: "done", files: [file(7e8, "clean"), file(2e8, "clean")] }),
+      job({ state: "done" }),
+    ];
+    expect(severalDetails(jobs)).toEqual({ title: "4 selected", size: "8.0 GB" });
+    expect(severalDetails([job({}), job({})])).toEqual({ title: "2 selected", size: undefined });
   });
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { type Cause, type Job, type JobState, parseQueue } from "./api.ts";
-import { chosenJob, countJobs, type Filter, formatSize, formatSpeed, formatTimeLeft, jobRow } from "./job-view.ts";
+import { countJobs, type Filter, formatSize, formatSpeed, formatTimeLeft, jobRow } from "./job-view.ts";
 
 /** As an older worker answers: no cause, peers, reached or check. */
 const BARE: Job = {
@@ -109,14 +109,6 @@ test("an answer without the new fields shows the worker's sentence", () => {
   expect(jobRow(job({ state: "downloading" })).text).toBe("");
 });
 const VPN = { adapter: null, state: "open" };
-
-test("the chosen job stays by id, else the first is chosen", () => {
-  const jobs = [job({ id: "a" }), job({ id: "b" })];
-  expect(chosenJob(jobs, "b")?.id).toBe("b");
-  expect(chosenJob(jobs, "gone")?.id).toBe("a");
-  expect(chosenJob(jobs, undefined)?.id).toBe("a");
-  expect(chosenJob([], "a")).toBeUndefined();
-});
 
 test("sizes and speeds are decimal", () => {
   expect([512, 42_000, 691e6, 999.7e6, 6.1e9].map(formatSize)).toEqual([

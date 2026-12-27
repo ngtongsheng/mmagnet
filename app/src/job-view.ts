@@ -47,10 +47,6 @@ export const inFilter = (job: Job, filter: Filter): boolean => filter === "all" 
 
 export const countJobs = (jobs: Job[], filter: Filter): number => jobs.filter((job) => inFilter(job, filter)).length;
 
-/** The job with that id, or the first if the list does not have it. */
-export const chosenJob = (jobs: Job[], id: string | undefined): Job | undefined =>
-  jobs.find((job) => job.id === id) ?? jobs[0];
-
 /** What a click on a notification changes: its job, under "all". Nothing if the queue does not have it. */
 export const shownJob = (jobs: Job[], id: string): { filter: Filter; chosenId: string } | undefined =>
   jobs.some((job) => job.id === id) ? { filter: "all", chosenId: id } : undefined;

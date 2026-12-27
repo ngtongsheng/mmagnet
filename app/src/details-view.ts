@@ -110,6 +110,20 @@ function actions(job: Job): JobAction[] {
   }
 }
 
+export const offersOpenFolder = (job: Job): boolean => actions(job).some(({ command }) => command === "open_folder");
+
+/** What is known of how large a job is, or 0. */
+function knownSize(job: Job): number {
+  const total = (job.progress ?? job.reached)?.totalBytes;
+  return total || job.files.reduce((sum, file) => sum + file.size, 0);
+}
+
+/** The panel of two or more selected jobs. */
+export function severalDetails(jobs: Job[]): { title: string; size: string | undefined } {
+  const bytes = jobs.reduce((sum, job) => sum + knownSize(job), 0);
+  return { title: `${jobs.length} selected`, size: bytes > 0 ? formatSize(bytes) : undefined };
+}
+
 export function jobDetails(job: Job) {
   const { name, tone } = jobRow(job);
   return {

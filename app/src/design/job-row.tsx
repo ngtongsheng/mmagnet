@@ -22,15 +22,26 @@ interface JobRowProps {
   /** 0 to 1. Left out: no bar. */
   progress?: number;
   selected: boolean;
-  onPick: () => void;
+  /** A click, with the keys held at it. */
+  onPick: (keys: { ctrlKey: boolean; shiftKey: boolean }) => void;
+  /** A double click without Ctrl or Shift. */
+  onOpen?: () => void;
 }
 
 /** A bar that stands still for a job that does. */
 const barTone = (tone: JobTone) => (tone === "done" ? "done" : tone === "idle" ? "idle" : "working");
 
-export function JobRow({ name, tone, icon, text, strong, time, progress, selected, onPick }: JobRowProps) {
+export function JobRow({ name, tone, icon, text, strong, time, progress, selected, onPick, onOpen }: JobRowProps) {
   return (
-    <button type="button" className="ui-job-row" aria-current={selected} onClick={onPick}>
+    <button
+      type="button"
+      className="ui-job-row"
+      aria-pressed={selected}
+      // Shift+click selects rows and must not mark text.
+      onMouseDown={(event) => event.shiftKey && event.preventDefault()}
+      onClick={onPick}
+      onDoubleClick={(event) => !event.ctrlKey && !event.shiftKey && onOpen?.()}
+    >
       <Stack as="span" direction="row" gap={16} align="center">
         <StateIcon tone={tone} icon={icon} />
         <span className="ui-job-row-name" title={name}>

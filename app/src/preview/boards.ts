@@ -11,6 +11,8 @@ export interface Board {
   filter?: string;
   /** The name of the job whose row to press; else the first row is chosen. */
   job?: string;
+  /** The names of the jobs to select: a click on the first, Ctrl+click on the others. */
+  several?: string[];
   /** The button of the chosen job to press, which opens its question. */
   ask?: "Delete" | "Release anyway";
   /** The bytes per second that the first job had before the window opened. */
@@ -191,6 +193,13 @@ export const BOARDS: Record<string, Board> = {
   SettingsDark: { queue: QUEUE, dark: true, speeds: SPEEDS, dialog: "Settings" },
   Main: { queue: QUEUE, speeds: SPEEDS },
   MainDark: { queue: QUEUE, dark: true, speeds: SPEEDS },
+  Several: { queue: QUEUE, speeds: SPEEDS, several: ["Sintel (2010) 4K", "Tears of Steel", "librivox-moby-dick-64kb"] },
+  SeveralDark: {
+    queue: QUEUE,
+    dark: true,
+    speeds: SPEEDS,
+    several: ["Sintel (2010) 4K", "Tears of Steel", "librivox-moby-dick-64kb"],
+  },
   Checking: { queue: QUEUE, job: "debian-13.2.0-amd64-DVD-1.iso" },
   Held: { queue: QUEUE, filter: "Held" },
   HeldDark: { queue: QUEUE, filter: "Held", dark: true },
