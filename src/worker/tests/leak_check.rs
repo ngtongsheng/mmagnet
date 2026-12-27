@@ -234,6 +234,8 @@ async fn a_held_lock_contacts_nobody() {
         // The normal connection could use this one, if it were asked.
         let other = Adapter {
             name: "LAN".to_owned(),
+            if_type: 6,
+            description: String::new(),
             index_v4: NonZeroU32::new(1),
             index_v6: None,
             connected: true,

@@ -5,6 +5,7 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
+use mmagnet::adapter_kind::AdapterKind;
 use mmagnet::config::Config;
 use mmagnet::gate::HeldReason;
 use mmagnet::safety::allowlist::Allowlist;
@@ -107,6 +108,7 @@ pub fn listing(jobs: Vec<JobStatus>) -> App {
 pub fn adapter(name: &str, connected: bool) -> AdapterChoice {
     AdapterChoice {
         name: name.to_owned(),
+        kind: AdapterKind::Other,
         connected,
         problem: (!connected).then(|| "not connected".to_owned()),
     }

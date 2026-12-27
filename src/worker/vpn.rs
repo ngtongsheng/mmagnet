@@ -297,6 +297,8 @@ mod tests {
     fn adapter() -> Adapter {
         Adapter {
             name: "vpn".to_owned(),
+            if_type: 53,
+            description: String::new(),
             index_v4: None,
             index_v6: None,
             connected: true,

@@ -1,5 +1,6 @@
 //! The VPN lock modal: "Off" and the network adapters to choose from, Save and the leak check.
 
+use mmagnet::adapter_kind::AdapterKind;
 use mmagnet::config::ConfigError;
 use mmagnet::settings::{AdapterChoice, LockUpdate, SavedLock};
 use mmagnet::worker::ipc::{
@@ -133,6 +134,7 @@ impl App {
         {
             choices.push(AdapterChoice {
                 name: name.clone(),
+                kind: AdapterKind::Other,
                 connected: false,
                 problem: Some("not connected".to_owned()),
             });

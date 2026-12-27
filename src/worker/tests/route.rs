@@ -6,6 +6,8 @@
 fn a_route_is_not_supported_here() {
     let adapter = librqbit_dualstack_sockets::Adapter {
         name: "lo".to_owned(),
+        if_type: 24,
+        description: String::new(),
         index_v4: None,
         index_v6: None,
         connected: true,

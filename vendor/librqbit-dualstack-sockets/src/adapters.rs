@@ -7,6 +7,10 @@ use std::{net::IpAddr, num::NonZeroU32};
 pub struct Adapter {
     /// The name that Windows shows ("FriendlyName").
     pub name: String,
+    /// The interface type that Windows gives it (IANA ifType).
+    pub if_type: u32,
+    /// What the driver calls it ("Description").
+    pub description: String,
     /// None if the adapter does not carry IPv4.
     pub index_v4: Option<NonZeroU32>,
     /// None if the adapter does not carry IPv6.
@@ -140,6 +144,9 @@ mod windows {
         Adapter {
             // SAFETY: FriendlyName is a null-terminated string in the caller's buffer.
             name: unsafe { read_name(entry.FriendlyName) },
+            if_type: entry.IfType,
+            // SAFETY: Description is a null-terminated string in the caller's buffer.
+            description: unsafe { read_name(entry.Description) },
             index_v4,
             index_v6,
             connected: entry.OperStatus == IfOperStatusUp,
