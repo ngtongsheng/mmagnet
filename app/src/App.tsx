@@ -30,6 +30,7 @@ import { chosenJob, type Filter, inFilter, shownJob } from "./job-view.ts";
 import type { SpeedHistory } from "./speed-history.ts";
 import { usePaste } from "./use-paste.ts";
 import { useQueue } from "./use-queue.ts";
+import { useWindowShown } from "./use-window-shown.ts";
 import "./components/app.css";
 
 const windowActions: WindowActions = {
@@ -54,6 +55,7 @@ const takesAdd = (open: Open | undefined) => !open || open.kind === "add" || ope
 
 export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   const { queue, speeds, error, starting, startAgain } = useQueue(speedsBefore);
+  const shown = useWindowShown(queue);
   const [filter, setFilter] = useState<Filter>("all");
   const [chosenId, setChosenId] = useState<string>();
 
@@ -83,9 +85,9 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
   // What the last delete left alone.
   const [problems, setProblems] = useState<string[]>([]);
 
-  const shown = queue?.jobs.filter((job) => inFilter(job, filter)) ?? [];
+  const listed = queue?.jobs.filter((job) => inFilter(job, filter)) ?? [];
   // Kept in state, so that the first row stays chosen when the order changes.
-  const job = chosenJob(shown, chosenId);
+  const job = chosenJob(listed, chosenId);
   if (added !== undefined && queue?.jobs.some(({ id }) => id === added)) {
     setAdded(undefined);
     setFilter("all");
@@ -142,12 +144,13 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
             </Card>
           ) : (
             <Stack direction="row" gap={16} className="app-body">
-              <JobList jobs={shown} chosenId={job?.id} onPick={setChosenId} />
+              <JobList jobs={listed} chosenId={job?.id} onPick={setChosenId} />
               {job && (
                 <Details
                   key={job.id}
                   job={job}
-                  speeds={speeds.get(job.id)?.map((sample) => sample.bytesPerSecond) ?? []}
+                  speeds={speeds.get(job.id) ?? []}
+                  shown={shown}
                   onFiles={(id, choice) => setOpen({ kind: "files", id, choice })}
                   onDelete={(job) => setOpen({ kind: "delete", job })}
                   onRelease={(file) => setOpen({ kind: "release", file })}

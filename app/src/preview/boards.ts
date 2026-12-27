@@ -107,8 +107,8 @@ const JOBS: Job[] = [
 const LOCKED: Queue["vpn"] = { adapter: "WireGuard", state: "locked" };
 const QUEUE: Queue = { jobs: JOBS, vpn: LOCKED };
 
-/** The curve on the pictures, without its last point: that is the speed of the first answer. */
-const SPEEDS = [0, 2.4, 5.76, 7.44, 8.04, 7.2, 9.12, 9.72, 8.76, 10.56, 10.2, 11.16, 10.44].map((mb) => mb * 1e6);
+/** The curve on the pictures, one speed a second, without its last point: that is the speed of the first answer. */
+const SPEEDS = Array.from({ length: 65 }, (_, at) => (9 + 2.5 * Math.sin(at / 9) + 1.5 * Math.sin(at / 3.5)) * 1e6);
 
 /** Many jobs with names of 150 characters: nothing may overflow. */
 const CROWD: Job[] = Array.from({ length: 200 }, (_, at) => {

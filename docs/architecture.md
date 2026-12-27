@@ -45,7 +45,7 @@ Shortcuts: [debt](debt.md). Format of downloads handed over by another install: 
 ### App
 | Path | Holds |
 |---|---|
-| `app/src/` | the page of the desktop app: `api.ts` (commands, and a check of every answer), `use-queue.ts` (asks once a second), what a row and the panel say (`job-view.ts`, `details-view.ts`), the marks of the gate's checks (`checkpoint.ts`), the speeds of the last five minutes (`speed-history.ts`), `Ctrl+V` (`use-paste.ts`), which text is a web link (`web-link.ts`) |
+| `app/src/` | the page of the desktop app: `api.ts` (commands, and a check of every answer), `use-queue.ts` (asks once a second), what a row and the panel say (`job-view.ts`, `details-view.ts`), the marks of the gate's checks (`checkpoint.ts`), the speeds of the last minute (`speed-history.ts`), `Ctrl+V` (`use-paste.ts`), which text is a web link (`web-link.ts`) |
 | `app/src/components/` | the screen and its dialogs, composed from parts: header, filter cards, list, details panel, add, files, delete, release, VPN lock, settings; CSS there is layout only |
 | `app/src/tray/` | the panel beside the tray icon (`app/tray.html`) |
 | `app/src/preview/` | the window with a mocked backend, one board for each picture (`app/preview.html`) |

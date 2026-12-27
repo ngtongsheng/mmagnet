@@ -34,12 +34,12 @@ describe("recordSpeeds", () => {
     expect(speeds(first, "a")).toEqual([1]);
   });
 
-  it("keeps five minutes and no more", () => {
+  it("keeps a little over a minute and no more", () => {
     let history = recordSpeeds(new Map(), [job("a", 1)], 0);
     history = recordSpeeds(history, [job("a", 2)], 1);
     history = recordSpeeds(history, [job("a", 3)], HISTORY_MS + 1);
 
-    expect(HISTORY_MS).toBe(300_000);
+    expect(HISTORY_MS).toBe(70_000);
     expect(speeds(history, "a")).toEqual([2, 3]);
   });
 

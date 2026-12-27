@@ -94,10 +94,17 @@ export function JobRowStates() {
   );
 }
 
+/** One sample a second. Their times are long past, so the chart stands still. */
+const sampled = (speeds: number[], end = 0) =>
+  speeds.map((bytesPerSecond, at) => ({ at: end - (speeds.length - 1 - at) * 1000, bytesPerSecond }));
+const RISING = Array.from({ length: 65 }, (_, at) => 10 + at * 0.7 + 8 * Math.sin(at / 4));
+
 const CURVES = {
-  rising: [1, 12, 26, 33, 36, 32, 41, 44, 39, 48, 46, 51, 48, 52],
-  "nothing arrives": [0, 0, 0],
-  "one sample": [5],
+  rising: sampled(RISING),
+  "less than a minute": sampled(RISING.slice(0, 25)),
+  "after a pause": [...sampled(RISING.slice(0, 25), -30_000), ...sampled(RISING.slice(0, 20))],
+  "nothing arrives": sampled(Array(30).fill(0)),
+  "one sample": sampled([5]),
   "no sample yet": [],
 };
 

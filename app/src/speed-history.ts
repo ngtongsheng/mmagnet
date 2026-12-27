@@ -1,8 +1,9 @@
-// The download speed of each job over the last five minutes. Kept in the page only.
+// The download speed of each job over the last minute, for the chart. Kept in the page only.
 
 import type { Job } from "./api.ts";
 
-export const HISTORY_MS = 5 * 60_000;
+/** The chart's minute, plus what its average and its left edge need from before it. */
+export const HISTORY_MS = 70_000;
 
 export interface SpeedSample {
   /** When the queue answered, in milliseconds. */

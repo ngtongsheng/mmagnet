@@ -6,6 +6,7 @@ import type { Job, JobChoice } from "../api.ts";
 import { TONE_HUE } from "../design/job-tone.ts";
 import { SpeedCurve } from "../design/speed-curve.tsx";
 import { jobDetails } from "../details-view.ts";
+import type { SpeedSample } from "../speed-history.ts";
 import type { Deletable } from "./delete-file-dialog.tsx";
 import { DetailsActions } from "./details-actions.tsx";
 import { DetailsChecks } from "./details-checks.tsx";
@@ -14,8 +15,10 @@ import "./details.css";
 
 interface DetailsProps {
   job: Job;
-  /** Bytes per second over the last five minutes, oldest first. */
-  speeds: number[];
+  /** The speeds of the last minute, oldest first. */
+  speeds: readonly SpeedSample[];
+  /** False while the window is closed to the tray or minimised. */
+  shown: boolean;
   /** Opens the choice of files. */
   onFiles: (id: string, choice: JobChoice) => void;
   onDelete: (job: Job) => void;
@@ -23,7 +26,7 @@ interface DetailsProps {
   onDeleteFile: (file: Deletable) => void;
 }
 
-export function Details({ job, speeds, onFiles, onDelete, onRelease, onDeleteFile }: DetailsProps) {
+export function Details({ job, speeds, shown, onFiles, onDelete, onRelease, onDeleteFile }: DetailsProps) {
   const view = jobDetails(job);
   const hue = TONE_HUE[view.tone];
   // On a plain white card a white button would not show.
@@ -37,7 +40,7 @@ export function Details({ job, speeds, onFiles, onDelete, onRelease, onDeleteFil
       <ScrollArea className="details-body">
         <Stack gap={16}>
           {view.figure && <Figure {...view.figure} />}
-          {view.curve && <SpeedCurve samples={speeds} />}
+          {view.curve && <SpeedCurve samples={speeds} still={!shown} />}
           <DetailsChecks
             job={job}
             title={view.checksTitle}

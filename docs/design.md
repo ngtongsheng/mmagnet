@@ -52,7 +52,7 @@ every state, light beside dark.
 | A job's state as a square | `StateIcon` | `tone`; `icon`: list while waiting for a slot, close when over; a job waiting for the VPN is drawn like a paused one |
 | Filter over the list | `FilterCard` | `label`, `count`, `tone` (idle is the white card for All), `icon`, `on`, `onPick` |
 | A job in the list | `JobRow` | `name`, `tone`, `icon`, `text`, `strong`, `time`, `progress`, `selected`, `onPick` |
-| Speed of the last five minutes | `SpeedCurve` | `samples` (bytes per second, oldest first) |
+| Speed of the last minute, gliding | `SpeedCurve` | `samples` (`at`, `bytesPerSecond`; oldest first) |
 | The gate's checks | `Checkpoint` | `steps`: `name`, `state` (open, running, passed, failed), `word` |
 | Files with sizes | `FileList` | `files`: `name` (unique in a job), `size` as text |
 | State of the VPN lock | `StatusLine` | `tone`: connected, disconnected, off; `text` |

@@ -1,16 +1,19 @@
 // The window with a mocked backend, showing one board: `preview.html?board=Main`. For screenshots only; it is not part
 // of the build and reaches no backend. `data-board-complete` on the page says that the board stands.
+// With `&live` the queue keeps answering with changing speeds, to watch the chart move.
 
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "../App.tsx";
+import type { Queue } from "../api.ts";
 import { TrayPanel } from "../tray/tray-panel.tsx";
 import { BOARDS, LEAK, PREVIEW, SETTINGS, SUGGESTIONS, VPN_CHOICES, WEB_PREVIEW } from "./boards.ts";
 import "./preview.css";
 
-const name = new URLSearchParams(window.location.search).get("board") ?? "Main";
+const query = new URLSearchParams(window.location.search);
+const name = query.get("board") ?? "Main";
 const board = BOARDS[name];
 if (!board) throw new Error(`no board ${name}; try one of ${Object.keys(BOARDS).join(", ")}`);
 const root = document.getElementById("root");
@@ -26,6 +29,7 @@ let failures = board.stopped ? 1 : 0;
 mockIPC(
   (command) => {
     if (command === "plugin:window|is_visible") return true;
+    if (command === "plugin:window|is_minimized") return false;
     if (command === "list_suggestions") return SUGGESTIONS;
     if (command === "vpn_choices") return VPN_CHOICES;
     if (command === "check_leak") return LEAK;
@@ -36,12 +40,23 @@ mockIPC(
       return board.add === "web" ? WEB_PREVIEW : PREVIEW;
     }
     if (command !== "read_queue") return null;
+    if (query.has("live")) return moved(board.queue);
     if (answers-- > 0) return board.queue;
     if (failures-- > 0) return Promise.reject({ kind: "worker", message: "Cannot read the queue: it stopped" });
     return new Promise(() => {});
   },
   { shouldMockEvents: true },
 );
+
+/** The queue with another speed for each job that has one. */
+function moved(queue: Queue): Queue {
+  const jobs = queue.jobs.map((job) =>
+    job.progress?.bytesPerSecond
+      ? { ...job, progress: { ...job.progress, bytesPerSecond: (6 + Math.random() * 8) * 1e6 } }
+      : job,
+  );
+  return { ...queue, jobs };
+}
 
 const speeds = board.speeds ?? [];
 const samples = speeds.map((bytesPerSecond, at) => ({ at: Date.now() - (speeds.length - at) * 1000, bytesPerSecond }));

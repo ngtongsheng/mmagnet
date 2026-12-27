@@ -1,11 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "the default permissions and the window's own buttons and drag area",
+  "description": "the default permissions and the window's own buttons, drag area and whether it is on screen",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "core:window:allow-close",
+    "core:window:allow-is-visible",
+    "core:window:allow-is-minimized",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-start-dragging"
