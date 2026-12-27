@@ -30,11 +30,41 @@ pub struct Click {
     deliberate: bool,
 }
 
-/// What `Source::read` takes, or the bytes of a copied .torrent file.
+/// What `Source::read` takes, the bytes of a copied .torrent file, or several of these.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Path(PathBuf),
     Torrent(Vec<u8>),
+    Several(Handed),
+}
+
+/// Torrents that were handed over in one go.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Handed {
+    pub torrents: Vec<Target>,
+    /// How much of what came with them is no torrent.
+    pub left_out: usize,
+}
+
+pub const MOST_AT_ONCE: usize = 50;
+const TOO_MANY: &str = "add at most 50 torrents in one go";
+
+impl Target {
+    /// What was handed over in one go. A single torrent with nothing beside it is no list. `none` says what is wrong if
+    /// there is no torrent at all.
+    pub fn of(
+        mut torrents: Vec<Self>,
+        left_out: usize,
+        none: &'static str,
+    ) -> Result<Self, &'static str> {
+        if torrents.len() > MOST_AT_ONCE {
+            return Err(TOO_MANY);
+        }
+        if torrents.len() > 1 || left_out > 0 && !torrents.is_empty() {
+            return Ok(Self::Several(Handed { torrents, left_out }));
+        }
+        torrents.pop().ok_or(none)
+    }
 }
 
 /// The newest click. An older one is forgotten.

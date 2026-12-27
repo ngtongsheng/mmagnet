@@ -1,5 +1,14 @@
 import { expect, test } from "vitest";
-import { parseClick, parseDrag, parsePreview, parseQueue, parseReadError, parseVpnChoices } from "./api.ts";
+import {
+  parseAdded,
+  parseClick,
+  parseDrag,
+  parseEntryOffer,
+  parsePreview,
+  parseQueue,
+  parseReadError,
+  parseVpnChoices,
+} from "./api.ts";
 import sample from "./queue-sample.json";
 
 test("a real answer comes through unchanged", () => {
@@ -63,4 +72,36 @@ test("the preview of a repeat names the job and holds nothing of the torrent", (
   const found = { kind: "repeat", token: 3, id: "8", name: "a", unfinished: false, held: true };
   expect(parsePreview({ ...found, magnet: "magnet:?x" })).toEqual(found);
   expect(() => parsePreview({ ...found, unfinished: null })).toThrow('"unfinished"');
+});
+
+test("a drag of several files says how many", () => {
+  expect(parseDrag({ file: null, several: 3 })).toEqual({ file: null, several: 3 });
+  expect(() => parseDrag({ file: null, several: "3" })).toThrow('"several"');
+});
+
+test("several torrents come as numbers with names", () => {
+  const found = { kind: "several", token: 4, entries: [{ entry: 0, name: "a" }], leftOut: 2 };
+  const answer = { ...found, entries: [{ entry: 0, name: "a", path: "C:/a.torrent" }] };
+  expect(parsePreview(answer)).toEqual(found);
+  expect(() => parsePreview({ ...found, entries: [{ entry: "0", name: "a" }] })).toThrow('"entry"');
+  expect(() => parsePreview({ ...found, leftOut: undefined })).toThrow('"leftOut"');
+});
+
+test("one of several torrents says which job or entry it repeats, if any", () => {
+  const offer = { name: "a", files: [{ index: 0, name: "a.mkv", size: 1, allowlisted: true }], freeBytes: 5 };
+  expect(parseEntryOffer(offer)).toEqual(offer);
+  const repeat = { id: "8", name: "a", unfinished: true, held: false };
+  const answer = { ...offer, repeat: { kind: "repeat", ...repeat }, twin: 0 };
+  expect(parseEntryOffer(answer)).toEqual({ ...offer, repeat, twin: 0 });
+  expect(() => parseEntryOffer({ ...offer, repeat: { ...repeat, id: 8 } })).toThrow('"id"');
+  expect(() => parseEntryOffer({ ...offer, twin: null })).toThrow('"twin"');
+});
+
+test("each added torrent has a job or a problem", () => {
+  const added = [
+    { entry: 0, id: "8" },
+    { entry: 1, problem: "The disk is full." },
+  ];
+  expect(parseAdded(added)).toEqual(added);
+  expect(() => parseAdded([{ entry: 0 }])).toThrow('"id"');
 });

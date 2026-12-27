@@ -151,10 +151,8 @@ export interface WebPreview {
   allowlisted: boolean;
 }
 
-/** A torrent whose job is in the list already; `token` stands for it. */
-export interface RepeatPreview {
-  kind: "repeat";
-  token: number;
+/** The job that has a torrent already. */
+export interface Repeat {
   /** The job that is in the list. */
   id: string;
   /** From a stranger. */
@@ -164,17 +162,56 @@ export interface RepeatPreview {
   held: boolean;
 }
 
+/** A torrent whose job is in the list already; `token` stands for it. */
+export interface RepeatPreview extends Repeat {
+  kind: "repeat";
+  token: number;
+}
+
+/** Several torrents that are about to be added; `token` stands for all of them. Each file list is asked for on its own. */
+export interface SeveralPreview {
+  kind: "several";
+  token: number;
+  /** `entry` is the number to ask with. The name is from a stranger. */
+  entries: { entry: number; name: string }[];
+  /** How much of what was handed over is no torrent. */
+  leftOut: number;
+}
+
+export type AnyPreview = Preview | WebPreview | RepeatPreview | SeveralPreview;
+
+/** The files of one of several torrents. */
+export interface EntryOffer extends Offer {
+  repeat?: Repeat;
+  /** The other entry that is the same torrent. */
+  twin?: number;
+}
+
+/** The files to add of one of several torrents, each by its `index`. */
+export interface Pick {
+  entry: number;
+  files: number[];
+}
+
+/** What became of one of several torrents: its new job, or why there is none. */
+export type Added = { entry: number } & ({ id: string } | { problem: string });
+
 export interface JobChoice extends Offer {
   /** The `index` of each picked file. */
   picked: number[];
 }
 
 /**
- * What to open: typed text, a listed file, a click by its number, a file from the system's file dialog, or the torrent of
- * a repeat once more, by its token. The page never has a path of its own.
+ * What to open: typed text, one or more listed files, a click by its number, files from the system's file dialog, or the
+ * torrent of a repeat once more, by its token. The page never has a path of its own.
  */
 export type Choice =
-  { typed: string } | { suggestion: string } | { clicked: number } | { browse: null } | { again: number };
+  | { typed: string }
+  | { suggestion: string }
+  | { suggestions: string[] }
+  | { clicked: number }
+  | { browse: null }
+  | { again: number };
 
 /**
  * A click on a magnet link or .torrent file outside the app, or a paste or drop on the window. What was handed over
@@ -189,9 +226,12 @@ export interface Click {
   deliberate: boolean;
 }
 
-/** A file that is dragged over the window; its name is null if a drop will not be taken. */
+/** What is dragged over the window. */
 export interface Drag {
+  /** The name of the only .torrent file. Null if there are several, or if a drop will not be taken. */
   file: string | null;
+  /** How many .torrent files there are, if more than one. */
+  several?: number;
 }
 
 /** Hands over what is dragged over the window, or null once nothing is. The answer ends it. */
@@ -212,6 +252,10 @@ export async function pasteFile(file: Blob): Promise<Click | null> {
   const bytes = await file.slice(0, 16 * 1024 * 1024 + 1).arrayBuffer();
   return parseClick(await invoke("paste_file", new Uint8Array(bytes)));
 }
+
+/** Several copied files go in one body, made by `copiedFiles`. */
+export const pasteFiles = async (body: Uint8Array<ArrayBuffer>): Promise<Click | null> =>
+  parseClick(await invoke("paste_files", body));
 
 /**
  * Hands over each new click on a link, file or notification, and the one that started the app. A notification gives the
@@ -257,12 +301,20 @@ export const fitPanel = async (height: number): Promise<void> => {
 export const listSuggestions = async (): Promise<Suggestion[]> => parseSuggestions(await invoke("list_suggestions"));
 
 /** Null if the file dialog was closed without a choice. */
-export const openPreview = async (choice: Choice): Promise<Preview | WebPreview | RepeatPreview | null> =>
+export const openPreview = async (choice: Choice): Promise<AnyPreview | null> =>
   parsePreview(await invoke("open_preview", { choice }));
 
 /** Adds the torrent of a preview and gives the new job's id. */
 export const addJob = async (token: number, files: number[]): Promise<string> =>
   text(await invoke("add_job", { token, files }), "id");
+
+/** The files of one of several torrents. A magnet link can take up to a minute. */
+export const listEntry = async (token: number, entry: number): Promise<EntryOffer> =>
+  parseEntryOffer(await invoke("list_entry", { token, entry }));
+
+/** Adds one torrent after another. One that fails can be sent again with the same token. */
+export const addSeveral = async (token: number, picks: Pick[]): Promise<Added[]> =>
+  parseAdded(await invoke("add_several", { token, picks }));
 
 /** Adds the web download of a preview and gives the new job's id. An empty `sha256` compares nothing. */
 export const addWeb = async (token: number, sha256: string): Promise<string> =>
@@ -405,21 +457,56 @@ export function parseClick(answer: unknown): Click | null {
 
 export function parseDrag(answer: unknown): Drag | null {
   if (answer === null) return null;
-  return { file: optional(record(answer, "drag").file, "file", text) };
+  const { file, several } = record(answer, "drag");
+  return {
+    file: optional(file, "file", text),
+    ...(several === undefined ? {} : { several: number(several, "several") }),
+  };
 }
 
-export function parsePreview(answer: unknown): Preview | WebPreview | RepeatPreview | null {
+function parseRepeat(value: unknown): Repeat {
+  const repeat = record(value, "repeat");
+  return {
+    id: text(repeat.id, "id"),
+    name: text(repeat.name, "name"),
+    unfinished: flag(repeat.unfinished, "unfinished"),
+    held: flag(repeat.held, "held"),
+  };
+}
+
+export function parseEntryOffer(answer: unknown): EntryOffer {
+  const { repeat, twin } = record(answer, "offer");
+  return {
+    ...parseOffer(answer),
+    ...(repeat === undefined ? {} : { repeat: parseRepeat(repeat) }),
+    ...(twin === undefined ? {} : { twin: number(twin, "twin") }),
+  };
+}
+
+export function parseAdded(answer: unknown): Added[] {
+  return list(answer, "added", (value) => {
+    const added = record(value, "added");
+    const entry = number(added.entry, "entry");
+    return added.problem === undefined
+      ? { entry, id: text(added.id, "id") }
+      : { entry, problem: text(added.problem, "problem") };
+  });
+}
+
+export function parsePreview(answer: unknown): AnyPreview | null {
   if (answer === null) return null;
   const preview = record(answer, "preview");
   const token = number(preview.token, "token");
-  if (preview.kind === "repeat") {
+  if (preview.kind === "repeat") return { kind: "repeat", token, ...parseRepeat(answer) };
+  if (preview.kind === "several") {
     return {
-      kind: "repeat",
+      kind: "several",
       token,
-      id: text(preview.id, "id"),
-      name: text(preview.name, "name"),
-      unfinished: flag(preview.unfinished, "unfinished"),
-      held: flag(preview.held, "held"),
+      entries: list(preview.entries, "entries", (value) => {
+        const named = record(value, "entry");
+        return { entry: number(named.entry, "entry"), name: text(named.name, "name") };
+      }),
+      leftOut: number(preview.leftOut, "leftOut"),
     };
   }
   if (preview.kind !== "web") return { ...parseOffer(answer), token };

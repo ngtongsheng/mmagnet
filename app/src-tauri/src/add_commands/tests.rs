@@ -1,7 +1,10 @@
 use mmagnet::worker::ipc::{Preview, PreviewFile, WebPreview};
 use tempfile::TempDir;
 
+use mmagnet::config::Config;
+
 use super::*;
+use crate::clicked::Handed;
 
 fn downloads() -> TempDir {
     let folder = tempfile::tempdir().expect("temp dir");
@@ -33,6 +36,30 @@ fn only_a_name_from_the_scan_names_a_file() {
     ] {
         assert!(suggestion_path(folder, &[], name).is_err(), "{name}");
     }
+}
+
+#[test]
+fn several_suggestions_come_from_the_scan_too() {
+    let downloads = downloads();
+    let folder = downloads.path();
+    fs::write(folder.join("c.torrent"), "x").expect("file");
+    let chosen = |names: &[&str]| {
+        let names: Vec<String> = names.iter().map(|&name| name.to_owned()).collect();
+        suggestion_paths(folder, &[], &names)
+    };
+    let target = |name: &str| Target::Path(folder.join(name));
+
+    let several = |torrents, left_out| Ok(Target::Several(Handed { torrents, left_out }));
+    assert_eq!(
+        chosen(&["c.torrent", "a.torrent"]),
+        several(vec![target("c.torrent"), target("a.torrent")], 0)
+    );
+    assert_eq!(
+        chosen(&["a.torrent", "../a.torrent", "note.txt"]),
+        several(vec![target("a.torrent")], 2)
+    );
+    assert_eq!(chosen(&["a.torrent"]), Ok(target("a.torrent")));
+    assert_eq!(chosen(&["gone.torrent"]), Err(GONE.to_owned()));
 }
 
 #[test]

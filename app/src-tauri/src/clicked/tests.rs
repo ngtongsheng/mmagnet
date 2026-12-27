@@ -168,3 +168,29 @@ fn what_is_pasted_or_dropped_needs_no_guard() {
     assert_eq!(clicked.newest(), Some(expected));
     assert_eq!(clicked.target(1), Ok(Target::Torrent(b"d".to_vec())));
 }
+
+#[test]
+fn several_torrents_are_one_click() {
+    let torrents = vec![
+        Target::Path("magnet:?x".into()),
+        Target::Torrent(b"d".to_vec()),
+    ];
+    let several = Target::of(torrents, 1, "nothing").expect("torrents");
+    let clicked = Clicked::default();
+    clicked.put(Ok(several.clone()), true);
+    let click = clicked.newest().expect("a click");
+    // It has no wait of its own: each link has one later.
+    assert_eq!((click.magnet, click.refused), (false, None));
+    assert_eq!(clicked.target(click.number), Ok(several));
+}
+
+#[test]
+fn one_torrent_alone_is_no_list_and_none_is_refused() {
+    let one = Target::Torrent(b"d".to_vec());
+    assert_eq!(Target::of(vec![one.clone()], 0, "nothing"), Ok(one.clone()));
+    assert!(matches!(
+        Target::of(vec![one], 1, "nothing"),
+        Ok(Target::Several(_))
+    ));
+    assert_eq!(Target::of(Vec::new(), 3, "nothing"), Err("nothing"));
+}

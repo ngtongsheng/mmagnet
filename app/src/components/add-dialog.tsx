@@ -77,7 +77,8 @@ export function AddDialog({ clicked, link, onClose, onAdded, onPasted }: AddDial
     try {
       // Null: the file dialog was closed.
       const answer = await openPreview(choice);
-      if (answer) setPreview(answer);
+      if (answer && "kind" in answer && answer.kind === "several") setError("Add one torrent at a time.");
+      else if (answer) setPreview(answer);
     } catch (reason) {
       setError(problemText(reason));
     }

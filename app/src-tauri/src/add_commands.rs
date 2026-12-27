@@ -1,5 +1,5 @@
-//! What the add dialog asks for. The page sends what the user typed, a suggestion's name, a click's number or "browse", and gets the file
-//! list with a token, or the job that has the torrent already.
+//! What the add dialog asks for. The page sends what the user typed, the names of suggestions, a click's number or "browse", and gets the file
+//! list with a token, the job that has the torrent already, or a review of several torrents.
 //! The torrent and the path of its file stay here.
 
 use std::collections::HashSet;
@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use mmagnet::config::{Config, downloads_dir};
+use mmagnet::config::downloads_dir;
 use mmagnet::pasted;
 use mmagnet::suggestions;
 use mmagnet::text::printable;
@@ -23,6 +23,7 @@ use crate::job_commands::{load, run, send};
 use crate::queue_snapshot::UNEXPECTED;
 
 mod repeat;
+pub mod several;
 pub mod web;
 
 #[derive(Debug, Serialize)]
@@ -32,13 +33,15 @@ pub struct Suggestion {
     age: u64,
 }
 
-/// What to open: `{ typed }`, `{ suggestion }`, `{ clicked }`, `{ browse: null }` or `{ again }`.
+/// What to open: `{ typed }`, `{ suggestion }`, `{ suggestions }`, `{ clicked }`, `{ browse: null }` or `{ again }`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Choice {
     Typed(String),
     /// The name of a listed file.
     Suggestion(String),
+    /// The names of listed files.
+    Suggestions(Vec<String>),
     /// The number of a click.
     Clicked(u64),
     Browse(()),
@@ -59,7 +62,14 @@ enum Shown {
     Torrent(Offer),
     Web(web::Offered),
     Repeat(repeat::Repeat),
+    Several(several::Listed),
 }
+
+/// A torrent and the file it was read from.
+type Torrent = (Source, Option<PathBuf>);
+
+/// Asks the worker, over a connection of its own.
+type Ask<'a> = &'a dyn Fn(&Request) -> Result<Response, String>;
 
 /// What the open dialog is about.
 #[derive(Debug)]
@@ -68,9 +78,10 @@ enum Held {
     Web(web::Download),
     /// A torrent that waits for the answer to the repeat question.
     Repeat(Source, Option<PathBuf>),
+    Several(several::Review),
 }
 
-/// What the open dialog is about: a torrent, a repeat of one or a web download. Only the newest request's one is kept, so an answer that
+/// What the open dialog is about: a torrent, a repeat of one, several torrents or a web download. Only the newest request's one is kept, so an answer that
 /// comes late replaces nothing, and an old token adds nothing.
 #[derive(Debug, Default)]
 pub struct OpenPreview(Mutex<Kept>);
@@ -128,7 +139,8 @@ fn out_of_date() -> String {
 #[tauri::command]
 pub async fn list_suggestions() -> Result<Vec<Suggestion>, String> {
     run("Cannot read the Downloads folder", || {
-        let queued = queued(&load()?)?;
+        let config = load()?;
+        let queued = queued(&|request| send(&config, request))?;
         Ok(downloads_dir()
             .map(|folder| suggestions_in(&folder, &queued))
             .unwrap_or_default())
@@ -136,7 +148,7 @@ pub async fn list_suggestions() -> Result<Vec<Suggestion>, String> {
     .await
 }
 
-/// Lists the files of a torrent, says that it repeats a job, or asks what is behind a web link. `None`: the user closed the file dialog without a choice. A magnet link can take up
+/// Lists the files of a torrent, says that it repeats a job, names several torrents, or asks what is behind a web link. `None`: the user closed the file dialog without a choice. A magnet link can take up
 /// to a minute, over a connection of its own.
 #[tauri::command]
 pub async fn open_preview(
@@ -150,19 +162,27 @@ pub async fn open_preview(
     };
     let found = run("Cannot list the files", move || {
         let config = load()?;
+        let ask = |request: &Request| send(&config, request);
         let (source, origin) = if let Some(Held::Torrent(source, origin)) = again {
             (source, origin)
         } else {
-            let Some(target) = chosen(&config, choice, &window)? else {
+            let Some(target) = chosen(&ask, choice, &window)? else {
                 return Ok(None);
+            };
+            let target = match target {
+                Target::Several(handed) => {
+                    let (review, listed) = several::review(handed);
+                    return Ok(Some((Held::Several(review), Shown::Several(listed))));
+                }
+                one => one,
             };
             if let Some(url) = web::link(&target) {
                 let (download, offered) = web::preview(&config, url)?;
                 return Ok(Some((Held::Web(download), Shown::Web(offered))));
             }
-            let (source, origin) = source_of(&config, target)?;
+            let (source, origin) = source_of(&ask, target)?;
             if let Some(hash) = source.info_hash()
-                && let Some(found) = repeat::find(&hash, &jobs(&config)?)
+                && let Some(found) = repeat::find(&hash, &jobs(&ask)?)
             {
                 return Ok(Some((Held::Repeat(source, origin), Shown::Repeat(found))));
             }
@@ -171,7 +191,7 @@ pub async fn open_preview(
         let request = Request::Preview {
             source: source.clone(),
         };
-        let Response::Preview(preview) = send(&config, &request)? else {
+        let Response::Preview(preview) = ask(&request)? else {
             return Err(UNEXPECTED.to_owned());
         };
         let offered = Shown::Torrent(offer(preview, &config));
@@ -202,16 +222,16 @@ pub async fn add_job(
 }
 
 /// The jobs of the queue, in the order they were added.
-fn jobs(config: &Config) -> Result<Vec<Job>, String> {
-    let Response::Jobs(jobs) = send(config, &Request::List)? else {
+fn jobs(ask: Ask<'_>) -> Result<Vec<Job>, String> {
+    let Response::Jobs(jobs) = ask(&Request::List)? else {
         return Err(UNEXPECTED.to_owned());
     };
     Ok(jobs.into_iter().map(|status| status.job).collect())
 }
 
 /// The info hashes of the queue.
-fn queued(config: &Config) -> Result<Vec<String>, String> {
-    Ok(jobs(config)?.into_iter().map(|job| job.info_hash).collect())
+fn queued(ask: Ask<'_>) -> Result<Vec<String>, String> {
+    Ok(jobs(ask)?.into_iter().map(|job| job.info_hash).collect())
 }
 
 fn scan(folder: &Path, queued: &[String]) -> Vec<PathBuf> {
@@ -238,60 +258,94 @@ fn suggestions_in(folder: &Path, queued: &[String]) -> Vec<Suggestion> {
         .collect()
 }
 
+const GONE: &str = "that file is not in the Downloads folder any more";
+
 /// The file of a suggestion. Only a name from a fresh scan is taken, so the page cannot name any other file.
 fn suggestion_path(folder: &Path, queued: &[String], name: &str) -> Result<PathBuf, String> {
-    scan(folder, queued)
-        .into_iter()
-        .find(|path| shown_name(path) == name)
-        .ok_or_else(|| "that file is not in the Downloads folder any more".to_owned())
+    named(scan(folder, queued), name).ok_or_else(|| GONE.to_owned())
 }
 
+/// The files of several suggestions, in the order of their names. One that is gone is left out.
+fn suggestion_paths(folder: &Path, queued: &[String], names: &[String]) -> Result<Target, String> {
+    let listed = scan(folder, queued);
+    let found: Vec<Target> = names
+        .iter()
+        .filter_map(|name| named(listed.clone(), name))
+        .map(Target::Path)
+        .collect();
+    let left_out = names.len() - found.len();
+    Target::of(found, left_out, GONE).map_err(str::to_owned)
+}
+
+fn named(listed: Vec<PathBuf>, name: &str) -> Option<PathBuf> {
+    listed.into_iter().find(|path| shown_name(path) == name)
+}
+
+const NO_FOLDER: &str = "there is no Downloads folder";
+
 /// What was chosen. `None` if the file dialog was closed.
-fn chosen(
-    config: &Config,
-    choice: Choice,
-    window: &WebviewWindow,
-) -> Result<Option<Target>, String> {
+fn chosen(ask: Ask<'_>, choice: Choice, window: &WebviewWindow) -> Result<Option<Target>, String> {
     let path = match choice {
         Choice::Typed(typed) => Some(typed_path(&typed)?),
         Choice::Suggestion(name) => {
-            let folder = downloads_dir().ok_or("there is no Downloads folder")?;
-            Some(suggestion_path(&folder, &queued(config)?, &name)?)
+            let folder = downloads_dir().ok_or(NO_FOLDER)?;
+            Some(suggestion_path(&folder, &queued(ask)?, &name)?)
+        }
+        Choice::Suggestions(names) => {
+            let folder = downloads_dir().ok_or(NO_FOLDER)?;
+            return suggestion_paths(&folder, &queued(ask)?, &names).map(Some);
         }
         Choice::Clicked(number) => return window.state::<Clicked>().target(number).map(Some),
         // Taken before this: its torrent is kept, not chosen again.
         Choice::Again(_) => return Err(out_of_date()),
-        Choice::Browse(()) => window
-            .dialog()
-            .file()
-            .add_filter("Torrent files", &["torrent"])
-            .set_parent(window)
-            .blocking_pick_file()
-            .map(|file| file.into_path().map_err(|e| e.to_string()))
-            .transpose()?,
+        Choice::Browse(()) => {
+            let picked = window
+                .dialog()
+                .file()
+                .add_filter("Torrent files", &["torrent"])
+                .set_parent(window)
+                .blocking_pick_files();
+            let Some(files) = picked else {
+                return Ok(None);
+            };
+            let files = files
+                .into_iter()
+                .map(|file| file.into_path().map(Target::Path))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?;
+            return Target::of(files, 0, pasted::REFUSED)
+                .map(Some)
+                .map_err(str::to_owned);
+        }
     };
     Ok(path.map(Target::Path))
 }
 
 /// The torrent of a target, and the file it was read from. A copied file has none.
 /// A link to one is fetched by the worker and has no file either.
-fn source_of(config: &Config, target: Target) -> Result<(Source, Option<PathBuf>), String> {
+fn source_of(ask: Ask<'_>, target: Target) -> Result<Torrent, String> {
     match target {
         Target::Path(path) => {
             if let Some(url) = path.to_str().filter(|text| pasted::torrent_link(text)) {
-                let url = url.to_owned();
-                let request = Request::FetchTorrent { url };
-                let Response::Torrent(torrent) = send(config, &request)? else {
-                    return Err(UNEXPECTED.to_owned());
-                };
-                return Ok((Source::Torrent(torrent), None));
+                return Ok((fetched(ask, url)?, None));
             }
             let source = read_source(&path)?;
             let origin = source.origin(&path);
             Ok((source, origin))
         }
         Target::Torrent(torrent) => Ok((Source::Torrent(torrent), None)),
+        // Taken before this: each of them has a list of its own.
+        Target::Several(_) => Err(out_of_date()),
     }
+}
+
+/// The .torrent file behind a link to one.
+fn fetched(ask: Ask<'_>, url: &str) -> Result<Source, String> {
+    let url = url.to_owned();
+    let Response::Torrent(torrent) = ask(&Request::FetchTorrent { url })? else {
+        return Err(UNEXPECTED.to_owned());
+    };
+    Ok(Source::Torrent(torrent))
 }
 
 fn typed_path(typed: &str) -> Result<PathBuf, String> {

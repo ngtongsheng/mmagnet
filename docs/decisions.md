@@ -608,3 +608,15 @@ computer, and `debt.md` has an open point before it is offered as a download.
 
 Why: downloading something again must not end with a held file after gigabytes of traffic.
 Rejected: replacing the old file; comparing contents.
+
+## 2026-12-27 · loop 20 · several torrents in one go
+- A drop, a paste, the file dialog and the suggestions take up to 50 torrents. The page gets one token for all of them
+  and a number and a name for each. It asks for each file list on its own, at most four at a time.
+- What is no torrent is left out and counted, web links too. One torrent with something left out also opens as a list,
+  because only a list can say so.
+- Of two entries with the same info hash the later one is marked. A linked .torrent file has no hash before it is
+  fetched, so there the one that arrives later is marked.
+- The torrents are added one after the other, and a failure stops none of the rest.
+
+Why: a magnet link can take a minute, and one slow link must not hold back the others.
+Rejected: one answer for the whole list.
