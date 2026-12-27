@@ -13,7 +13,7 @@ export interface Board {
   job?: string;
   /** The names of the jobs to select: a click on the first, Ctrl+click on the others. */
   several?: string[];
-  /** The button of the chosen job to press, which opens its question. */
+  /** The button of the chosen job, or of the selected jobs, to press: it opens its question. */
   ask?: "Delete" | "Release anyway";
   /** The bytes per second that the first job had before the window opened. */
   speeds?: number[];
@@ -183,6 +183,16 @@ const HELD_JOBS: Job[] = JOBS.map((job) => {
   return job.cause === "no-slot" ? { ...job, ...held } : job;
 });
 
+/** The jobs of the Several boards. */
+const SEVERAL = ["Sintel (2010) 4K", "Tears of Steel", "librivox-moby-dick-64kb"];
+
+/** The selected jobs as the delete picture has them: two are finished, each has its .torrent file. */
+const SEVERAL_JOBS: Job[] = JOBS.map((job) => {
+  if (!SEVERAL.includes(job.name ?? "")) return job;
+  const files = job.state === "done" && job.files.length === 0 ? [file(0, "moby-dick.mp3", 230e6, "clean")] : job.files;
+  return { ...job, files, torrent: job.torrent ?? `${job.name}.torrent` };
+});
+
 export const BOARDS: Record<string, Board> = {
   Vpn: { queue: QUEUE, speeds: SPEEDS, dialog: "VPN lock" },
   VpnDark: { queue: QUEUE, dark: true, speeds: SPEEDS, dialog: "VPN lock" },
@@ -193,13 +203,9 @@ export const BOARDS: Record<string, Board> = {
   SettingsDark: { queue: QUEUE, dark: true, speeds: SPEEDS, dialog: "Settings" },
   Main: { queue: QUEUE, speeds: SPEEDS },
   MainDark: { queue: QUEUE, dark: true, speeds: SPEEDS },
-  Several: { queue: QUEUE, speeds: SPEEDS, several: ["Sintel (2010) 4K", "Tears of Steel", "librivox-moby-dick-64kb"] },
-  SeveralDark: {
-    queue: QUEUE,
-    dark: true,
-    speeds: SPEEDS,
-    several: ["Sintel (2010) 4K", "Tears of Steel", "librivox-moby-dick-64kb"],
-  },
+  Several: { queue: QUEUE, speeds: SPEEDS, several: SEVERAL },
+  SeveralDark: { queue: QUEUE, dark: true, speeds: SPEEDS, several: SEVERAL },
+  DeleteSeveral: { queue: { jobs: SEVERAL_JOBS, vpn: LOCKED }, speeds: SPEEDS, several: SEVERAL, ask: "Delete" },
   Checking: { queue: QUEUE, job: "debian-13.2.0-amd64-DVD-1.iso" },
   Held: { queue: QUEUE, filter: "Held" },
   HeldDark: { queue: QUEUE, filter: "Held", dark: true },

@@ -112,11 +112,18 @@ function chooseRow(job: string, ask?: string) {
   });
 }
 
-function chooseSeveral([first, ...others]: string[]) {
+function chooseSeveral([first, ...others]: string[], ask?: string) {
   whenThere(row(first ?? ""), (element) => {
     element.click();
     for (const job of others) row(job)()?.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
-    completeWhen(text(".details", `${others.length + 1} selected`));
+    const chosen = text(".details", `${others.length + 1} selected`);
+    if (ask === undefined) return completeWhen(chosen);
+    whenThere(chosen, () =>
+      whenThere(button(ask), (opens) => {
+        opens.click();
+        completeWhen(the("dialog[open]"));
+      }),
+    );
   });
 }
 
@@ -198,6 +205,6 @@ else if (filter) {
     card.click();
     completeWhen(the('.ui-filter-card[aria-pressed="true"]:not(:first-child)'));
   });
-} else if (several) chooseSeveral(several);
+} else if (several) chooseSeveral(several, ask);
 else if (job) chooseRow(job, ask);
 else completeWhen(the(board.queue.jobs.length > 0 ? ".ui-job-row" : ".app-empty"));

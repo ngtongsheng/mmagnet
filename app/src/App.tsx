@@ -26,6 +26,7 @@ import { AddDialog } from "./components/add-dialog.tsx";
 import { AppHeader } from "./components/app-header.tsx";
 import { DeleteDialog } from "./components/delete-dialog.tsx";
 import { type Deletable, DeleteFileDialog } from "./components/delete-file-dialog.tsx";
+import { DeleteSeveralDialog } from "./components/delete-several-dialog.tsx";
 import { Details } from "./components/details.tsx";
 import { DetailsSeveral } from "./components/details-several.tsx";
 import { FilesDialog } from "./components/files-dialog.tsx";
@@ -59,6 +60,7 @@ type Open =
   | { kind: "clicked"; click: Click; link?: string }
   | { kind: "files"; id: string; choice: JobChoice }
   | { kind: "delete"; job: Job }
+  | { kind: "delete-several"; ids: string[] }
   | { kind: "release"; file: Releasable }
   | { kind: "delete-file"; file: Deletable }
   | { kind: "vpn" }
@@ -113,12 +115,17 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
 
   const listed = queue?.jobs.filter((job) => inFilter(job, filter)) ?? [];
   const order = listed.map(({ id }) => id);
+  const selected = listed.filter(({ id }) => selection.ids.includes(id));
+  const job = selected.length === 1 ? selected[0] : undefined;
+  const askDelete = () => {
+    if (job) setOpen({ kind: "delete", job });
+    else if (selected.length > 1) setOpen({ kind: "delete-several", ids: selected.map(({ id }) => id) });
+  };
   useSelectionKeys(
     () => setSelection((now) => selectAll(now, order)),
     () => setSelection(collapse),
+    askDelete,
   );
-  const selected = listed.filter(({ id }) => selection.ids.includes(id));
-  const job = selected.length === 1 ? selected[0] : undefined;
   // Kept in state, so that the first row stays selected when the order changes.
   const kept = queue ? keep(selection, order) : selection;
   if (added !== undefined && queue?.jobs.some(({ id }) => id === added)) {
@@ -188,7 +195,7 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
                 onPick={(id, keys) => setSelection((now) => clickRow(now, id, keys, order))}
                 onOpen={openFolder}
               />
-              {selected.length > 1 && <DetailsSeveral jobs={selected} />}
+              {selected.length > 1 && <DetailsSeveral jobs={selected} onDelete={askDelete} />}
               {job && (
                 <Details
                   key={job.id}
@@ -233,6 +240,17 @@ export default function App({ speedsBefore }: { speedsBefore?: SpeedHistory }) {
           <DeleteDialog
             // As it is now; the dialog stays if the queue drops it before the answer is here.
             job={queue?.jobs.find(({ id }) => id === open.job.id) ?? open.job}
+            onDeleted={(left) => {
+              setProblems(left);
+              close();
+            }}
+            onClose={close}
+          />
+        )}
+        {open?.kind === "delete-several" && (
+          <DeleteSeveralDialog
+            ids={open.ids}
+            jobs={queue?.jobs ?? []}
             onDeleted={(left) => {
               setProblems(left);
               close();

@@ -11,7 +11,7 @@ export interface JobAction {
 
 const OVER = { rejected: "Rejected", failed: "Failed", cancelled: "Cancelled" } as const;
 
-const count = (number: number, noun: string) => `${number} ${noun}${number === 1 ? "" : "s"}`;
+export const count = (number: number, noun: string) => `${number} ${noun}${number === 1 ? "" : "s"}`;
 
 const size = (files: JobFile[]) => formatSize(files.reduce((sum, file) => sum + file.size, 0));
 
@@ -162,7 +162,7 @@ export function removeBoxes(job: Job): RemoveBox[] {
 }
 
 /** What a delete takes with it from quarantine that the user may still have wanted. */
-export function heldLoss(job: Job): string | undefined {
+export function heldLoss(job: Pick<Job, "files">): string | undefined {
   const held = job.files.filter((file) => file.state === "held" && file.reason !== "missing").length;
   if (held === 0) return undefined;
   return `${count(held, "held file")} ${held === 1 ? "is" : "are"} deleted for good.`;
