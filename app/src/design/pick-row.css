@@ -42,6 +42,10 @@
   background: var(--green);
 }
 
+.ui-pick-row-warning[aria-current="true"] .ui-pick-row-mark {
+  background: var(--yellow);
+}
+
 /* The mark stands out of the chosen row's ground. */
 .ui-pick-row-idle[aria-current="true"] .ui-pick-row-mark {
   background: var(--track);

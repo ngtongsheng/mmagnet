@@ -11,17 +11,21 @@ interface PickRowProps {
   name: string;
   text: string;
   selected: boolean;
-  /** The colour of the mark while selected: `done` for a connection that holds, `idle` for none; else downloading. */
-  tone?: "done" | "idle";
+  /** The colour of the mark while selected: `done` for a connection that holds, `idle` for none, `warning` for one to
+   * think twice about; else downloading. */
+  tone?: "done" | "idle" | "warning";
+  /** For the row that opens more rows under it. */
+  expanded?: boolean;
   onPick: () => void;
 }
 
-export function PickRow({ icon, name, text, selected, tone, onPick }: PickRowProps) {
+export function PickRow({ icon, name, text, selected, tone, expanded, onPick }: PickRowProps) {
   return (
     <button
       type="button"
       className={classNames("ui-pick-row", tone && `ui-pick-row-${tone}`)}
       aria-current={selected}
+      aria-expanded={expanded}
       onClick={onPick}
     >
       <Stack as="span" direction="row" gap={8} align="center">

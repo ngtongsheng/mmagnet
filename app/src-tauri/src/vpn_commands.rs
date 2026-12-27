@@ -1,6 +1,7 @@
 //! What the VPN lock dialog asks for: the adapters, Save and the leak check. The page names an adapter; it is taken
 //! only if it is in a fresh list or is the present one.
 
+use mmagnet::adapter_kind::AdapterKind;
 use mmagnet::config::Config;
 use mmagnet::settings::{self, AdapterChoice, LockUpdate};
 use mmagnet::text::printable;
@@ -13,6 +14,8 @@ use crate::queue_snapshot::{UNEXPECTED, one_line};
 #[derive(Debug, Serialize)]
 pub struct Adapter {
     name: String,
+    /// None for a locked adapter that Windows does not list: it cannot be told.
+    kind: Option<AdapterKind>,
     connected: bool,
     /// Why a lock to a connected adapter would hold all downloads.
     problem: Option<String>,
@@ -121,6 +124,7 @@ fn adapters(listed: Vec<AdapterChoice>, current: Option<&str>) -> Vec<Adapter> {
         .filter(|name| listed.iter().all(|choice| choice.name != *name))
         .map(|name| Adapter {
             name: printable(name),
+            kind: None,
             connected: false,
             problem: None,
         });
@@ -128,6 +132,7 @@ fn adapters(listed: Vec<AdapterChoice>, current: Option<&str>) -> Vec<Adapter> {
         .into_iter()
         .map(|choice| Adapter {
             name: printable(&choice.name),
+            kind: Some(choice.kind),
             connected: choice.connected,
             problem: choice
                 .problem
@@ -184,7 +189,8 @@ fn lock_outcome(locking: bool, update: &LockUpdate) -> Outcome {
                 shown("The VPN lock is saved: all traffic uses the chosen adapter.")
             }
             NetworkState::Locked { dns: false } => stays(
-                "the VPN lock is saved, but the adapter has no DNS server: no name resolves"
+                "the VPN lock is saved, but this adapter names no DNS server. Magnet cannot look up \
+                 trackers or websites through it, so downloads may not start"
                     .to_owned(),
             ),
             // The bar over the list says it.

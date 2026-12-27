@@ -1,3 +1,4 @@
+use mmagnet::adapter_kind::AdapterKind;
 use mmagnet::worker::ipc::NetworkStatus;
 
 use super::*;
@@ -5,6 +6,7 @@ use super::*;
 fn choice(name: &str, connected: bool) -> AdapterChoice {
     AdapterChoice {
         name: name.to_owned(),
+        kind: AdapterKind::Other,
         connected,
         problem: (!connected).then(|| "not connected".to_owned()),
     }
@@ -37,6 +39,8 @@ fn a_locked_adapter_that_is_not_listed_is_shown_as_not_connected() {
 
     assert_eq!(named, [("Ethernet", true), ("Old VPN", false)]);
     assert_eq!(adapters(vec![choice("a", true)], Some("a")).len(), 1);
+    let kinds: Vec<_> = shown.iter().map(|a| a.kind).collect();
+    assert_eq!(kinds, [Some(AdapterKind::Other), None]);
 }
 
 #[test]
@@ -62,7 +66,7 @@ fn every_update_of_a_lock_has_a_sentence() {
             true,
             active(NetworkState::Locked { dns: false }),
             true,
-            "no DNS server",
+            "names no DNS server. Magnet cannot look up trackers or websites through it",
         ),
         (true, active(held), false, "downloads wait: gone."),
         (true, LockUpdate::NoWorker, false, "next background worker"),

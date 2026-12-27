@@ -1,0 +1,23 @@
+/* The switch's name takes the room that is left, with the adapter and its state under it. */
+.vpn-lock-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vpn-lock-name[data-unusable] {
+  opacity: var(--opacity-off);
+}
+
+.vpn-lock-label,
+.vpn-lock-state {
+  display: block;
+}
+
+.vpn-lock-label {
+  font-weight: var(--weight-label);
+}
+
+.vpn-lock-state {
+  color: var(--ink-soft);
+}

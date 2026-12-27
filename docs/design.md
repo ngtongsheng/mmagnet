@@ -57,7 +57,7 @@ every state, light beside dark.
 | Files with sizes | `FileList` | `files`: `name` (unique in a job), `size` as text |
 | State of the VPN lock | `StatusLine` | `tone`: connected, disconnected, off; `text` |
 | Over the window while a file is dragged onto it | `DropArea` | `title`, `name`, `inPlace` (fills its container, for the gallery) |
-| One of a list to choose | `PickRow` | `icon`, `name`, `text`, `selected`, `tone` of the mark: done, idle, else blue; `onPick` |
+| One of a list to choose | `PickRow` | `icon`, `name`, `text`, `selected`, `tone` of the mark: done, idle, warning, else blue; `expanded`, `onPick` |
 | A file or a choice to tick | `TickRow` | `name`, `badge` (warning), `note`, `text` (a file's size), `on`, `onFlip` |
 | The card beside the tray icon | `Panel` | `title`, `aside` (a figure), `children`, `actions` (the main one first) |
 | A running download in little room | `TransferRow` | `name`, `time`, `progress` 0 to 1 |

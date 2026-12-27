@@ -25,11 +25,14 @@ export function PickRowStates() {
       <State name="long name" width={340}>
         <PickRow icon="download" name={LONG} text="yesterday" selected={false} onPick={press} />
       </State>
-      {(["done", "idle"] as const).map((tone) => (
+      {(["done", "idle", "warning"] as const).map((tone) => (
         <State key={tone} name={`selected, ${tone}`} width={550}>
           <PickRow icon={shield} name="WireGuard" text="Connected" tone={tone} selected onPick={press} />
         </State>
       ))}
+      <State name="opens more rows" width={550}>
+        <PickRow icon="chevron-down" name="My VPN is not listed" text="" selected={false} expanded onPick={press} />
+      </State>
       <State name="a reason at the right" width={550}>
         <PickRow
           icon={plug}

@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import App from "../App.tsx";
 import type { Queue } from "../api.ts";
 import { TrayPanel } from "../tray/tray-panel.tsx";
-import { BOARDS, LEAK, PREVIEW, SETTINGS, SUGGESTIONS, VPN_CHOICES, WEB_PREVIEW } from "./boards.ts";
+import { BOARDS, PREVIEW, SETTINGS, SUGGESTIONS, VPN_CHOICES, WEB_PREVIEW } from "./boards.ts";
 import "./preview.css";
 
 const query = new URLSearchParams(window.location.search);
@@ -31,8 +31,7 @@ mockIPC(
     if (command === "plugin:window|is_visible") return true;
     if (command === "plugin:window|is_minimized") return false;
     if (command === "list_suggestions") return SUGGESTIONS;
-    if (command === "vpn_choices") return VPN_CHOICES;
-    if (command === "check_leak") return LEAK;
+    if (command === "vpn_choices") return board.vpn ?? VPN_CHOICES;
     if (command === "read_settings") return SETTINGS;
     // The list of a magnet link never arrives: that board shows the wait.
     if (command === "open_preview") {
@@ -174,14 +173,26 @@ function openAdd(state: NonNullable<typeof board.add>) {
   });
 }
 
-/** Opens a dialog of the header. The VPN lock's board shows the answer of a check. */
+/** Opens a dialog of the header. */
 function openDialog(label: NonNullable<typeof board.dialog>) {
   whenThere(row(board.queue.jobs[0]?.name ?? ""), () => {
     document.querySelector<HTMLElement>(`button[aria-label="${label}"]`)?.click();
     if (label === "Settings") return completeWhen(the('[role="switch"][aria-checked="true"]'));
-    whenThere(button("Check"), (check) => {
-      check.click();
-      completeWhen(button("Check again"));
+    const pick = board.pick;
+    if (pick !== undefined) return chooseUnlisted(pick);
+    completeWhen(text(".vpn-lock-state", board.vpn ? "No VPN found" : "connected"));
+  });
+}
+
+/** Opens "My VPN is not listed" and chooses the adapter of this name. */
+function chooseUnlisted(adapter: string) {
+  const pickRow = (name: string) => () =>
+    document.querySelector<HTMLElement>(`.ui-pick-row-name[title="${name}"]`)?.closest<HTMLElement>("button");
+  whenThere(pickRow("My VPN is not listed"), (opens) => {
+    opens.click();
+    whenThere(pickRow(adapter), (element) => {
+      element.click();
+      completeWhen(the(".ds-message"));
     });
   });
 }

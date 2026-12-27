@@ -1,7 +1,7 @@
-// The VPN lock: "Off" and the adapters to choose from, Save, and the check of what outsiders see. Nothing is saved
-// before Save, and nobody is asked before Check.
+// The VPN lock: one switch that finds the VPN by itself and acts at once, the other adapters behind "My VPN is not
+// listed", and the check of what outsiders see. Nobody is asked before Check.
 
-import { Button, Card, Dialog, Message, Paragraph, Stack } from "@ngtongsheng/design-system";
+import { Button, Card, Dialog, Message, Paragraph, Stack, Switch } from "@ngtongsheng/design-system";
 import { useEffect, useState } from "react";
 import {
   type Adapter,
@@ -15,21 +15,26 @@ import {
 import { plug, shield } from "../design/icon.tsx";
 import { PickRow } from "../design/pick-row.tsx";
 import { HarmQuestion } from "./harm-question.tsx";
+import { adapterState, adapterWarning, foundVpn } from "./vpn-adapters.ts";
+import "./vpn-dialog.css";
 
 const REPORT_TONES = { done: "done", held: "failed" } as const;
+const SWITCH = "Lock to VPN";
 
-const status = ({ connected, problem }: Adapter) => (connected ? (problem ?? "Connected") : "Not connected");
+const rowText = ({ connected, problem }: Adapter) => (connected ? (problem ?? "Connected") : "Not connected");
 
 export function VpnDialog({ onClose }: { onClose: () => void }) {
   const [choices, setChoices] = useState<VpnChoices>();
-  // Null is "Off".
-  const [chosen, setChosen] = useState<string | null>(null);
+  // The adapter of the lock, and the one last chosen by hand.
   const [saved, setSaved] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [hasSaved, setHasSaved] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [report, setReport] = useState<LeakAnswer>();
+  // A report is about one adapter, so it is not shown once the lock has moved.
+  const [report, setReport] = useState<LeakAnswer & { adapter: string | null }>();
   // What a Save had to say stays until the dialog is closed or saved again; a failed check says its own.
   const [warning, setWarning] = useState<string>();
   const [checkProblem, setCheckProblem] = useState<string>();
@@ -38,35 +43,59 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
     vpnChoices().then(
       (answer) => {
         setChoices(answer);
-        setChosen(answer.current);
         setSaved(answer.current);
+        const locked = answer.adapters.find(({ name }) => name === answer.current);
+        setListOpen(locked !== undefined && locked.kind !== null && locked.kind !== "vpn");
         setWarning(answer.problem ?? undefined);
       },
       (reason) => setWarning(problemText(reason)),
     );
   }, []);
 
+  // An adapter that Windows does not list can be chosen only while the lock is on it.
+  const adapters = choices?.adapters.filter(({ name, kind }) => kind !== null || name === saved) ?? [];
+  const named = (name: string | null) => adapters.find((adapter) => adapter.name === name);
+  const chosen = named(picked) ?? named(saved) ?? foundVpn(adapters);
+  // Held without a name: there may be a lock.
+  const locked = saved !== null || (choices?.held === true && !hasSaved);
+  const vpns = adapters.filter(({ kind }) => kind === "vpn");
+  const others = adapters.filter(({ kind }) => kind !== "vpn");
+  // Also a single VPN gets its row once another adapter is chosen, as the way back to it.
+  const vpnRows = vpns.length > 1 || chosen?.kind !== "vpn" ? vpns : [];
+  const listOffered = others.length > 0 && named(saved)?.kind !== "vpn";
+
   const save = async (adapter: string | null) => {
     const outcome = await saveVpnLock(adapter);
-    if (!outcome.stays) return onClose();
+    setPicked(adapter ?? saved);
     setSaved(adapter);
     setHasSaved(true);
     setReport(undefined);
-    setWarning(outcome.sentence);
+    setCheckProblem(undefined);
+    setWarning(outcome.stays ? outcome.sentence : undefined);
     setAsking(false);
   };
 
-  const press = async () => {
-    // Turning a lock off asks first. Held without a name: there may be one.
-    if (chosen === null && (saved !== null || (choices?.held && !hasSaved))) return setAsking(true);
+  const lockTo = async (adapter: string) => {
     setBusy(true);
     setWarning(undefined);
     try {
-      await save(chosen);
+      await save(adapter);
     } catch (reason) {
       setWarning(problemText(reason));
     }
     setBusy(false);
+  };
+
+  const pick = (name: string) => {
+    if (busy) return;
+    if (!locked) return setPicked(name);
+    if (name !== saved) void lockTo(name);
+  };
+
+  const flip = () => {
+    // Turning a lock off asks first.
+    if (locked) return setAsking(true);
+    if (chosen) void lockTo(chosen.name);
   };
 
   const check = async () => {
@@ -74,7 +103,7 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
     setReport(undefined);
     setCheckProblem(undefined);
     try {
-      setReport(await checkLeak());
+      setReport({ ...(await checkLeak()), adapter: saved });
     } catch (reason) {
       setCheckProblem(problemText(reason));
     }
@@ -95,62 +124,83 @@ export function VpnDialog({ onClose }: { onClose: () => void }) {
     );
   }
 
-  const unchanged = choices !== undefined && chosen === saved;
+  const state = () => {
+    if (!choices) return "";
+    if (locked && saved === null) return "The lock holds all downloads.";
+    return chosen ? adapterState(chosen) : "No VPN found. Connect yours first.";
+  };
+  const unusable = !choices || (!locked && !chosen);
+  const chosenWarning = chosen && adapterWarning(chosen);
+  const current = report?.adapter === saved ? report : undefined;
+  const row = (adapter: Adapter) => (
+    <PickRow
+      key={adapter.name}
+      icon={adapter.kind === "vpn" && adapter === chosen ? shield : plug}
+      name={adapter.name}
+      text={rowText(adapter)}
+      tone={adapter.kind === "vpn" ? "done" : "warning"}
+      selected={adapter === chosen}
+      onPick={() => pick(adapter.name)}
+    />
+  );
 
   return (
     <Dialog
       title="VPN lock"
       size="wide"
+      hint={<Paragraph>Downloads run only through your VPN, and stop when it drops.</Paragraph>}
       onClose={onClose}
       closesOutside={false}
       locked={busy}
       answers={
         <>
-          <Button tone="quiet" label={hasSaved ? "Close" : "Cancel"} onClick={onClose} disabled={busy} />
-          <Button
-            tone="quiet"
-            label={report ? "Check again" : "Check"}
-            onClick={check}
-            disabled={!unchanged || checking || busy}
-          />
-          <Button label="Save" onClick={press} disabled={!choices || busy} />
+          {locked && (
+            <Button
+              tone="quiet"
+              label={current ? "Check again" : "Check"}
+              onClick={check}
+              disabled={checking || busy}
+            />
+          )}
+          <Button label="Close" onClick={onClose} disabled={busy} />
         </>
       }
     >
-      <Stack gap={8}>
-        <PickRow
-          icon="close"
-          name="Off, use the normal connection"
-          text=""
-          tone="idle"
-          selected={choices !== undefined && chosen === null}
-          onPick={() => setChosen(null)}
-        />
-        {choices?.adapters.map((adapter) => (
-          <PickRow
-            key={adapter.name}
-            icon={adapter.name === chosen ? shield : plug}
-            name={adapter.name}
-            text={status(adapter)}
-            tone="done"
-            selected={adapter.name === chosen}
-            onPick={() => setChosen(adapter.name)}
-          />
-        ))}
+      <Stack direction="row" gap={8} align="center">
+        <div className="vpn-lock-name" data-unusable={(choices !== undefined && unusable) || undefined}>
+          <span className="vpn-lock-label">{SWITCH}</span>
+          <span className="vpn-lock-state">{state()}</span>
+        </div>
+        <Switch label={SWITCH} on={locked} onFlip={flip} busy={busy} disabled={unusable} />
       </Stack>
+      {(vpnRows.length > 0 || listOffered) && (
+        <Stack gap={8}>
+          {vpnRows.map(row)}
+          {listOffered && (
+            <PickRow
+              icon="chevron-down"
+              name="My VPN is not listed"
+              text=""
+              selected={false}
+              expanded={listOpen}
+              onPick={() => setListOpen(!listOpen)}
+            />
+          )}
+          {listOffered && listOpen && others.map(row)}
+        </Stack>
+      )}
+      {chosenWarning && <Message tone="waiting" lines={[chosenWarning]} />}
       {checking && <Paragraph tone="soft">Asking, this can take 10 s.</Paragraph>}
-      {/* A report is about the saved lock, so it is not shown beside another choice. */}
-      {report &&
-        unchanged &&
+      {current &&
         // A check that could not tell stays white.
-        (report.tone === "plain" ? (
+        (current.tone === "plain" ? (
           <div role="status">
-            <Card title={report.title}>
-              <Paragraph>{report.text}</Paragraph>
+            <Card title={current.title}>
+              <Paragraph>{current.text}</Paragraph>
             </Card>
           </div>
         ) : (
-          <Message tone={REPORT_TONES[report.tone]} title={report.title} lines={[report.text]} />
+          <Message tone={REPORT_TONES[current.tone]} title={current.title} lines={[current.text]} />
         ))}
       {[warning, checkProblem]
         .filter((problem) => problem !== undefined)

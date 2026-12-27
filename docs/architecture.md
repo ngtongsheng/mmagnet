@@ -28,6 +28,7 @@ Shortcuts: [debt](debt.md). Format of downloads handed over by another install: 
 | `src/tui/` | terminal interface: state (`app.rs`, add dialog in `app/adding.rs`, settings in `app/settings.rs`, VPN lock in `app/vpn.rs`), keys and clicks (`input.rs`, paste told from typing in `input/burst.rs`), text field (`field.rs`), widgets, modal and theme |
 | `src/tui/view/` | what each screen draws |
 | `src/config.rs` | `config.toml`, the default folders and `MMAGNET_HOME` |
+| `src/adapter_kind.rs` | whether an adapter seems to be a VPN, Tailscale, Wi-Fi or something else |
 | `src/settings.rs` | saves the limits, max active downloads, keep-awake and the VPN lock into `config.toml` and tells a running worker |
 | `src/pasted.rs` | what pasted or typed text is taken as: magnet link, info hash, .torrent link or path, any other https link; the form of a typed SHA-256 |
 | `src/junk.rs` | rules for which files of a torrent are likely junk |

@@ -8,6 +8,7 @@ use std::path::Path;
 use librqbit_dualstack_sockets::Adapter;
 use toml_edit::{DocumentMut, Item, RawString, Value};
 
+use crate::adapter_kind::{AdapterKind, adapter_kind};
 use crate::config::{Config, ConfigError, Location, read_text};
 use crate::worker::ipc::{Client, FailureKind, NetworkStatus, Request, Response};
 use crate::worker::queue::write_atomically;
@@ -67,6 +68,7 @@ pub enum LockUpdate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdapterChoice {
     pub name: String,
+    pub kind: AdapterKind,
     pub connected: bool,
     /// Why a lock to it would hold all downloads now.
     pub problem: Option<String>,
@@ -84,6 +86,7 @@ fn choices(adapters: Vec<Adapter>) -> Vec<AdapterChoice> {
         .map(|adapter| AdapterChoice {
             problem: unusable_adapter(&adapter),
             connected: adapter.connected,
+            kind: adapter_kind(adapter.if_type, &adapter.description, &adapter.name),
             name: adapter.name,
         })
         .collect();
@@ -457,6 +460,8 @@ mod tests {
     fn choices_leave_out_loopback_and_put_usable_adapters_first() {
         let adapter = |name: &str, connected, loopback| Adapter {
             name: name.to_owned(),
+            if_type: 6,
+            description: String::new(),
             index_v4: None,
             index_v6: None,
             connected,

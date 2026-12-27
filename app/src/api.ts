@@ -287,8 +287,12 @@ export const deleteHeldFile = async (id: string, file: number): Promise<void> =>
   await invoke("delete_held_file", { id, file });
 };
 
+export type AdapterKind = "vpn" | "tailscale" | "wifi" | "other";
+
 export interface Adapter {
   name: string;
+  /** Null for a locked adapter that Windows does not list: it cannot be told. */
+  kind: AdapterKind | null;
   connected: boolean;
   /** Why a lock to a connected adapter would hold all downloads. */
   problem: string | null;
@@ -304,7 +308,7 @@ export interface VpnChoices {
   problem: string | null;
 }
 
-/** What became of a Save. `stays`: the dialog keeps the sentence on screen. */
+/** What became of a change of the lock. `stays`: the dialog keeps the sentence on screen. */
 export interface Outcome {
   stays: boolean;
   sentence: string;
@@ -416,6 +420,7 @@ export function parseVpnChoices(answer: unknown): VpnChoices {
       const adapter = record(value, "adapter");
       return {
         name: text(adapter.name, "name"),
+        kind: optional(adapter.kind, "kind", oneOf(["vpn", "tailscale", "wifi", "other"])),
         connected: flag(adapter.connected, "connected"),
         problem: optional(adapter.problem, "problem", text),
       };

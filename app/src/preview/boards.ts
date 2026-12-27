@@ -1,6 +1,6 @@
 // What the mocked backend holds for each board: the jobs and values on the design pictures.
 
-import type { Job, JobFile, LeakAnswer, Preview, Queue, Settings, Suggestion, VpnChoices, WebPreview } from "../api.ts";
+import type { Job, JobFile, Preview, Queue, Settings, Suggestion, VpnChoices, WebPreview } from "../api.ts";
 
 export interface Board {
   queue: Queue;
@@ -24,6 +24,10 @@ export interface Board {
   add?: "start" | "loading" | "files" | "web";
   /** The header's dialog to open. */
   dialog?: "VPN lock" | "Settings";
+  /** What the VPN lock dialog is told; else `VPN_CHOICES`. */
+  vpn?: VpnChoices;
+  /** The adapter to choose behind "My VPN is not listed". */
+  pick?: string;
   /** The name of a file that is dragged over the window. */
   drag?: string;
   /** The tray's panel instead of the window. */
@@ -149,20 +153,26 @@ export const WEB_PREVIEW: WebPreview = {
 
 export const VPN_CHOICES: VpnChoices = {
   adapters: [
-    { name: "WireGuard", connected: true, problem: null },
-    { name: "Ethernet", connected: true, problem: null },
-    { name: "OpenVPN TAP", connected: false, problem: null },
+    { name: "WireGuard", kind: "vpn", connected: true, problem: null },
+    { name: "Ethernet", kind: "other", connected: true, problem: null },
   ],
   current: "WireGuard",
   held: false,
   problem: null,
 };
 
-export const LEAK: LeakAnswer = {
-  tone: "done",
-  title: "Your address is hidden",
-  text: "api.ipify.org sees 203.0.113.24, not 198.51.100.7.",
+const NO_VPN: VpnChoices = {
+  adapters: [
+    { name: "Wi-Fi", kind: "wifi", connected: true, problem: null },
+    { name: "Tailscale", kind: "tailscale", connected: true, problem: null },
+  ],
+  current: null,
+  held: false,
+  problem: null,
 };
+
+/** The queue on a PC without a lock. */
+const UNLOCKED: Queue = { jobs: JOBS, vpn: { adapter: null, state: "open" } };
 
 export const SETTINGS: Settings = {
   uploadLimitKbps: 100,
@@ -196,6 +206,9 @@ const SEVERAL_JOBS: Job[] = JOBS.map((job) => {
 export const BOARDS: Record<string, Board> = {
   Vpn: { queue: QUEUE, speeds: SPEEDS, dialog: "VPN lock" },
   VpnDark: { queue: QUEUE, dark: true, speeds: SPEEDS, dialog: "VPN lock" },
+  VpnNone: { queue: UNLOCKED, speeds: SPEEDS, dialog: "VPN lock", vpn: NO_VPN },
+  VpnOther: { queue: UNLOCKED, speeds: SPEEDS, dialog: "VPN lock", vpn: NO_VPN, pick: "Wi-Fi" },
+  VpnOtherDark: { queue: UNLOCKED, dark: true, speeds: SPEEDS, dialog: "VPN lock", vpn: NO_VPN, pick: "Wi-Fi" },
   VpnDown: {
     queue: { jobs: HELD_JOBS, vpn: { adapter: "WireGuard", state: "held", reason: "not connected" } },
   },

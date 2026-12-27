@@ -1,5 +1,6 @@
 //! mmagnet: torrent downloads land in quarantine and leave only after checks.
 
+pub mod adapter_kind;
 #[cfg(windows)]
 pub mod autostart;
 pub mod config;

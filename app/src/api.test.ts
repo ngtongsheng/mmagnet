@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseClick, parseDrag, parsePreview, parseQueue, parseReadError } from "./api.ts";
+import { parseClick, parseDrag, parsePreview, parseQueue, parseReadError, parseVpnChoices } from "./api.ts";
 import sample from "./queue-sample.json";
 
 test("a real answer comes through unchanged", () => {
@@ -13,6 +13,13 @@ test("a held VPN lock keeps its reason", () => {
 
 test("an older worker gives no VPN state", () => {
   expect(parseQueue({ jobs: [], vpn: null })).toEqual({ jobs: [], vpn: null });
+});
+
+test("an adapter has one of the known kinds, or none", () => {
+  const adapter = { name: "WireGuard", kind: "vpn", connected: true, problem: null };
+  const choices = { adapters: [adapter, { ...adapter, kind: null }], current: null, held: false, problem: null };
+  expect(parseVpnChoices(choices)).toEqual(choices);
+  expect(() => parseVpnChoices({ ...choices, adapters: [{ ...adapter, kind: "lan" }] })).toThrow('"kind"');
 });
 
 test("a drag says no more than the name of the one file", () => {

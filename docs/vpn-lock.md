@@ -1,8 +1,15 @@
 # VPN lock
 
 While the lock is on, all mmagnet traffic (peers, metadata, DHT, trackers, web seeds and DNS) leaves through one network
-adapter or not at all. It is off by default and works on Windows only. Connect your VPN, then pick its adapter in Magnet
-(the shield button), in the terminal interface (`v`) or on the command line:
+adapter or not at all. It is off by default and works on Windows only. Connect your VPN first.
+
+In Magnet (the shield button) the lock is one switch, "Lock to VPN", which acts at once. It finds the VPN adapter by
+itself: a connected one first. With several VPN adapters you choose one under the switch. "My VPN is not listed" shows
+every other adapter, with a warning for one that is probably no VPN: the warning does not stop you. The guess comes from
+the adapter's interface type and its driver's description (WireGuard, Wintun, PPP and tunnel adapters, and TAP or "VPN"
+drivers count; Tailscale does not).
+
+In the terminal interface (`v`) or on the command line you pick the adapter yourself:
 
 ```
 mmagnet vpn list
@@ -26,7 +33,7 @@ How downloads wait:
 
 What the lock does not do:
 
-- It cannot tell whether the adapter is a VPN. Locked to your normal adapter, it hides nothing.
+- It cannot tell for certain whether the adapter is a VPN. Locked to your normal adapter, it hides nothing.
 - A VPN that is connected but passes no traffic only makes downloads stall. Run the check to see that.
 - A VPN that gives its adapter another name, for example per server, needs a new choice.
 - It limits what mmagnet sends. Incoming UDP is not limited (`docs/debt.md`).
