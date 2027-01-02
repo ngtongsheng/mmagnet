@@ -9,6 +9,10 @@ use std::path::Path;
 /// client's output would then wait until the worker exits. `Start-Process` inherits none. Replace
 /// this once `CommandExt::inherit_handles` is stable.
 #[cfg(windows)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "starts a hidden PowerShell with CREATE_NO_WINDOW, which starts the worker hidden too"
+)]
 pub fn detached(program: &Path, environment: &[(&str, &OsStr)]) -> io::Result<u32> {
     use std::os::windows::process::CommandExt;
     use std::path::PathBuf;

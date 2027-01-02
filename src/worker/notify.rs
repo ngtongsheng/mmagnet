@@ -98,6 +98,10 @@ pub(super) mod toast {
         (lines, click)
     }
 
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a click starts mmagnet's own app, whose window is meant to show"
+    )]
     pub(in crate::worker) fn show(
         notification: &Notification,
         app: Option<PathBuf>,

@@ -39,7 +39,7 @@ Special docs: [usage](docs/usage.md), [configuration](docs/configuration.md), [V
 - CI runs on Linux on a push and on Linux and Windows at a `v*` tag. Windows-only code stays inside `cfg(windows)`
   modules.
 - Every change under `vendor/` gets a `vendor/PATCHES.md` row and its own commit. Never format or lint that code.
-- `unsafe` is forbidden crate-wide. Fix lint causes; never silence lints to pass.
+- `scripts/check.sh` holds the lint rules; an `allow` says why. A folder delete or a started program needs one.
 - Public repo: no machine-specific paths, user names or drive ids in code, tests or docs. Dependencies
   stay permissive.
 - Version-sensitive crates: read the resolved version's docs before use.

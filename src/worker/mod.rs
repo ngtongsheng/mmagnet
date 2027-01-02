@@ -1173,6 +1173,10 @@ fn parse_added(torrent: Vec<u8>) -> Result<Result<Metadata, MetadataError>, Fail
     }
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "only called with the quarantine folder of a job in the queue, and a link is removed without what it points to"
+)]
 fn remove_folder(folder: &Path) -> io::Result<()> {
     match fs::remove_dir_all(folder) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),

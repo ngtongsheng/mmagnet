@@ -13,6 +13,10 @@ pub(crate) fn system_program(name: &str) -> io::Result<PathBuf> {
     Ok(PathBuf::from(root).join("System32").join(name))
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the one start of reg.exe, with CREATE_NO_WINDOW"
+)]
 pub(crate) fn reg(args: &[&str]) -> io::Result<Output> {
     Command::new(system_program("reg.exe")?)
         .args(args)
@@ -77,6 +81,10 @@ fn delete(args: &[&str]) -> io::Result<()> {
 
 /// Runs a script in a hidden Windows PowerShell and returns what it printed. Text from outside goes
 /// in through `variables`, so that none of it is read as code.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the one start of PowerShell for scripts, with CREATE_NO_WINDOW"
+)]
 pub(crate) fn powershell(script: &str, variables: &[(&str, &str)]) -> io::Result<String> {
     let output = Command::new(system_program(r"WindowsPowerShell\v1.0\powershell.exe")?)
         .args(["-NoProfile", "-NonInteractive", "-Command", script])

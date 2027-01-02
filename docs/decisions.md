@@ -638,3 +638,13 @@ Rejected: one answer for the whole list.
 Why: the owner's choices on the approved mockup; a list of adapters still confused.
 Rejected: tick boxes on rows; adding several without a look; a list of adapters with Off as a row; a chart of five
 minutes; opening the file itself on a double click.
+
+## 2027-01-02 · Deletes and started programs need a reason
+- `check.sh` refuses a whole folder delete and a started program in code that is not a test, unless the function around it
+  carries an `allow` with a reason. A lint silenced without a reason is refused everywhere.
+- The list is in `scripts/clippy.toml`, which only the second clippy run reads.
+
+Why: a delete that reaches another folder and a console window that flashes up are the two faults that a test rarely
+shows. The reason has to be thought about once, where the call is.
+Rejected: the list in the root, because every test that starts a program would need an `allow` too; a rule against
+ignored errors, because nearly all of them here are right.

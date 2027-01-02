@@ -1,0 +1,7 @@
+# Read only by the second clippy run in check.sh, which leaves the tests out.
+disallowed-methods = [
+  { path = "std::fs::remove_dir_all", reason = "say at the one place that deletes why it can only reach our own folder" },
+  { path = "tokio::fs::remove_dir_all", reason = "say at the one place that deletes why it can only reach our own folder", allow-invalid = true },
+  { path = "std::process::Command::new", reason = "start it through this repo's own function, which hides the console window" },
+  { path = "tokio::process::Command::new", reason = "start it through this repo's own function, which hides the console window", allow-invalid = true },
+]

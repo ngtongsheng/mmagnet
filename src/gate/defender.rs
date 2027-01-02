@@ -21,6 +21,10 @@ const FAILURE_PREFIX: &str = "CmdTool: Failed with hr = ";
 pub struct Defender;
 
 impl Scanner for Defender {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "`run` starts it with CREATE_NO_WINDOW"
+    )]
     fn scan(&self, file: &Path) -> ScanOutcome {
         let Some(program_files) = std::env::var_os("ProgramFiles") else {
             return ScanOutcome::Failed("%ProgramFiles% is not set".to_owned());

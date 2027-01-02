@@ -17,5 +17,6 @@ MINGW* | MSYS*) ;;
 *) exit 0 ;;
 esac
 cargo fmt -p mmagnet-app --check
-cargo clippy -p mmagnet-app --all-targets --locked --no-deps -- -D warnings
+cargo clippy -p mmagnet-app --all-targets --locked --no-deps -- -D warnings -D clippy::allow_attributes_without_reason
+CLIPPY_CONF_DIR="$PWD/scripts" cargo clippy -p mmagnet-app --locked --no-deps -- -D warnings
 cargo test -p mmagnet-app --locked
