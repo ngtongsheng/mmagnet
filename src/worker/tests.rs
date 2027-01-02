@@ -253,6 +253,13 @@ impl Home {
     }
 }
 
+/// A job is saved as `Downloading` just before its torrent joins the session.
+async fn wait_for_torrents(worker: &Worker<FakeScanner>, count: usize) {
+    while worker.torrents.uploads().map(|torrents| torrents.len()) != Some(count) {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 struct Torrent {
     bytes: Vec<u8>,
     info_hash: String,
@@ -631,7 +638,7 @@ async fn cancel_stops_a_download_and_makes_room_and_clean_deletes_it() {
         assert!(!home.config.quarantine_dir.join(&id).exists());
         assert!(foreign.exists());
         assert_eq!(home.jobs().await.len(), 2);
-        assert_eq!(worker.torrents.uploads().map(|t| t.len()), Some(2));
+        wait_for_torrents(&worker, 2).await;
     })
     .await;
 }

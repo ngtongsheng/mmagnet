@@ -368,6 +368,12 @@ mod tests {
     }
 
     #[test]
+    fn the_same_name_in_another_folder_is_no_conflict() {
+        let entries = files(&[&["extras", "a.mkv"], &["a.mkv"], &["a", "extras", "a.mkv"]]);
+        assert_eq!(reason("ok", &entries), None);
+    }
+
+    #[test]
     fn symlinks_and_entries_without_a_path_are_rejected() {
         assert_eq!(
             reason("ok", &[entry(&["a.mkv"], EntryKind::Symlink)]),

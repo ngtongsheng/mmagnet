@@ -109,7 +109,7 @@ async fn active_and_queued_jobs_are_stopped_and_deleted_and_the_next_one_starts(
         home.wait_for(&ids[3], downloading).await;
         assert_eq!(home.job(&ids[1]).await.state, JobState::Downloading);
         assert_eq!(home.jobs().await.len(), 2);
-        assert_eq!(worker.torrents.uploads().map(|t| t.len()), Some(2));
+        wait_for_torrents(&worker, 2).await;
     })
     .await;
 }

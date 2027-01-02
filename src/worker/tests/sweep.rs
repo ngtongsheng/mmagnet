@@ -120,6 +120,25 @@ async fn a_tampered_handoff_ends_rejected_with_nothing_moved() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_quarantine_that_cannot_be_listed_is_told_and_a_missing_one_is_empty() {
+    bounded(async {
+        let home = Home::new();
+        let quarantine = &home.config.quarantine_dir;
+        let _worker = home.start(NO_THREAT, vec![]).await;
+        if quarantine.exists() {
+            fs::remove_dir(quarantine).expect("remove");
+        }
+        assert_eq!(home.sweep().await, swept(&[]));
+
+        fs::write(quarantine, "a file in its place").expect("write");
+        let answer = home.sweep().await;
+        assert!(answer.ids.is_empty());
+        assert_eq!(answer.problems.len(), 1, "{answer:?}");
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_folder_without_a_manifest_is_left_alone() {
     bounded(async {
         let home = Home::new();
